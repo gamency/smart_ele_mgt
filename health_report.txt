@@ -1,0 +1,47 @@
+# 项目健康检查报告
+生成时间: 2026-06-29 22:54:40
+项目路径: /mnt/ai-storage/eletric_statistics
+总体状态: WARNING
+
+## 详细检查
+- ✅ 目录存在: routes
+- ✅ 目录存在: templates
+- ✅ 目录存在: static
+- ✅ 目录存在: utils
+- ✅ 文件存在: app.py (1410 bytes)
+- ✅ 文件存在: models.py (4396 bytes)
+- ✅ 文件存在: config.py (616 bytes)
+- ✅ 文件存在: requirements.txt (1649 bytes)
+- ✅ 数据库文件存在: electric_meter.db (188416 bytes)
+- ✅ 表存在: rooms (26 条记录)
+- ✅ 表存在: meter_points (7 条记录)
+- ✅ 表存在: meter_readings (281 条记录)
+- ✅ 表存在: daily_stats (756 条记录)
+- ✅ 表存在: meter_changes (0 条记录)
+- ✅ 表存在: power_company_bills (7 条记录)
+- ✅ 表存在: change_logs (0 条记录)
+- ✅ 表存在: power_company_daily (0 条记录)
+- 📊 最近7天抄表记录: 234 条
+- 📊 最近7天供电局数据: 0 条
+- ✅ 依赖文件存在 (52 个依赖)
+- ✅ 关键依赖: Flask
+- ✅ 关键依赖: SQLAlchemy
+- ✅ 关键依赖: openpyxl
+- 📝 最近7天修改的文件: 61 个
+-    - static/js/charts.js
+-    - static/css/.ipynb_checkpoints/build_input-checkpoint.html
+-    - static/css/.ipynb_checkpoints/style-checkpoint.css
+-    - static/css/.ipynb_checkpoints/floor_stats-checkpoint.html
+-    - static/css/style.css
+- 📅 最近30天供电局数据: 0 天
+- ✅ 配置存在: 数据库连接配置
+- ✅ 配置存在: 安全密钥
+- ✅ 配置存在: 数据库引擎配置
+- ⚠️ 使用硬编码密钥
+
+## 发现问题
+- 供电局数据录入不足
+
+## 改进建议
+- 加强供电局数据录入
+- 生产环境请修改SECRET_KEY

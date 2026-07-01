@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block title %}供电局对账详情{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🔌 供电局对账详情</h1>
+    <p>{{ start }} 至 {{ end }} 期间每日对比</p>
+    <a href="{{ url_for('main.index', period=period, start=start, end=end) }}" class="btn">← 返回首页</a>
+</div>
+
+<!-- 汇总卡片 -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">供电局总度数</div>
+        <div class="stat-value">{{ sum_power }} <small>度</small></div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">系统统计</div>
+        <div class="stat-value">{{ sum_system }} <small>度</small></div>
+    </div>
+    <div class="stat-card highlight">
+        <div class="stat-label">系统跨期实际</div>
+        <div class="stat-value">{{ total_cross }} <small>度</small></div>
+    </div>
+    <div class="stat-card {% if diff_status == 'danger' %}danger{% elif diff_status == 'warning' %}warning{% else %}success{% endif %}">
+        <div class="stat-label">差额</div>
+        <div class="stat-value">{% if diff > 0 %}+{% endif %}{{ diff }} <small>度</small></div>
+        <div class="stat-sub">{{ diff_pct }}%</div>
+    </div>
+</div>
+
+<!-- 对比曲线图 -->
+<div class="card">
+    <h3>📈 系统统计 vs 供电局度数对比曲线</h3>
+    <canvas id="powerCompareChart" height="100"></canvas>
+</div>
+
+<!-- 每日对账明细表格 -->
+<div class="card">
+    <h3>📋 每日对账明细</h3>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>日期</th>
+                <th>供电局度数</th>
+                <th>系统统计</th>
+                <th>差额</th>
+                <th>状态</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in daily_compare %}
+            <tr class="{% if row.status == 'danger' %}danger{% elif row.status == 'missing' %}warning{% endif %}">
+                <td>{{ row.date }}</td>
+                <td>
+                    {% if row.power_kwh is not none %}
+                        {{ row.power_kwh }} 度
+                    {% else %}
+                        <span class="text-muted">暂无录入</span>
+                    {% endif %}
+                </td>
+                <td>{{ row.system_kwh }} 度</td>
+                <td>
+                    {% if row.diff is not none %}
+                        {% if row.diff > 0 %}+{% endif %}{{ row.diff }}
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>
+                    {% if row.status == 'normal' %}🟢 正常
+                    {% elif row.status == 'danger' %}🔴 异常
+                    {% else %}⚪ 未录入{% endif %}
+                </td>
+                <td>
+                    <a href="{{ url_for('main.bill_daily') }}" class="btn btn-sm">录入</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- 异常分析 -->
+{% set danger_days = daily_compare | selectattr('status', 'equalto', 'danger') | list %}
+{% if danger_days %}
+<div class="card alert-card">
+    <h3>🔴 异常日期分析</h3>
+    <p>以下日期系统统计低于供电局度数，可能存在漏抄、电表故障或偷电：</p>
+    <ul>
+        {% for day in danger_days %}
+        <li>
+            <strong>{{ day.date }}</strong>：
+            供电局 {{ day.power_kwh }} 度，系统 {{ day.system_kwh }} 度，
+            差额 <span class="text-danger">{{ day.diff }} 度</span>
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<script>
+// 对比曲线图
+const compareCtx = document.getElementById('powerCompareChart');
+if (compareCtx) {
+    const compareData = {{ daily_compare | default([]) | tojson }};
+    if (compareData.length > 0) {
+        const labels = compareData.map(d => d.date);
+        const powerData = compareData.map(d => d.power_kwh !== null ? d.power_kwh : null);
+        const systemData = compareData.map(d => d.system_kwh);
+
+        new Chart(compareCtx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: '供电局度数',
+                        data: powerData,
+                        borderColor: 'rgb(52, 152, 219)',
+                        backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                        fill: false,
+                        tension: 0.3,
+                        spanGaps: true,
+                        pointRadius: 4,
+                        pointHoverRadius: 6
+                    },
+                    {
+                        label: '系统统计',
+                        data: systemData,
+                        borderColor: 'rgb(46, 204, 113)',
+                        backgroundColor: 'rgba(46, 204, 113, 0.1)',
+                        fill: false,
+                        tension: 0.3,
+                        pointRadius: 4,
+                        pointHoverRadius: 6
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                interaction: {
+                    mode: 'index',
+                    intersect: false
+                },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                    },
+                    tooltip: {
+                        callbacks: {
+                            title: function(items) {
+                                return '日期: ' + items[0].label;
+                            },
+                            label: function(context) {
+                                let label = context.dataset.label || '';
+                                if (label) {
+                                    label += ': ';
+                                }
+                                if (context.parsed.y !== null) {
+                                    label += context.parsed.y + ' 度';
+                                } else {
+                                    label += '暂无数据';
+                                }
+                                return label;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        title: { display: true, text: '日期' }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        title: { display: true, text: '用电量（度）' }
+                    }
+                }
+            }
+        });
+    }
+}
+</script>
+{% endblock %}

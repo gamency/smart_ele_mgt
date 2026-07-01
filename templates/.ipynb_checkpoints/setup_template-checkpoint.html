@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="setup-box">
+    <h2>步骤 3/4：确认默认模板</h2>
+    {% for floor, rooms in template %}
+    <div class="floor-preview">
+        <strong>{% if floor == 0 %}公共{% else %}{{ floor }}楼{% endif %}</strong>：
+        {% for name, rtype in rooms %}{{ name }}({{ rtype }}) {% endfor %}
+    </div>
+    {% endfor %}
+    <form method="post">
+        <button type="submit">应用模板</button>
+        <a href="{{ url_for('admin.setup', step='custom') }}">我要自定义</a>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+
+{% block title %}录入供电局每日度数{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🔌 录入供电局每日度数</h1>
+    <p>每天从供电局APP查询整栋总用电，录入后系统自动对比</p>
+</div>
+
+<!-- 今日对账状态 -->
+<div class="card">
+    <h3>今日对账状态</h3>
+    {% if daily_compare and daily_compare[-1].power_kwh is not none %}
+        {% set today_row = daily_compare[-1] %}
+        <div class="bill-compare">
+            <div class="compare-item">
+                <span>日期</span>
+                <strong>{{ today_row.date }}</strong>
+            </div>
+            <div class="compare-item">
+                <span>供电局度数</span>
+                <strong>{{ today_row.power_kwh }} 度</strong>
+            </div>
+            <div class="compare-item">
+                <span>系统统计</span>
+                <strong>{{ today_row.system_kwh }} 度</strong>
+            </div>
+            <div class="compare-item {% if today_row.status == 'danger' %}danger{% else %}success{% endif %}">
+                <span>差额</span>
+                <strong>{% if today_row.diff > 0 %}+{% endif %}{{ today_row.diff }} 度</strong>
+            </div>
+        </div>
+        {% if today_row.status == 'danger' %}
+        <div class="alert alert-danger">
+            ⚠️ 系统统计低于供电局度数！可能原因：漏抄、电表故障、偷电。
+        </div>
+        {% elif today_row.status == 'normal' %}
+        <div class="alert alert-success">
+            ✅ 正常（系统含公共用电、房东自住等，略高于供电局合理）
+        </div>
+        {% endif %}
+    {% else %}
+        <p>今日尚未录入，请从供电局APP查询后录入</p>
+    {% endif %}
+</div>
+
+<!-- 单日录入 -->
+<div class="card">
+    <h3>单日录入</h3>
+    <form method="post" action="{{ url_for('main.bill_daily') }}">
+        <div class="form-row">
+            <div class="form-group">
+                <label>日期：</label>
+                <input type="date" name="record_date" value="{{ today.strftime('%Y-%m-%d') }}" required>
+            </div>
+            <div class="form-group">
+                <label>供电局总度数：</label>
+                <input type="number" name="total_kwh" step="0.01" placeholder="从APP查询" required>
+            </div>
+            <div class="form-group">
+                <label>备注：</label>
+                <input type="text" name="note" placeholder="可选">
+            </div>
+            <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+    </form>
+</div>
+
+<!-- 批量录入 -->
+<div class="card">
+    <h3>批量录入（最近7天）</h3>
+    <form method="post" action="{{ url_for('main.bill_batch') }}">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>日期</th>
+                    <th>供电局度数</th>
+                    <th>备注</th>
+                    <th>已有数据</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in recent_dates %}
+                <tr>
+                    <td>{{ d }}</td>
+                    <td>
+                        <input type="number" 
+                               name="kwh_{{ d }}" 
+                               step="0.01" 
+                               value="{{ existing_daily[d].total_kwh if d in existing_daily else '' }}"
+                               placeholder="—">
+                    </td>
+                    <td>
+                        <input type="text" 
+                               name="note_{{ d }}"
+                               value="{{ existing_daily[d].note if d in existing_daily else '' }}">
+                    </td>
+                    <td>
+                        {% if d in existing_daily %}
+                            <span class="badge">已录</span>
+                        {% else %}
+                            <span class="badge badge-muted">未录</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <button type="submit" class="btn btn-primary">批量保存</button>
+    </form>
+</div>
+
+<!-- 最近7天对账 -->
+<div class="card">
+    <h3>📊 最近7天对账</h3>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>日期</th>
+                <th>供电局度数</th>
+                <th>系统统计</th>
+                <th>差额</th>
+                <th>状态</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in daily_compare %}
+            <tr class="{% if row.status == 'danger' %}danger{% elif row.status == 'missing' %}warning{% endif %}">
+                <td>{{ row.date }}</td>
+                <td>{% if row.power_kwh is not none %}{{ row.power_kwh }} 度{% else %}—{% endif %}</td>
+                <td>{{ row.system_kwh }} 度</td>
+                <td>
+                    {% if row.diff is not none %}
+                        {% if row.diff > 0 %}+{% endif %}{{ row.diff }}
+                    {% else %}—{% endif %}
+                </td>
+                <td>
+                    {% if row.status == 'normal' %}🟢 正常
+                    {% elif row.status == 'danger' %}🔴 异常
+                    {% else %}⚪ 未录入{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <canvas id="dailyCompareChart" height="60"></canvas>
+</div>
+
+<script>
+const compareCtx = document.getElementById('dailyCompareChart');
+if (compareCtx) {
+    const labels = {{ daily_compare | map(attribute='date') | list | tojson }};
+    const powerData = {{ daily_compare | map(attribute='power_kwh') | list | tojson }};
+    const systemData = {{ daily_compare | map(attribute='system_kwh') | list | tojson }};
+    
+    new Chart(compareCtx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: '供电局',
+                    data: powerData,
+                    backgroundColor: 'rgba(52, 152, 219, 0.7)'
+                },
+                {
+                    label: '系统统计',
+                    data: systemData,
+                    backgroundColor: 'rgba(46, 204, 113, 0.7)'
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+}
+</script>
+{% endblock %}

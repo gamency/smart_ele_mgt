@@ -1,0 +1,52 @@
+from flask import Flask
+from config import Config
+from models import db, MeterPoint
+import os
+
+def create_app():
+    # 获取当前文件所在目录的绝对路径
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+
+    app = Flask(__name__,
+                template_folder=os.path.join(base_dir, 'templates'),
+                static_folder=os.path.join(base_dir, 'static'))
+    app.config.from_object(Config)
+
+    db.init_app(app)
+
+    with app.app_context():
+        db.create_all()
+        init_meter_points()
+
+    # 直接从子模块导入蓝图并注册
+    from routes.main import bp as main_bp
+    from routes.room import bp as room_bp
+    from routes.entry import bp as entry_bp
+    from routes.admin import bp as admin_bp
+    from routes.reconciliation import bp as recon_bp  # 新增对账路由
+
+    app.register_blueprint(main_bp)
+    app.register_blueprint(room_bp)
+    app.register_blueprint(entry_bp)
+    app.register_blueprint(admin_bp)
+    app.register_blueprint(recon_bp)  # 注册对账蓝图
+
+    return app
+
+def init_meter_points():
+    """初始化7个固定抄表点位"""
+    if MeterPoint.query.first():
+        return
+
+    points = [
+        (1, '00:00', 1), (2, '10:00', 2), (3, '12:00', 3),
+        (4, '15:00', 4), (5, '18:00', 5), (6, '21:00', 6), (7, '24:00', 7)
+    ]
+    for pid, name, sort in points:
+        db.session.add(MeterPoint(id=pid, point_name=name, sort_order=sort))
+    db.session.commit()
+
+app = create_app()
+
+if __name__ == '__main__':
+    app.run(debug=True, host='0.0.0.0', port=5000)

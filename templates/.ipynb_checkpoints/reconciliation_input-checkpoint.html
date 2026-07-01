@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}录入供电局数据{% endblock %}
+
+{% block content %}
+<div class="setup-box">
+    <h2>🔌 录入/编辑供电局每日数据</h2>
+    <p class="hint">从供电局APP获取每天的整栋总用电度数，录入后系统自动进行逐日比对</p>
+    
+    <form method="post" action="{{ url_for('reconciliation.input_daily') }}">
+        <input type="hidden" name="next" value="{{ request.args.get('next', url_for('reconciliation.index')) }}">
+        
+        <label>
+            日期：
+            <input type="date" name="record_date" value="{{ prefill_date }}" required>
+        </label>
+        
+        <label>
+            总用电度数：
+            <input type="number" name="total_kwh" step="0.01" 
+                   value="{{ existing.total_kwh if existing else '' }}" required>
+            <small>度（kWh）</small>
+        </label>
+        
+        <label>
+            备注：
+            <input type="text" name="note" 
+                   value="{{ existing.note if existing else '' }}"
+                   placeholder="如：从南方电网APP获取">
+        </label>
+        
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">
+                {% if existing %}更新数据{% else %}录入数据{% endif %}
+            </button>
+            <a href="{{ url_for('reconciliation.index') }}" class="btn">取消</a>
+        </div>
+    </form>
+    
+    {% if existing %}
+    <div class="existing-info">
+        <p>上次更新：{{ existing.updated_at.strftime('%Y-%m-%d %H:%M') if existing.updated_at else '未知' }}</p>
+    </div>
+    {% endif %}
+</div>
+
+<style>
+.setup-box { max-width: 500px; margin: 40px auto; }
+.setup-box label { display: block; margin: 15px 0; }
+.setup-box label input { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #ddd; border-radius: 4px; }
+.setup-box label small { color: #999; }
+.form-actions { display: flex; gap: 10px; margin-top: 20px; }
+.existing-info { margin-top: 20px; padding: 10px; background: #fff3cd; border-radius: 4px; font-size: 13px; color: #856404; }
+</style>
+{% endblock %}

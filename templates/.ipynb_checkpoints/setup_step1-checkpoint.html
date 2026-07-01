@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="setup-box">
+    <h2>步骤 1/4：楼栋信息</h2>
+    <form method="post">
+        <label>楼栋名称：<input type="text" name="building_name" value="阳光公寓" required></label>
+        <label>总楼层数：<input type="number" name="total_floors" value="5" min="1" required></label>
+        <button type="submit">下一步</button>
+    </form>
+</div>
+{% endblock %}

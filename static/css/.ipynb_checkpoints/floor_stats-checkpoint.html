@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>🏢 楼层统计 - {{ today }}</h1>
+<div class="stats-grid">
+    <div class="stat-card"><div class="stat-label">今日总用电</div><div class="stat-value">{{ total_today }} 度</div></div>
+</div>
+<div class="card"><canvas id="floorChart"></canvas></div>
+{% for floor in floors_data %}
+<div class="card">
+    <h3>{% if floor.floor == '公共' %}🔌 公共设备{% else %}{{ floor.floor }}层{% endif %} - {{ floor.total }}度</h3>
+    <table class="data-table"><tr><th>电表</th><th>类型</th><th>今日用电</th></tr>
+    {% for item in floor.rooms %}
+    <tr><td>{{ item.room.name }}</td><td>{{ item.room.room_type }}</td><td>{{ item.stat.total_kwh }}度</td></tr>
+    {% endfor %}
+    </table>
+</div>
+{% endfor %}
+<script>
+new Chart(document.getElementById('floorChart'), {
+    type: 'bar',
+    data: { labels: {{ floors_data|map(attribute='floor')|list|tojson }}, datasets: [{ data: {{ floors_data|map(attribute='total')|list|tojson }}, backgroundColor: ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c'] }] },
+    options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}编辑电表 - {{ room.name }}{% endblock %}
+
+{% block content %}
+<div class="setup-box">
+    <h2>✏️ 编辑电表 - {{ room.name }}</h2>
+    <form method="post">
+        <label>名称：<input type="text" name="name" value="{{ room.name }}" required></label>
+        <label>类型：
+            <select name="room_type">
+                <option value="分户出租" {% if room.room_type == '分户出租' %}selected{% endif %}>分户出租</option>
+                <option value="商铺" {% if room.room_type == '商铺' %}selected{% endif %}>商铺</option>
+                <option value="公共用电" {% if room.room_type == '公共用电' %}selected{% endif %}>公共用电</option>
+                <option value="房东自住" {% if room.room_type == '房东自住' %}selected{% endif %}>房东自住</option>
+                <option value="空置" {% if room.room_type == '空置' %}selected{% endif %}>空置</option>
+            </select>
+        </label>
+        <label>电价（元/度）：<input type="number" name="price_per_kwh" value="{{ room.price_per_kwh }}" step="0.01" required></label>
+        <label>状态：
+            <select name="status">
+                <option value="active" {% if room.status == 'active' %}selected{% endif %}>正常</option>
+                <option value="suspended" {% if room.status == 'suspended' %}selected{% endif %}>停用</option>
+            </select>
+        </label>
+        <button type="submit" class="btn btn-primary">保存</button>
+        <a href="{{ url_for('admin.room_list') }}" class="btn">取消</a>
+    </form>
+</div>
+{% endblock %}

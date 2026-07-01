@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block title %}楼层统计{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🏢 楼层统计 - {{ today }}</h1>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">今日整栋总用电</div>
+        <div class="stat-value">{{ total_today }} <small>度</small></div>
+    </div>
+</div>
+
+<div class="card">
+    <h3>楼层用电对比</h3>
+    <canvas id="floorChart" height="80"></canvas>
+</div>
+
+{% for floor_data in floors_data %}
+<div class="card">
+    <h3>{% if floor_data.floor == '公共' %}🔌 公共设备{% else %}{{ floor_data.floor }}层{% endif %} - 今日 {{ floor_data.total }} 度</h3>
+    <table class="data-table">
+        <thead>
+            <tr><th>电表名称</th><th>类型</th><th>今日用电</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+            {% for item in floor_data.rooms %}
+            <tr>
+                <td>{{ item.room.name }}</td>
+                <td><span class="type-{{ item.room.room_type }}">{{ item.room.room_type }}</span></td>
+                <td>{{ item.stat.total_kwh }} 度</td>
+                <td><a href="{{ url_for('room.detail', room_id=item.room.id) }}">详情</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endfor %}
+
+<script>
+const floorCtx = document.getElementById('floorChart');
+if (floorCtx) {
+    new Chart(floorCtx, {
+        type: 'bar',
+        data: {
+            labels: {{ floors_data | map(attribute='floor') | list | tojson }},
+            datasets: [{
+                label: '今日用电（度）',
+                data: {{ floors_data | map(attribute='total') | list | tojson }},
+                backgroundColor: [
+                    'rgba(231, 76, 60, 0.7)',
+                    'rgba(52, 152, 219, 0.7)',
+                    'rgba(46, 204, 113, 0.7)',
+                    'rgba(243, 156, 18, 0.7)',
+                    'rgba(155, 89, 182, 0.7)',
+                    'rgba(26, 188, 156, 0.7)'
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+}
+</script>
+{% endblock %}

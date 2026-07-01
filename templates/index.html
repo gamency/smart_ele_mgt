@@ -1,0 +1,710 @@
+{% extends "base.html" %}
+
+{% block title %}首页 - 整栋管控{% endblock %}
+
+{% block content %}
+<!-- 页面头部 -->
+<div class="page-header">
+    <div class="header-left">
+        <h1>🏢 整栋用电管控台</h1>
+        <p class="header-sub">基于跨期实际用电的精准电费管理系统</p>
+    </div>
+    <div class="date-filter">
+        <form method="get" action="{{ url_for('main.index') }}" class="filter-form">
+            <select name="period" onchange="this.form.submit()">
+                <option value="today" {% if period == 'today' %}selected{% endif %}>今日</option>
+                <option value="week" {% if period == 'week' %}selected{% endif %}>本周</option>
+                <option value="month" {% if period == 'month' %}selected{% endif %}>本月</option>
+                <option value="last_month" {% if period == 'last_month' %}selected{% endif %}>上月</option>
+                <option value="custom" {% if period == 'custom' %}selected{% endif %}>自定义</option>
+            </select>
+            {% if period == 'custom' %}
+            <input type="date" name="start" value="{{ start }}" required>
+            <input type="date" name="end" value="{{ end }}" required>
+            <button type="submit">查询</button>
+            {% endif %}
+        </form>
+        <span class="period-label">{{ start }} 至 {{ end }}</span>
+    </div>
+</div>
+
+<!-- ==================== 第一区域：核心统计卡片（三卡片对称） ==================== -->
+<div class="stats-grid stats-grid-3">
+    <!-- 卡片1：跨期实际用电 - 核心指标 -->
+    <div class="stat-card card-blue">
+        <div class="card-header">
+            <span class="card-title">📊 跨期实际用电</span>
+        </div>
+        <div class="card-body">
+            <div class="card-value">{{ total_cross }} <small>度</small></div>
+            <div class="card-desc">不受漏抄影响，最准确</div>
+        </div>
+    </div>
+
+    <!-- 卡片2：周期总电费 -->
+    <div class="stat-card card-green">
+        <div class="card-header">
+            <span class="card-title">💰 周期总电费</span>
+        </div>
+        <div class="card-body">
+            <div class="card-value">¥{{ total_cost }}</div>
+            <div class="card-desc">基于跨期用电 × 各户电价</div>
+        </div>
+    </div>
+
+    <!-- 卡片3：供电局差额 - 动态状态 -->
+    <div class="stat-card 
+        {% if not bill %}card-gray
+        {% elif diff_status == 'danger' %}card-red
+        {% elif diff_status == 'warning' %}card-orange
+        {% else %}card-green-light
+        {% endif %}">
+        <div class="card-header">
+            <span class="card-title">🔌 供电局差额</span>
+            <span class="status-dot 
+                {% if not bill %}dot-gray
+                {% elif diff_status == 'danger' %}dot-red
+                {% elif diff_status == 'warning' %}dot-orange
+                {% else %}dot-green
+                {% endif %}">
+            </span>
+        </div>
+        <div class="card-body">
+            <div class="card-value {% if diff < 0 %}text-danger{% elif diff > 0 %}text-success{% endif %}">
+                {% if diff > 0 %}+{% endif %}{{ diff }} <small>度</small>
+            </div>
+            <div class="card-desc">
+                {% if bill %}偏差 {{ diff_pct }}% | 供电局 {{ bill.total_kwh }}度
+                {% else %}尚未录入供电局账单
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 对账状态摘要条 -->
+{% if diff_status == 'danger' %}
+<div class="recon-bar danger">
+    <span class="recon-icon">⚠️</span>
+    <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ bill.total_kwh }}度）{{ diff|abs }}度，建议检查漏抄、电表故障或偷电。</span>
+    <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看对账详情 →</a>
+</div>
+{% elif diff_status == 'normal' and bill %}
+<div class="recon-bar success">
+    <span class="recon-icon">✅</span>
+    <span class="recon-text">对账正常。系统含公共用电，略高于供电局合理。</span>
+    <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看对账详情 →</a>
+</div>
+{% elif not bill %}
+<div class="recon-bar hint">
+    <span class="recon-icon">💡</span>
+    <span class="recon-text">尚未录入供电局账单，无法进行对账分析。</span>
+    <a href="{{ url_for('main.bill_input') }}" class="recon-link">录入账单 →</a>
+</div>
+{% endif %}
+
+<!-- ==================== 第二区域：用电分布（核心图表，优先显示） ==================== -->
+{% if usage_distribution %}
+<div class="card chart-card">
+    <div class="card-header-flex">
+        <h3>📊 用电分布</h3>
+        <span class="card-header-sub">{{ start }} 至 {{ end }} | 按楼层分色</span>
+    </div>
+    <div class="chart-legend-inline">
+        <span class="legend-item"><span class="dot" style="background:#9c27b0"></span>公共</span>
+        <span class="legend-item"><span class="dot" style="background:#e74c3c"></span>1层</span>
+        <span class="legend-item"><span class="dot" style="background:#3498db"></span>2层</span>
+        <span class="legend-item"><span class="dot" style="background:#2ecc71"></span>3层</span>
+        <span class="legend-item"><span class="dot" style="background:#f39c12"></span>4层</span>
+        <span class="legend-item"><span class="dot" style="background:#1abc9c"></span>5层</span>
+    </div>
+    <canvas id="usageDistChart" height="100"></canvas>
+</div>
+{% endif %}
+
+<!-- ==================== 第三区域：异常预警（紧凑横向标签） ==================== -->
+{% if alerts %}
+<div class="alert-strip">
+    <span class="alert-strip-label">⚠️ 异常</span>
+    {% for alert in alerts %}
+    <a href="{{ url_for('room.detail', room_id=alert.room.id) }}" class="alert-tag">
+        {{ alert.room.name }} ↑{{ alert.change }}%
+    </a>
+    {% endfor %}
+    <a href="{{ url_for('main.floor_stats') }}" class="alert-strip-more">查看楼层统计 →</a>
+</div>
+{% endif %}
+
+<!-- ==================== 第四区域：近30天趋势 ==================== -->
+<div class="card chart-card">
+    <div class="card-header-flex">
+        <h3>📈 近30天整栋日总用电</h3>
+    </div>
+    <canvas id="dailyChart" height="80"></canvas>
+</div>
+
+<!-- ==================== 第五区域：楼层对比 + 分户入口（合并） ==================== -->
+<div class="card floor-card">
+    <div class="floor-card-header">
+        <h3>🏢 楼层用电对比</h3>
+        <div class="room-search-inline">
+            <input type="text" id="roomSearch" placeholder="🔍 搜索房间..." onkeyup="filterRooms()">
+        </div>
+    </div>
+
+    <!-- 楼层横向对比 -->
+    <div class="floor-comparison">
+        {% for floor_data in floors_data %}
+        <div class="floor-item">
+            <span class="floor-name">{% if floor_data.floor == 0 %}公共{% else %}{{ floor_data.floor }}层{% endif %}</span>
+            <div class="floor-bar-wrap">
+                <div class="floor-bar" style="width: {{ (floor_data.total / (floors_data|map(attribute='total')|list|max) * 100) if floors_data else 0 }}%; background: {{ floor_colors.get(floor_data.floor, '#999') }}"></div>
+            </div>
+            <span class="floor-value">{{ floor_data.total }}度</span>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- 分户快捷入口（折叠式） -->
+    <div class="floor-groups compact">
+        {% for floor_data in floors_data %}
+        <div class="floor-group">
+            <div class="floor-header" onclick="toggleFloor(this)">
+                <span>{% if floor_data.floor == 0 %}🔌 公共设备{% else %}{{ floor_data.floor }}层{% endif %}</span>
+                <span>{{ floor_data.total }}度 ▼</span>
+            </div>
+            <div class="floor-rooms">
+                {% for item in room_stats %}
+                {% if item.room.floor == floor_data.floor %}
+                <a href="{{ url_for('room.detail', room_id=item.room.id) }}" class="room-link">
+                    <span class="room-name">{{ item.room.name }}</span>
+                    <span class="room-type type-{{ item.room.room_type }}">{{ item.room.room_type }}</span>
+                    <span class="room-kwh">{{ item.stat.cross_kwh }}度</span>
+                </a>
+                {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- ==================== 第六区域：公共用电（折叠） ==================== -->
+{% if public_stats %}
+<div class="card public-card">
+    <div class="public-header" onclick="togglePublic(this)">
+        <h3>🔌 公共用电汇总</h3>
+        <span>▼</span>
+    </div>
+    <div class="public-body" style="display:none;">
+        <table class="data-table">
+            <thead>
+                <tr><th>电表</th><th>楼层</th><th>跨期用电</th><th>电费</th></tr>
+            </thead>
+            <tbody>
+                {% for ps in public_stats %}
+                <tr>
+                    <td>{{ ps.room.name }}</td>
+                    <td>{% if ps.room.floor == 0 %}公共{% else %}{{ ps.room.floor }}层{% endif %}</td>
+                    <td>{{ ps.stat.cross_kwh }} 度</td>
+                    <td>¥{{ "%.2f"|format(ps.stat.cross_kwh * ps.room.price_per_kwh) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<script>
+// 用电分布图
+const distCtx = document.getElementById('usageDistChart');
+if (distCtx) {
+    const distData = {{ usage_distribution | default([]) | tojson }};
+    if (distData.length > 0) {
+        const floors = [...new Set(distData.map(d => d.floor))].sort((a,b) => a-b);
+        const datasets = floors.map(floor => {
+            const floorItems = distData.filter(d => d.floor === floor);
+            return {
+                label: floor === 0 ? '公共' : floor + '层',
+                data: distData.map(d => d.floor === floor ? d.cross_kwh : 0),
+                backgroundColor: floorItems[0]?.color || 'rgba(150,150,150,0.7)',
+                barPercentage: 0.8,
+            };
+        });
+
+        new Chart(distCtx, {
+            type: 'bar',
+            data: {
+                labels: distData.map(d => d.name),
+                datasets: datasets
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            title: function(items) {
+                                const item = distData[items[0].dataIndex];
+                                return item.name + ' (' + item.floor_label + ')';
+                            },
+                            label: function(context) {
+                                const item = distData[context.dataIndex];
+                                return '跨期用电: ' + item.cross_kwh + '度';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: { 
+                        title: { display: true, text: '房间/电表' },
+                        ticks: { maxRotation: 45, minRotation: 45 }
+                    },
+                    y: { 
+                        beginAtZero: true, 
+                        title: { display: true, text: '用电量（度）' } 
+                    }
+                }
+            }
+        });
+    }
+}
+
+// 每日总量折线图
+const dailyCtx = document.getElementById('dailyChart');
+if (dailyCtx) {
+    new Chart(dailyCtx, {
+        type: 'line',
+        data: {
+            labels: {{ daily_labels | default([]) | tojson }},
+            datasets: [{
+                label: '日总用电（度）',
+                data: {{ daily_values | default([]) | tojson }},
+                borderColor: 'rgb(75, 192, 192)',
+                backgroundColor: 'rgba(75, 192, 192, 0.1)',
+                fill: true,
+                tension: 0.3
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+}
+
+function toggleFloor(header) {
+    const rooms = header.nextElementSibling;
+    rooms.style.display = rooms.style.display === 'none' ? 'block' : 'none';
+    const arrow = header.querySelector('span:last-child');
+    arrow.textContent = rooms.style.display === 'none' ? '▼' : '▲';
+}
+
+function togglePublic(header) {
+    const body = header.nextElementSibling;
+    body.style.display = body.style.display === 'none' ? 'block' : 'none';
+    const arrow = header.querySelector('span:last-child');
+    arrow.textContent = body.style.display === 'none' ? '▼' : '▲';
+}
+
+function filterRooms() {
+    const val = document.getElementById('roomSearch').value.toLowerCase();
+    document.querySelectorAll('.room-link').forEach(link => {
+        const name = link.querySelector('.room-name').textContent.toLowerCase();
+        link.style.display = name.includes(val) ? 'flex' : 'none';
+    });
+    // 展开所有楼层以便搜索
+    document.querySelectorAll('.floor-rooms').forEach(rooms => {
+        rooms.style.display = 'block';
+    });
+}
+</script>
+
+<style>
+/* ==================== 全局变量 ==================== */
+:root {
+    --card-radius: 12px;
+    --card-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    --card-shadow-hover: 0 8px 24px rgba(0,0,0,0.12);
+    --gap: 20px;
+    --blue: #4a6cf7;
+    --green: #27ae60;
+    --red: #e74c3c;
+    --orange: #f39c12;
+    --gray: #a0aec0;
+}
+
+/* ==================== 页面头部 ==================== */
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #eee;
+}
+.header-left h1 {
+    margin: 0 0 4px 0;
+    font-size: 22px;
+    font-weight: 600;
+}
+.header-sub {
+    margin: 0;
+    font-size: 13px;
+    color: #888;
+}
+
+/* ==================== 统计卡片：三卡片对称 ==================== */
+.stats-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--gap);
+    margin-bottom: var(--gap);
+}
+@media (max-width: 900px) {
+    .stats-grid-3 {
+        grid-template-columns: 1fr;
+    }
+}
+
+.stat-card {
+    position: relative;
+    border-radius: var(--card-radius);
+    padding: 24px;
+    box-shadow: var(--card-shadow);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 140px;
+}
+.stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--card-shadow-hover);
+}
+
+.card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+.card-title {
+    font-size: 13px;
+    font-weight: 500;
+    opacity: 0.9;
+}
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+.dot-red { background: #e74c3c; box-shadow: 0 0 0 3px rgba(231,76,60,0.2); }
+.dot-orange { background: #f39c12; box-shadow: 0 0 0 3px rgba(243,156,18,0.2); }
+.dot-green { background: #2ecc71; box-shadow: 0 0 0 3px rgba(46,204,113,0.2); }
+.dot-gray { background: #ccc; }
+
+.card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.card-value {
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+.card-value small {
+    font-size: 14px;
+    font-weight: 400;
+    opacity: 0.7;
+    margin-left: 2px;
+}
+.card-desc {
+    font-size: 12px;
+    opacity: 0.75;
+    line-height: 1.4;
+}
+
+/* 卡片配色 */
+.card-blue {
+    background: linear-gradient(135deg, #4a6cf7 0%, #6b8cff 100%);
+    color: white;
+}
+.card-blue .card-title, .card-blue .card-desc, .card-blue .card-value small { color: rgba(255,255,255,0.85); }
+
+.card-green {
+    background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%);
+    color: white;
+}
+.card-green .card-title, .card-green .card-desc, .card-green .card-value small { color: rgba(255,255,255,0.85); }
+
+.card-red {
+    background: linear-gradient(135deg, #fff5f5 0%, #ffe0e0 100%);
+    border: 1px solid #ffcdd2;
+}
+.card-red .card-title { color: #c0392b; }
+.card-red .card-desc { color: #e74c3c; opacity: 0.7; }
+
+.card-orange {
+    background: linear-gradient(135deg, #fff8e1 0%, #ffecb3 100%);
+    border: 1px solid #ffe082;
+}
+.card-orange .card-title { color: #d35400; }
+.card-orange .card-desc { color: #f39c12; opacity: 0.7; }
+
+.card-green-light {
+    background: linear-gradient(135deg, #f0fff4 0%, #c6f6d5 100%);
+    border: 1px solid #9ae6b4;
+}
+.card-green-light .card-title { color: #276749; }
+.card-green-light .card-desc { color: #27ae60; opacity: 0.7; }
+
+.card-gray {
+    background: linear-gradient(135deg, #f7fafc 0%, #edf2f7 100%);
+    border: 1px solid #e2e8f0;
+}
+.card-gray .card-title { color: #718096; }
+.card-gray .card-desc { color: #a0aec0; }
+.card-gray .card-value { color: #a0aec0; }
+
+.text-danger { color: #e74c3c !important; }
+.text-success { color: #27ae60 !important; }
+
+/* ==================== 对账状态条 ==================== */
+.recon-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    border-radius: 8px;
+    margin-bottom: var(--gap);
+    font-size: 13px;
+}
+.recon-bar.danger { background: #fff5f5; border: 1px solid #ffcdd2; color: #c0392b; }
+.recon-bar.success { background: #f0fff4; border: 1px solid #c6f6d5; color: #276749; }
+.recon-bar.hint { background: #f7fafc; border: 1px solid #e2e8f0; color: #718096; }
+.recon-icon { font-size: 16px; flex-shrink: 0; }
+.recon-text { flex: 1; line-height: 1.5; }
+.recon-link { color: #3498db; text-decoration: none; font-weight: 500; white-space: nowrap; flex-shrink: 0; }
+.recon-link:hover { text-decoration: underline; }
+@media (max-width: 700px) {
+    .recon-bar { flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+
+/* ==================== 图表卡片通用 ==================== */
+.card {
+    background: white;
+    border-radius: var(--card-radius);
+    padding: 20px;
+    margin-bottom: var(--gap);
+    box-shadow: var(--card-shadow);
+}
+.card-header-flex {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+.card-header-flex h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+.card-header-sub {
+    font-size: 12px;
+    color: #999;
+}
+
+/* 图例内联 */
+.chart-legend-inline {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+}
+
+/* ==================== 异常预警条（紧凑） ==================== */
+.alert-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: #fff8f0;
+    border: 1px solid #ffe0b2;
+    border-radius: 8px;
+    margin-bottom: var(--gap);
+    overflow-x: auto;
+}
+.alert-strip-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #d35400;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.alert-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 12px;
+    background: #fff;
+    border: 1px solid #ffcdd2;
+    border-radius: 20px;
+    font-size: 12px;
+    color: #e74c3c;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: all 0.2s;
+}
+.alert-tag:hover {
+    background: #fff5f5;
+    transform: translateY(-1px);
+}
+.alert-strip-more {
+    font-size: 12px;
+    color: #3498db;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin-left: auto;
+}
+
+/* ==================== 楼层对比 + 分户入口 ==================== */
+.floor-card {
+    padding: 0;
+    overflow: hidden;
+}
+.floor-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px;
+    border-bottom: 1px solid #f0f0f0;
+}
+.floor-card-header h3 {
+    margin: 0;
+    font-size: 15px;
+}
+.room-search-inline input {
+    padding: 6px 12px;
+    border: 1px solid #ddd;
+    border-radius: 20px;
+    font-size: 13px;
+    width: 180px;
+    outline: none;
+}
+.room-search-inline input:focus {
+    border-color: #4a6cf7;
+}
+
+/* 楼层横向对比条 */
+.floor-comparison {
+    padding: 16px 20px;
+    border-bottom: 1px solid #f0f0f0;
+}
+.floor-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+.floor-item:last-child { margin-bottom: 0; }
+.floor-name {
+    width: 50px;
+    font-size: 13px;
+    color: #666;
+    text-align: right;
+    flex-shrink: 0;
+}
+.floor-bar-wrap {
+    flex: 1;
+    height: 20px;
+    background: #f5f5f5;
+    border-radius: 10px;
+    overflow: hidden;
+}
+.floor-bar {
+    height: 100%;
+    border-radius: 10px;
+    transition: width 0.5s ease;
+}
+.floor-value {
+    width: 60px;
+    font-size: 13px;
+    color: #333;
+    text-align: right;
+    flex-shrink: 0;
+}
+
+/* 分户入口 */
+.floor-groups.compact {
+    padding: 0;
+}
+.floor-groups.compact .floor-group {
+    border-bottom: 1px solid #f5f5f5;
+}
+.floor-groups.compact .floor-header {
+    padding: 12px 20px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    transition: background 0.2s;
+}
+.floor-groups.compact .floor-header:hover {
+    background: #fafafa;
+}
+.floor-groups.compact .floor-rooms {
+    display: none;
+    padding: 0 20px 12px;
+}
+.room-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid #f5f5f5;
+    text-decoration: none;
+    color: inherit;
+    font-size: 13px;
+}
+.room-link:last-child { border-bottom: none; }
+.room-name { flex: 1; }
+.room-type {
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    background: #f0f0f0;
+    color: #666;
+}
+.room-kwh {
+    font-weight: 600;
+    color: #333;
+}
+
+/* ==================== 公共用电（折叠） ==================== */
+.public-card {
+    padding: 0;
+}
+.public-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+.public-header:hover {
+    background: #fafafa;
+}
+.public-header h3 {
+    margin: 0;
+    font-size: 15px;
+}
+.public-body {
+    padding: 0 20px 16px;
+}
+</style>
+{% endblock %}

@@ -1,0 +1,95 @@
+from flask_sqlalchemy import SQLAlchemy
+from datetime import datetime
+
+db = SQLAlchemy()
+
+class Room(db.Model):
+    __tablename__ = 'rooms'
+    id = db.Column(db.Integer, primary_key=True)
+    floor = db.Column(db.Integer, nullable=False, default=0)
+    name = db.Column(db.String(50), nullable=False)
+    room_type = db.Column(db.String(20), nullable=False, default='分户出租')
+    price_per_kwh = db.Column(db.Float, nullable=False, default=1.0)
+    initial_reading = db.Column(db.Float, nullable=False, default=0)
+    initial_date = db.Column(db.Date, nullable=False)
+    status = db.Column(db.String(20), default='active')
+    sort_order = db.Column(db.Integer, default=0)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+
+    readings = db.relationship('MeterReading', backref='room', lazy=True, cascade='all, delete-orphan')
+    daily_stats = db.relationship('DailyStat', backref='room', lazy=True, cascade='all, delete-orphan')
+    changes = db.relationship('MeterChange', backref='room', lazy=True, cascade='all, delete-orphan')
+
+class MeterPoint(db.Model):
+    __tablename__ = 'meter_points'
+    id = db.Column(db.Integer, primary_key=True)
+    point_name = db.Column(db.String(10), nullable=False)
+    sort_order = db.Column(db.Integer, nullable=False)
+
+class MeterReading(db.Model):
+    __tablename__ = 'meter_readings'
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
+    reading_date = db.Column(db.Date, nullable=False)
+    point_id = db.Column(db.Integer, db.ForeignKey('meter_points.id'), nullable=False)
+    reading_value = db.Column(db.Float, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+    updated_by = db.Column(db.String(50), default='system')
+
+class DailyStat(db.Model):
+    __tablename__ = 'daily_stats'
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
+    stat_date = db.Column(db.Date, nullable=False)
+    exact_kwh = db.Column(db.Float, default=0)
+    estimated_kwh = db.Column(db.Float, default=0)
+    total_kwh = db.Column(db.Float, default=0)
+    total_cost = db.Column(db.Float, default=0)
+    cumulative_kwh = db.Column(db.Float, default=0)
+    status = db.Column(db.String(20), default='missing')
+    estimation_note = db.Column(db.String(200), default='')
+
+    __table_args__ = (db.UniqueConstraint('room_id', 'stat_date', name='uix_room_date'),)
+
+class MeterChange(db.Model):
+    __tablename__ = 'meter_changes'
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
+    old_final_reading = db.Column(db.Float, nullable=False)
+    new_initial_reading = db.Column(db.Float, nullable=False)
+    change_date = db.Column(db.Date, nullable=False)
+    reason = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=datetime.now)
+
+class PowerCompanyBill(db.Model):
+    __tablename__ = 'power_company_bills'
+    id = db.Column(db.Integer, primary_key=True)
+    period_start = db.Column(db.Date, nullable=False)
+    period_end = db.Column(db.Date, nullable=False)
+    total_kwh = db.Column(db.Float, nullable=False)
+    input_date = db.Column(db.Date, default=datetime.now)
+    note = db.Column(db.String(200))
+
+# ==================== 新增：供电局每日度数表 ====================
+class PowerCompanyDaily(db.Model):
+    __tablename__ = 'power_company_daily'
+    id = db.Column(db.Integer, primary_key=True)
+    record_date = db.Column(db.Date, nullable=False, unique=True)
+    total_kwh = db.Column(db.Float, nullable=False)
+    input_source = db.Column(db.String(20), default='manual')
+    note = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+
+class ChangeLog(db.Model):
+    __tablename__ = 'change_logs'
+    id = db.Column(db.Integer, primary_key=True)
+    table_name = db.Column(db.String(50))
+    record_id = db.Column(db.Integer)
+    field_name = db.Column(db.String(50))
+    old_value = db.Column(db.String(100))
+    new_value = db.Column(db.String(100))
+    changed_by = db.Column(db.String(50))
+    changed_at = db.Column(db.DateTime, default=datetime.now)
+    reason = db.Column(db.String(200))

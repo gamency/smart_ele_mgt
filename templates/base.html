@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}用电管理系统{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">🏠 用电管理系统</div>
+        <div class="nav-links">
+            <a href="{{ url_for('main.index') }}">首页</a>
+            <a href="{{ url_for('entry.index') }}">抄表录入</a>
+            <a href="{{ url_for('main.floor_stats') }}">楼层统计</a>
+            <a href="{{ url_for('admin.room_list') }}">电表管理</a>
+            <a href="{{ url_for('main.bill_input') }}">录入供电局账单</a>
+            <a href="{{ url_for('reconciliation.index') }}">🔌 供电局对账</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </div>
+
+    <footer style="text-align:center; padding:20px; color:#999; font-size:12px;">
+        自建房分户用电管理系统 v1.0
+    </footer>
+</body>
+</html>

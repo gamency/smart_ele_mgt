@@ -1,0 +1,232 @@
+{% extends "landlord/base.html" %}
+
+{% block landlord_title %}租客管理{% endblock %}
+{% block landlord_content_title %}租客列表{% endblock %}
+
+{% block landlord_header_actions %}
+<a href="{{ url_for('landlord.tenant_create') }}" class="btn-landlord btn-primary">
+    ➕ 新增租客
+</a>
+{% endblock %}
+
+{% block landlord_content %}
+<!-- 搜索栏 -->
+<div class="landlord-card">
+    <div class="card-body">
+        <form method="get" class="search-form">
+            <div class="form-row">
+                <div class="form-group" style="flex: 2;">
+                    <input type="text" 
+                           name="search" 
+                           value="{{ search }}"
+                           placeholder="搜索租客姓名、电话、身份证号..."
+                           class="form-control">
+                </div>
+                <div class="form-group">
+                    <button type="submit" class="btn-landlord btn-primary">
+                        🔍 搜索
+                    </button>
+                    {% if search %}
+                    <a href="{{ url_for('landlord.tenant_list') }}" class="btn-landlord btn-secondary">
+                        重置
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 租客列表 -->
+<div class="landlord-card">
+    <div class="card-body">
+        {% if tenants.items %}
+        <table class="landlord-table">
+            <thead>
+                <tr>
+                    <th>姓名</th>
+                    <th>电话</th>
+                    <th>身份证号</th>
+                    <th>微信号</th>
+                    <th>紧急联系人</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tenant in tenants.items %}
+                <tr>
+                    <td>
+                        <a href="{{ url_for('landlord.tenant_detail', tenant_id=tenant.id) }}" 
+                           class="tenant-link">
+                            {{ tenant.name }}
+                        </a>
+                    </td>
+                    <td>{{ tenant.phone }}</td>
+                    <td>{{ tenant.id_number or '—' }}</td>
+                    <td>{{ tenant.wechat or '—' }}</td>
+                    <td>
+                        {% if tenant.emergency_contact %}
+                        {{ tenant.emergency_contact }}<br>
+                        <small>{{ tenant.emergency_phone or '' }}</small>
+                        {% else %}
+                        —
+                        {% endif %}
+                    </td>
+                    <td>{{ tenant.created_at.strftime('%Y-%m-%d') }}</td>
+                    <td>
+                        <div class="action-buttons">
+                            <a href="{{ url_for('landlord.tenant_detail', tenant_id=tenant.id) }}" 
+                               class="btn-action btn-view" title="查看">
+                                👁️
+                            </a>
+                            <a href="{{ url_for('landlord.tenant_edit', tenant_id=tenant.id) }}" 
+                               class="btn-action btn-edit" title="编辑">
+                                ✏️
+                            </a>
+                            <form method="post" 
+                                  action="{{ url_for('landlord.tenant_delete', tenant_id=tenant.id) }}"
+                                  class="delete-form"
+                                  onsubmit="return confirm('确定要删除租客 {{ tenant.name }} 吗？');">
+                                <button type="submit" class="btn-action btn-delete" title="删除">
+                                    🗑️
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <!-- 分页 -->
+        {% if tenants.pages > 1 %}
+        <div class="pagination">
+            {% if tenants.has_prev %}
+            <a href="{{ url_for('landlord.tenant_list', page=tenants.prev_num, search=search) }}" 
+               class="page-link">上一页</a>
+            {% endif %}
+
+            {% for page_num in tenants.iter_pages(left_edge=2, left_current=2, right_current=3, right_edge=2) %}
+                {% if page_num %}
+                    {% if page_num == tenants.page %}
+                    <span class="page-link active">{{ page_num }}</span>
+                    {% else %}
+                    <a href="{{ url_for('landlord.tenant_list', page=page_num, search=search) }}" 
+                       class="page-link">{{ page_num }}</a>
+                    {% endif %}
+                {% else %}
+                    <span class="page-link disabled">...</span>
+                {% endif %}
+            {% endfor %}
+
+            {% if tenants.has_next %}
+            <a href="{{ url_for('landlord.tenant_list', page=tenants.next_num, search=search) }}" 
+               class="page-link">下一页</a>
+            {% endif %}
+        </div>
+        {% endif %}
+        
+        <div class="summary">
+            共 {{ tenants.total }} 位租客，显示 {{ tenants.items|length }} 位
+        </div>
+        
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">👥</div>
+            <p>{% if search %}未找到匹配的租客{% else %}暂无租客记录{% endif %}</p>
+            {% if not search %}
+            <a href="{{ url_for('landlord.tenant_create') }}" class="btn-landlord btn-primary">
+                ➕ 添加第一个租客
+            </a>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block styles %}
+{{ super() }}
+<style>
+.search-form {
+    margin-bottom: 0;
+}
+
+.tenant-link {
+    color: #007bff;
+    text-decoration: none;
+    font-weight: 500;
+}
+
+.tenant-link:hover {
+    text-decoration: underline;
+}
+
+.action-buttons {
+    display: flex;
+    gap: 5px;
+}
+
+.btn-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    cursor: pointer;
+    font-size: 1rem;
+    transition: all 0.2s;
+}
+
+.btn-view:hover { background: #e3f2fd; color: #007bff; }
+.btn-edit:hover { background: #fff3cd; color: #856404; }
+.btn-delete:hover { background: #f8d7da; color: #721c24; }
+
+.delete-form {
+    display: inline;
+}
+
+.pagination {
+    display: flex;
+    justify-content: center;
+    gap: 5px;
+    margin-top: 20px;
+}
+
+.page-link {
+    display: inline-block;
+    padding: 6px 12px;
+    border: 1px solid #dee2e6;
+    border-radius: 4px;
+    color: #007bff;
+    text-decoration: none;
+}
+
+.page-link:hover {
+    background: #e9ecef;
+    border-color: #dee2e6;
+}
+
+.page-link.active {
+    background: #007bff;
+    border-color: #007bff;
+    color: white;
+}
+
+.page-link.disabled {
+    color: #6c757d;
+    cursor: not-allowed;
+}
+
+.summary {
+    text-align: center;
+    margin-top: 15px;
+    color: #6c757d;
+    font-size: 0.9rem;
+}
+</style>
+{% endblock %}

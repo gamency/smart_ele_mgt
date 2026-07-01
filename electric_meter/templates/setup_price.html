@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}初始化 - 电价与底数{% endblock %}
+
+{% block content %}
+<div class="setup-box">
+    <h2>💰 步骤 4/4：设置电价与初始底数</h2>
+    <form method="post">
+        <label>
+            默认电价：
+            <input type="number" name="default_price" value="1.00" step="0.01" min="0"> 元/度
+        </label>
+        <p class="hint">以下电表初始底数通常为0（新表），如有旧表读数请填入实际数值</p>
+        <table class="data-table">
+            <thead>
+                <tr><th>电表名称</th><th>类型</th><th>初始底数</th><th>单独电价（可选）</th></tr>
+            </thead>
+            <tbody>
+                {% for room in rooms %}
+                <tr>
+                    <td>{{ room.name }}</td>
+                    <td><span class="type-{{ room.room_type }}">{{ room.room_type }}</span></td>
+                    <td><input type="number" name="initial_{{ room.id }}" value="0" step="0.01"></td>
+                    <td><input type="number" name="price_{{ room.id }}" value="" step="0.01" placeholder="默认"></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <button type="submit" class="btn btn-primary">🎉 完成初始化</button>
+    </form>
+</div>
+{% endblock %}

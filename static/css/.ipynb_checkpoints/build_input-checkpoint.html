@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="setup-box">
+    <h2>录入供电局账单</h2>
+    <form method="post">
+        <label>账单起始日期：<input type="date" name="period_start" required></label>
+        <label>账单结束日期：<input type="date" name="period_end" required></label>
+        <label>总用电度数：<input type="number" name="total_kwh" step="0.01" required> 度</label>
+        <label>备注：<input type="text" name="note" placeholder="可选"></label>
+        <button type="submit">录入</button>
+    </form>
+</div>
+{% endblock %}

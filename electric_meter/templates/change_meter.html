@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}更换电表 - {{ room.name }}{% endblock %}
+
+{% block content %}
+<div class="setup-box">
+    <h2>🔧 更换电表 - {{ room.name }}</h2>
+    <div class="alert alert-warning">
+        <strong>注意：</strong>换表后该电表的历史累计将断开，从新表底数重新开始累计。旧数据保留可查看。
+    </div>
+    <form method="post">
+        <label>旧表最后读数：<input type="number" name="old_final_reading" step="0.01" required></label>
+        <label>新表初始底数：<input type="number" name="new_initial_reading" value="0" step="0.01" required></label>
+        <label>换表日期：<input type="date" name="change_date" value="{{ now().strftime('%Y-%m-%d') }}" required></label>
+        <label>换表原因：<input type="text" name="reason" placeholder="如：旧表损坏/到期更换"></label>
+        <button type="submit" class="btn btn-primary">确认换表</button>
+        <a href="{{ url_for('room.detail', room_id=room.id) }}" class="btn">取消</a>
+    </form>
+</div>
+{% endblock %}

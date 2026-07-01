@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}批量录入供电局数据{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>📋 批量录入供电局数据</h2>
+    <p class="hint">连续多天数据一次性录入，支持从Excel复制粘贴</p>
+</div>
+
+<form method="post" action="{{ url_for('reconciliation.batch_input') }}">
+    <input type="hidden" name="start_date" value="{{ start_date }}">
+    <input type="hidden" name="end_date" value="{{ end_date }}">
+
+    <div class="batch-table-wrapper">
+        <table class="data-table batch-table">
+            <thead>
+                <tr>
+                    <th>日期</th>
+                    <th>星期</th>
+                    <th>已有数据</th>
+                    <th>度数 (kWh)</th>
+                    <th>状态</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in date_list %}
+                <tr>
+                    <td>{{ item.date_str }}</td>
+                    <td>
+                        {% set w = item.date.weekday() %}
+                        {% if w == 0 %}周一
+                        {% elif w == 1 %}周二
+                        {% elif w == 2 %}周三
+                        {% elif w == 3 %}周四
+                        {% elif w == 4 %}周五
+                        {% elif w == 5 %}周六
+                        {% else %}周日{% endif %}
+                    </td>
+                    <td>
+                        {% if item.existing is not none %}
+                            <span class="text-success">{{ item.existing }} 度</span>
+                        {% else %}
+                            <span class="text-muted">--</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <input type="number" name="{{ item.field_name }}" 
+                               step="0.01" 
+                               value="{{ item.existing if item.existing is not none else '' }}"
+                               class="batch-input"
+                               placeholder="输入度数">
+                    </td>
+                    <td>
+                        {% if item.existing is not none %}
+                            <span class="badge badge-info">将更新</span>
+                        {% else %}
+                            <span class="badge badge-missing">新录入</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">💾 保存所有数据</button>
+        <a href="{{ url_for('reconciliation.index') }}" class="btn">取消</a>
+    </div>
+</form>
+
+<style>
+.batch-table-wrapper { max-height: 60vh; overflow: auto; margin-bottom: 20px; border: 1px solid #ddd; border-radius: 6px; }
+.batch-table { margin: 0; }
+.batch-table th { position: sticky; top: 0; background: #f8f9fa; z-index: 1; }
+.batch-table td { padding: 8px 12px; }
+.batch-input {
+    width: 120px;
+    padding: 6px 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
+}
+.batch-input:focus { border-color: #3498db; outline: none; }
+.badge-info { background: #3498db; color: white; }
+.badge-missing { background: #e0e0e0; color: #666; }
+.form-actions { display: flex; gap: 10px; margin-top: 20px; }
+</style>
+
+<script>
+// 支持Tab键在输入框间快速跳转
+document.querySelectorAll('.batch-input').forEach((input, index, inputs) => {
+    input.addEventListener('keydown', function(e) {
+        if (e.key === 'Tab' && !e.shiftKey) {
+            e.preventDefault();
+            const next = inputs[index + 1];
+            if (next) next.focus();
+        }
+    });
+});
+</script>
+{% endblock %}
