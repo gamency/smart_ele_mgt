@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+{% block title %}{{ room.name }} - 用电详情{% endblock %}
+{% block extra_head %}
+<style>
+.page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid #e8ecf1; }
+.page-header h1 { font-size: 24px; font-weight: 700; color: #1a1a2e; margin: 0 0 8px 0; }
+.room-meta { display: flex; gap: 12px; flex-wrap: wrap; }
+.room-meta span { font-size: 13px; padding: 4px 12px; border-radius: 20px; background: #f0f4f8; color: #5a6c7d; }
+.room-meta .type-分户出租 { background: #e3f2fd; color: #1565c0; } .room-meta .type-商铺 { background: #fff3e0; color: #e65100; }
+.room-meta .type-公共用电 { background: #f3e5f5; color: #6a1b9a; } .room-meta .type-房东自住 { background: #e8f5e9; color: #2e7d32; }
+.date-filter { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; padding: 16px 20px; background: #f8fafc; border-radius: 12px; border: 1px solid #e8ecf1; }
+.filter-form { display: flex; align-items: center; gap: 10px; }
+.filter-form select, .filter-form input[type="date"] { padding: 8px 12px; border: 1px solid #d0d7de; border-radius: 8px; font-size: 14px; background: white; color: #1a1a2e; cursor: pointer; transition: border-color 0.2s; }
+.filter-form select:hover, .filter-form input[type="date"]:hover { border-color: #4a6cf7; }
+.filter-form button { padding: 8px 18px; background: #4a6cf7; color: white; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; transition: background 0.2s; }
+.filter-form button:hover { background: #3d5ce0; }
+.export-btns { display: flex; gap: 10px; }
+.btn { padding: 8px 16px; border-radius: 8px; font-size: 13px; text-decoration: none; cursor: pointer; transition: all 0.2s; border: none; display: inline-flex; align-items: center; gap: 6px; }
+.btn-export { background: #10b981; color: white; } .btn-export:hover { background: #059669; }
+.btn-print { background: #f3f4f6; color: #4b5563; border: 1px solid #d1d5db; } .btn-print:hover { background: #e5e7eb; }
+.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 28px; }
+@media (max-width: 1024px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) { .stats-grid { grid-template-columns: 1fr; } .page-header { flex-direction: column; gap: 12px; } .date-filter { flex-direction: column; align-items: flex-start; gap: 12px; } }
+.stat-card { background: white; border-radius: 16px; padding: 24px; border: 1px solid #e8ecf1; transition: transform 0.2s, box-shadow 0.2s; position: relative; overflow: hidden; }
+.stat-card:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,0,0,0.08); }
+.stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; border-radius: 16px 16px 0 0; }
+.stat-card.primary::before { background: linear-gradient(90deg, #4a6cf7, #6b8cff); }
+.stat-card.success::before { background: linear-gradient(90deg, #10b981, #34d399); }
+.stat-card.warning::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.stat-card.info::before { background: linear-gradient(90deg, #06b6d4, #22d3ee); }
+.stat-card.danger::before { background: linear-gradient(90deg, #ef4444, #f87171); }
+.stat-card.muted::before { background: linear-gradient(90deg, #9ca3af, #d1d5db); }
+.stat-label { font-size: 13px; color: #6b7280; margin-bottom: 8px; font-weight: 500; }
+.stat-value { font-size: 32px; font-weight: 700; color: #1a1a2e; line-height: 1.2; margin-bottom: 6px; }
+.stat-value small { font-size: 14px; font-weight: 400; color: #9ca3af; margin-left: 4px; }
+.stat-value.missing { font-size: 20px; color: #9ca3af; font-style: italic; }
+.stat-sub { font-size: 12px; color: #9ca3af; line-height: 1.5; }
+.stat-sub .reading-range { display: flex; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.stat-sub .reading-range .arrow { color: #4a6cf7; font-weight: 700; }
+.stat-sub .reading-range .date-tag { background: #f0f4f8; padding: 2px 8px; border-radius: 4px; font-size: 11px; color: #5a6c7d; }
+.data-missing-card { background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border: 1px solid #f59e0b; }
+.data-missing-card .stat-value { color: #92400e; } .data-missing-card .stat-label { color: #b45309; }
+.info-bar { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-radius: 12px; margin-bottom: 24px; font-size: 13px; line-height: 1.6; }
+.info-bar.info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+.info-bar.warning { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
+.info-bar.success { background: #f0fdf4; border: 1px solid #86efac; color: #166534; }
+.info-bar .icon { font-size: 20px; flex-shrink: 0; } .info-bar .text { flex: 1; }
+.view-tabs { display: flex; gap: 4px; margin-bottom: 24px; padding: 4px; background: #f3f4f6; border-radius: 12px; width: fit-content; }
+.view-tabs .tab { padding: 10px 20px; border-radius: 10px; font-size: 14px; color: #6b7280; text-decoration: none; transition: all 0.2s; font-weight: 500; border: none; background: transparent; cursor: pointer; }
+.view-tabs .tab:hover { color: #1a1a2e; background: rgba(255,255,255,0.5); }
+.view-tabs .tab.active { background: white; color: #4a6cf7; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+.card { background: white; border-radius: 16px; padding: 24px; margin-bottom: 24px; border: 1px solid #e8ecf1; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+.card h3 { font-size: 16px; font-weight: 600; color: #1a1a2e; margin: 0 0 20px 0; display: flex; align-items: center; gap: 8px; }
+.chart-card { padding-bottom: 16px; } .chart-note { font-size: 12px; color: #9ca3af; margin: -12px 0 16px 0; }
+.data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.data-table thead th { background: #f8fafc; color: #4b5563; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.3px; padding: 12px 14px; text-align: left; border-bottom: 2px solid #e8ecf1; white-space: nowrap; }
+.data-table tbody td { padding: 12px 14px; border-bottom: 1px solid #f1f5f9; color: #374151; vertical-align: middle; }
+.data-table tbody tr:hover td { background: #f8fafc; } .data-table tbody tr:last-child td { border-bottom: none; }
+.reading-value { font-family: 'SF Mono', 'Consolas', monospace; font-size: 13px; color: #1a1a2e; }
+.reading-missing { color: #d1d5db; font-style: italic; }
+.status-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; }
+.status-complete { background: #d1fae5; color: #065f46; } .status-partial { background: #fef3c7; color: #92400e; } .status-missing { background: #fee2e2; color: #991b1b; }
+.tfoot-summary { background: #f8fafc; font-weight: 600; } .tfoot-summary td { border-top: 2px solid #e8ecf1; border-bottom: none !important; }
+.tfoot-cross { background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%); } .tfoot-cross td { border-top: 2px solid #fecaca; color: #991b1b; }
+.tfoot-cross .cross-value { font-size: 18px; font-weight: 700; color: #dc2626; }
+.table-note { margin-top: 12px; padding: 12px 16px; background: #f8fafc; border-radius: 8px; font-size: 12px; color: #6b7280; line-height: 1.6; } .table-note strong { color: #374151; }
+.empty-state { text-align: center; padding: 60px 20px; color: #9ca3af; } .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+.empty-state h4 { font-size: 18px; color: #4b5563; margin-bottom: 8px; } .empty-state p { font-size: 14px; max-width: 400px; margin: 0 auto; }
+.chart-wrapper { position: relative; width: 100%; height: 320px; }
+@media (max-width: 768px) { .chart-wrapper { height: 240px; } }
+</style>
+{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>🏠 {{ room.name }} 用电详情</h1>
+        <div class="room-meta">
+            <span>{% if room.floor == 0 %}公共设备{% else %}{{ room.floor }}层{% endif %}</span>
+            <span class="type-{{ room.room_type }}">{{ room.room_type }}</span>
+            <span>电价 ¥{{ room.price_per_kwh }}/度</span>
+        </div>
+    </div>
+</div>
+<div class="date-filter">
+    <form method="get" class="filter-form">
+        <input type="hidden" name="view" value="{{ view }}">
+        <select name="period" onchange="this.form.submit()">
+            <option value="today" {% if period == 'today' %}selected{% endif %}>今日</option>
+            <option value="week" {% if period == 'week' %}selected{% endif %}>本周</option>
+            <option value="month" {% if period == 'month' %}selected{% endif %}>本月</option>
+            <option value="last_month" {% if period == 'last_month' %}selected{% endif %}>上月</option>
+            <option value="custom" {% if period == 'custom' %}selected{% endif %}>自定义</option>
+        </select>
+        {% if period == 'custom' %}
+        <input type="date" name="start" value="{{ start }}" required>
+        <input type="date" name="end" value="{{ end }}" required>
+        <button type="submit">查询</button>
+        {% endif %}
+    </form>
+    <div class="export-btns">
+        <a href="{{ url_for('room.export_bill', room_id=room.id, start=start, end=end) }}" class="btn btn-export">📥 导出Excel</a>
+        <button onclick="window.print()" class="btn btn-print">🖨️ 打印</button>
+    </div>
+</div>
+<div class="stats-grid">
+    {% if has_cross_data %}
+    <div class="stat-card primary">
+        <div class="stat-label">📊 跨期实际用电</div>
+        <div class="stat-value">{{ stats.cross_kwh }} <small>度</small></div>
+        <div class="stat-sub">
+            <div class="reading-range">
+                <span class="date-tag">{{ first_info.date }} {{ first_info.point }}</span>
+                <span class="arrow">→</span>
+                <span class="date-tag">{{ last_info.date }} {{ last_info.point }}</span>
+            </div>
+            <div style="margin-top:4px; color:#6b7280;">{{ first_info.value }} → {{ last_info.value }}，跨度 {{ days_span }} 天</div>
+        </div>
+    </div>
+    {% else %}
+    <div class="stat-card data-missing-card">
+        <div class="stat-label">📊 跨期实际用电</div>
+        <div class="stat-value missing">数据缺失</div>
+        <div class="stat-sub">所选区间内无抄表记录，无法计算用电量。<br>请确保在 {{ start }} 至 {{ end }} 期间至少抄录了两次电表。</div>
+    </div>
+    {% endif %}
+    <div class="stat-card success">
+        <div class="stat-label">💰 周期电费</div>
+        <div class="stat-value">{% if has_cross_data %}¥{{ "%.2f"|format(stats.cross_kwh * room.price_per_kwh) }}{% else %}<span class="missing">—</span>{% endif %}</div>
+        <div class="stat-sub">{% if has_cross_data %}= {{ stats.cross_kwh }} 度 × ¥{{ room.price_per_kwh }}/度{% else %}需有抄表数据才能计算{% endif %}</div>
+    </div>
+    <div class="stat-card info">
+        <div class="stat-label">📈 环比变化</div>
+        <div class="stat-value {% if change_pct > 0 %}text-danger{% elif change_pct < 0 %}text-success{% endif %}">
+            {% if has_cross_data and prev_has_cross %}{% if change_pct > 0 %}↑{% elif change_pct < 0 %}↓{% endif %}{{ change_pct|abs }}%{% else %}<span class="missing">—</span>{% endif %}
+        </div>
+        <div class="stat-sub">{% if has_cross_data and prev_has_cross %}上期 {{ prev_cross }} 度 → 本期 {{ stats.cross_kwh }} 度{% else %}上期或本期数据不足，无法计算环比{% endif %}</div>
+    </div>
+    <div class="stat-card {% if coverage_pct >= 80 %}info{% elif coverage_pct >= 50 %}warning{% else %}danger{% endif %}">
+        <div class="stat-label">📝 抄表覆盖率</div>
+        <div class="stat-value">{{ coverage_pct }}%</div>
+        <div class="stat-sub">区间共 {{ total_days }} 天，有 {{ recorded_days }} 天有抄表记录<br>
+            {% if coverage_pct < 50 %}<span style="color:#dc2626;">覆盖率偏低，建议增加抄表频率</span>
+            {% elif coverage_pct < 80 %}<span style="color:#d97706;">覆盖率一般，可适当增加抄表</span>
+            {% else %}<span style="color:#059669;">覆盖率良好</span>{% endif %}
+        </div>
+    </div>
+</div>
+{% if has_cross_data %}
+<div class="info-bar success">
+    <span class="icon">✅</span>
+    <span class="text"><strong>跨期实际用电</strong> 是本系统推荐的核心计费依据。它通过区间内最早读数与最晚读数的差值计算，不受漏抄天数影响。即使中间有 {{ total_days - recorded_days }} 天未抄表，最终用电量依然准确。</span>
+</div>
+{% else %}
+<div class="info-bar warning">
+    <span class="icon">⚠️</span>
+    <span class="text"><strong>无法计算用电量。</strong> 所选区间 {{ start }} 至 {{ end }} 内没有找到任何抄表记录。请确认已录入该时间段的电表读数，或扩大查询区间以包含已有数据。</span>
+</div>
+{% endif %}
+<div class="view-tabs">
+    <a href="?view=cumulative&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'cumulative' %}active{% endif %}">累计增量折线</a>
+    <a href="?view=interval&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'interval' %}active{% endif %}">时段柱状图</a>
+    <a href="?view=daily&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'daily' %}active{% endif %}">每日趋势</a>
+    <a href="?view=table&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'table' %}active{% endif %}">明细表格</a>
+</div>
+{% if view == 'cumulative' %}
+<div class="card chart-card">
+    <h3>📈 累计用电量走势</h3>
+    <p class="chart-note">基于实际抄表读数的累计值，仅展示有数据的天数</p>
+    {% if cumulative_data and cumulative_data|length > 0 %}
+    <div class="chart-wrapper" style="height: 320px;"><canvas id="cumulativeChart"></canvas></div>
+    {% else %}
+    <div class="empty-state"><div class="icon">📊</div><h4>暂无累计数据</h4><p>所选区间内没有抄表记录，无法生成累计走势图。</p></div>
+    {% endif %}
+</div>
+{% endif %}
+{% if view == 'interval' %}
+<div class="card chart-card">
+    <h3>📊 各时段耗电对比</h3>
+    <p class="chart-note">仅展示有完整时段数据的天数，灰色表示存在漏抄</p>
+    {% if interval_data and interval_data|length > 0 %}
+    <div class="chart-wrapper" style="height: 320px;"><canvas id="intervalChart"></canvas></div>
+    {% else %}
+    <div class="empty-state"><div class="icon">📊</div><h4>暂无时段数据</h4><p>所选区间内没有足够的数据点来生成时段对比图。</p></div>
+    {% endif %}
+</div>
+{% endif %}
+{% if view == 'daily' %}
+<div class="card chart-card">
+    <h3>📈 每日用电量趋势</h3>
+    <p class="chart-note">仅展示有实际抄表数据的天数，未抄表日期不显示</p>
+    {% if daily_data and daily_data|length > 0 %}
+    <div class="chart-wrapper" style="height: 320px;"><canvas id="dailyTrendChart"></canvas></div>
+    {% else %}
+    <div class="empty-state"><div class="icon">📈</div><h4>暂无日用电数据</h4><p>所选区间内没有抄表记录，无法生成每日趋势图。</p></div>
+    {% endif %}
+</div>
+{% endif %}
+{% if view == 'table' %}
+<div class="card">
+    <h3>📋 抄表明细</h3>
+    {% if daily_data and daily_data|length > 0 %}
+    <div style="overflow-x:auto;">
+        <table class="data-table detail-table">
+            <thead><tr><th>日期</th><th>00:00</th><th>10:00</th><th>12:00</th><th>15:00</th><th>18:00</th><th>21:00</th><th>24:00</th><th>日总用电</th><th>状态</th></tr></thead>
+            <tbody>
+                {% for day in daily_data %}
+                <tr>
+                    <td><strong>{{ day.date }}</strong></td>
+                    <td>{% if day.readings.get(1) %}<span class="reading-value">{{ day.readings[1] }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
+                    <td>{% if day.readings.get(2) %}<span class="reading-value">{{ day.readings[2] }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
+                    <td>{% if day.readings.get(3) %}<span class="reading-value">{{ day.readings[3] }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
+                    <td>{% if day.readings.get(4) %}<span class="reading-value">{{ day.readings[4] }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
+                    <td>{% if day.readings.get(5) %}<span class="reading-value">{{ day.readings[5] }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
+                    <td>{% if day.readings.get(6) %}<span class="reading-value">{{ day.readings[6] }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
+                    <td>{% if day.readings.get(7) %}<span class="reading-value">{{ day.readings[7] }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
+                    <td>{% if day.total_kwh is defined and day.total_kwh > 0 %}<span class="reading-value" style="color: #4a6cf7; font-weight: 700;">{{ "%.2f"|format(day.total_kwh) }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
+                    <td>{% if day.status == 'complete' %}<span class="status-badge status-complete">✅ 完整</span>{% elif day.status == 'partial' %}<span class="status-badge status-partial">🟡 部分</span>{% else %}<span class="status-badge status-missing">🔴 漏抄</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            {% if has_cross_data %}
+            <tfoot>
+                <tr class="tfoot-cross">
+                    <td colspan="8"><strong>📊 跨期实际用电（推荐计费依据）</strong><div style="font-weight:normal; font-size:12px; color:#7f1d1d; margin-top:4px;">{{ first_info.date }} {{ first_info.point }}: {{ first_info.value }} → {{ last_info.date }} {{ last_info.point }}: {{ last_info.value }}</div></td>
+                    <td class="cross-value">{{ stats.cross_kwh }} 度</td><td></td>
+                </tr>
+                <tr class="tfoot-cross">
+                    <td colspan="8"><strong>💰 对应电费</strong></td>
+                    <td class="cross-value">¥{{ "%.2f"|format(stats.cross_kwh * room.price_per_kwh) }}</td><td></td>
+                </tr>
+            </tfoot>
+            {% endif %}
+        </table>
+    </div>
+    <div class="table-note"><strong>说明：</strong>表格仅展示有实际抄表记录的日期。"日总用电"列显示该天计算出的总用电量（基于相邻抄表日读数差值平均）。{% if has_cross_data %}跨期实际用电 = {{ last_info.value }} - {{ first_info.value }} = <strong>{{ stats.cross_kwh }} 度</strong>，不受中间漏抄天数影响，是最准确的计费依据。{% else %}当前区间无足够抄表数据，无法计算跨期用电。{% endif %}</div>
+    {% else %}
+    <div class="empty-state"><div class="icon">📋</div><h4>暂无抄表记录</h4><p>所选区间 {{ start }} 至 {{ end }} 内没有找到任何抄表数据。</p></div>
+    {% endif %}
+</div>
+{% endif %}
+<script>
+const cumulativeData = {{ cumulative_data | default([]) | tojson }};
+const ctxCumulative = document.getElementById('cumulativeChart');
+if (ctxCumulative && cumulativeData.length > 0) {
+    new Chart(ctxCumulative, {type:'line', data:{labels:cumulativeData.map(d=>d.date), datasets:[{label:'累计读数（度）', data:cumulativeData.map(d=>d.cumulative), borderColor:'#4a6cf7', backgroundColor:'rgba(74,108,247,0.08)', fill:true, tension:0.3, pointRadius:4, pointBackgroundColor:'#4a6cf7', pointBorderColor:'#fff', pointBorderWidth:2}]}, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:{backgroundColor:'rgba(26,26,46,0.9)', padding:12, cornerRadius:8, callbacks:{label:function(context){return '累计读数: '+context.parsed.y+' 度';}}}}, scales:{y:{beginAtZero:false, grid:{color:'rgba(0,0,0,0.03)'}, ticks:{color:'#9ca3af', font:{size:11}}}, x:{grid:{display:false}, ticks:{color:'#9ca3af', font:{size:11}, maxRotation:45}}}});
+}
+const intervalData = {{ interval_data | default([]) | tojson }};
+const ctxInterval = document.getElementById('intervalChart');
+if (ctxInterval && intervalData.length > 0) {
+    new Chart(ctxInterval, {type:'bar', data:{labels:intervalData.map(d=>d.name), datasets:[{label:'时段耗电（度）', data:intervalData.map(d=>d.value), backgroundColor:intervalData.map(d=>d.exact?'rgba(74,108,247,0.7)':'rgba(200,200,200,0.5)'), borderRadius:6, barPercentage:0.7}]}, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:{backgroundColor:'rgba(26,26,46,0.9)', padding:12, cornerRadius:8}}, scales:{y:{beginAtZero:true, grid:{color:'rgba(0,0,0,0.03)'}, ticks:{color:'#9ca3af', font:{size:11}}}, x:{grid:{display:false}, ticks:{color:'#6b7280', font:{size:12}}}}}});
+}
+const dailyData = {{ daily_data | default([]) | tojson }};
+const ctxDaily = document.getElementById('dailyTrendChart');
+if (ctxDaily && dailyData.length > 0) {
+    const validDays = dailyData.filter(d => d.total_kwh > 0 || d.has_reading);
+    new Chart(ctxDaily, {type:'line', data:{labels:validDays.map(d=>d.date), datasets:[{label:'日用电（度）', data:validDays.map(d=>d.total_kwh), borderColor:'#ef4444', backgroundColor:'rgba(239,68,68,0.08)', fill:true, tension:0.3, pointRadius:4, pointBackgroundColor:'#ef4444', pointBorderColor:'#fff', pointBorderWidth:2}]}, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:{backgroundColor:'rgba(26,26,46,0.9)', padding:12, cornerRadius:8}}, scales:{y:{beginAtZero:true, grid:{color:'rgba(0,0,0,0.03)'}, ticks:{color:'#9ca3af', font:{size:11}}}, x:{grid:{display:false}, ticks:{color:'#9ca3af', font:{size:11}, maxRotation:45}}}});
+}
+</script>
+{% endblock %}
