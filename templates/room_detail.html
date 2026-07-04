@@ -1,6 +1,127 @@
 {% extends "base.html" %}
 
-{% block title %}{{ room.name }} - 用电详情{% endblock %}
+{% block title %}{{ room.name }} - 用电详情<style>
+/* 三卡片对称布局 */
+.stats-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    margin-bottom: 24px;
+}
+@media (max-width: 900px) {
+    .stats-grid-3 {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* 卡片基础样式 */
+.stat-card {
+    position: relative;
+    border-radius: 12px;
+    padding: 24px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    border: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 140px;
+}
+.stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+}
+
+/* 卡片头部 */
+.card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+.card-title {
+    font-size: 13px;
+    font-weight: 500;
+    opacity: 0.9;
+}
+
+/* 卡片主体 */
+.card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.card-value {
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+.card-value small {
+    font-size: 14px;
+    font-weight: 400;
+    opacity: 0.7;
+    margin-left: 2px;
+}
+.card-desc {
+    font-size: 12px;
+    opacity: 0.75;
+    line-height: 1.4;
+}
+
+/* 蓝色卡片 - 数据 */
+.card-blue {
+    background: linear-gradient(135deg, #4a6cf7 0%, #6b8cff 100%);
+    color: white;
+    box-shadow: 0 4px 16px rgba(74, 108, 247, 0.25);
+}
+.card-blue .card-title, .card-blue .card-desc, .card-blue .card-value small {
+    color: rgba(255,255,255,0.85);
+}
+
+/* 绿色卡片 - 金额 */
+.card-green {
+    background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%);
+    color: white;
+    box-shadow: 0 4px 16px rgba(39, 174, 96, 0.25);
+}
+.card-green .card-title, .card-green .card-desc, .card-green .card-value small {
+    color: rgba(255,255,255,0.85);
+}
+
+/* 紫色卡片 - 对比 */
+.card-purple {
+    background: linear-gradient(135deg, #8e44ad 0%, #9b59b6 100%);
+    color: white;
+    box-shadow: 0 4px 16px rgba(142, 68, 173, 0.25);
+}
+.card-purple .card-title, .card-purple .card-desc, .card-purple .card-value small {
+    color: rgba(255,255,255,0.85);
+}
+
+/* 文字颜色 */
+.text-danger { color: #ff6b6b !important; }
+.text-success { color: #51cf66 !important; }
+.text-muted { color: #adb5bd; }
+
+/* 表格状态行 */
+.status-missing td {
+    background: rgba(231, 76, 60, 0.05);
+}
+.status-missing td:nth-child(9),
+.status-missing td:nth-child(10) {
+    color: #adb5bd;
+    font-style: italic;
+}
+
+/* 跨期汇总行 */
+.cross-row {
+    background: linear-gradient(135deg, #fff5f5 0%, #ffe0e0 100%);
+}
+.cross-row td {
+    border-top: 2px solid #e74c3c;
+    padding: 16px 12px;
+}
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -34,39 +155,44 @@
     </div>
 </div>
 
-<!-- 统计卡片 -->
-<div class="stats-grid">
-    <div class="stat-card">
-        <div class="stat-label">区间总用电（日总累计）</div>
-        <div class="stat-value">{{ stats.total_kwh }} <small>度</small></div>
-        <div class="stat-sub">精确: {{ stats.exact_kwh }} | 推算: {{ stats.estimated_kwh }}</div>
-    </div>
-    <div class="stat-card highlight">
-        <div class="stat-label">📊 跨期实际用电</div>
-        <div class="stat-value">{{ stats.cross_kwh }} <small>度</small></div>
-        <div class="stat-sub">
-            {% if first_info and last_info %}
-            {{ first_info.date }} {{ first_info.point }}({{ first_info.value }}) → {{ last_info.date }} {{ last_info.point }}({{ last_info.value }})
-            {% endif %}
+<!-- 统计卡片：三卡片对称布局 -->
+<div class="stats-grid stats-grid-3">
+    <!-- 卡片1：跨期实际用电（核心数据） -->
+    <div class="stat-card card-blue">
+        <div class="card-header">
+            <span class="card-title">📊 跨期实际用电</span>
+        </div>
+        <div class="card-body">
+            <div class="card-value">{{ stats.cross_kwh }} <small>度</small></div>
+            <div class="card-desc">
+                {% if first_info and last_info %}
+                {{ first_info.date }} {{ first_info.point }} → {{ last_info.date }} {{ last_info.point }}
+                {% endif %}
+            </div>
         </div>
     </div>
-    <!-- ==================== 修改：区间电费 → 周期总电费（基于跨期）==================== -->
-    <div class="stat-card highlight-cost">
-        <div class="stat-label">💰 周期总电费（基于跨期）</div>
-        <div class="stat-value">¥{{ "%.2f"|format(stats.cross_kwh * room.price_per_kwh) }}</div>
-        <div class="stat-sub">= {{ stats.cross_kwh }}度 × ¥{{ room.price_per_kwh }}/度</div>
+
+    <!-- 卡片2：周期总电费 -->
+    <div class="stat-card card-green">
+        <div class="card-header">
+            <span class="card-title">💰 周期总电费</span>
+        </div>
+        <div class="card-body">
+            <div class="card-value">¥{{ "%.2f"|format(stats.cross_kwh * room.price_per_kwh) }}</div>
+            <div class="card-desc">= {{ stats.cross_kwh }}度 × ¥{{ room.price_per_kwh }}/度</div>
+        </div>
     </div>
-    <!-- ==================== 新增：日总累计电费（参考对比）==================== -->
-    <div class="stat-card">
-        <div class="stat-label">日总累计电费（参考）</div>
-        <div class="stat-value">¥{{ stats.total_cost }}</div>
-        <div class="stat-sub">可能因漏抄偏低</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">环比变化</div>
-        <div class="stat-value {% if change_pct > 0 %}text-danger{% elif change_pct < 0 %}text-success{% endif %}">
-            {% if change_pct > 0 %}↑{% elif change_pct < 0 %}↓{% endif %}
-            {{ change_pct|abs }}%
+
+    <!-- 卡片3：环比变化 -->
+    <div class="stat-card card-purple">
+        <div class="card-header">
+            <span class="card-title">📈 环比变化</span>
+        </div>
+        <div class="card-body">
+            <div class="card-value {% if change_pct > 0 %}text-danger{% elif change_pct < 0 %}text-success{% endif %}">
+                {% if change_pct > 0 %}↑{% elif change_pct < 0 %}↓{% endif %}{{ change_pct|abs }}%
+            </div>
+            <div class="card-desc">与上期对比</div>
         </div>
     </div>
 </div>
@@ -74,8 +200,8 @@
 <!-- 差异警告 -->
 {% if cross_diff_warning %}
 <div class="alert alert-warning">
-    ⚠️ <strong>注意：</strong>日总合计（{{ stats.total_kwh }}度）与跨期实际用电（{{ stats.cross_kwh }}度）差异较大，
-    说明本期漏抄天数较多。建议以<strong>跨期实际用电</strong>为准。
+    ⚠️ <strong>注意：</strong>本期漏抄天数较多，部分日期无完整抄表数据。
+    建议以<strong>跨期实际用电（{{ stats.cross_kwh }}度）</strong>为准进行计费。
 </div>
 {% endif %}
 
@@ -165,12 +291,23 @@ if (ctx && dailyData.length > 0) {
                 borderColor: 'rgb(255, 99, 132)',
                 backgroundColor: 'rgba(255, 99, 132, 0.1)',
                 fill: true,
-                tension: 0.3
+                tension: 0.3,
+                spanGaps: false
             }]
         },
         options: {
             responsive: true,
-            scales: { y: { beginAtZero: true } }
+            scales: { y: { beginAtZero: true } },
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            const val = context.parsed.y;
+                            return val !== null ? '日总用电: ' + val + '度' : '无数据（漏抄）';
+                        }
+                    }
+                }
+            }
         }
     });
 }
@@ -207,8 +344,20 @@ if (ctx && dailyData.length > 0) {
                 <td>{% if day.readings.get(5) %}{{ day.readings[5] }}{% else %}—{% endif %}</td>
                 <td>{% if day.readings.get(6) %}{{ day.readings[6] }}{% else %}—{% endif %}</td>
                 <td>{% if day.readings.get(7) %}{{ day.readings[7] }}{% else %}—{% endif %}</td>
-                <td>{{ day.total_kwh }}{% if day.status == 'missing' %}*{% endif %}</td>
-                <td>¥{{ day.total_cost }}</td>
+                <td>
+                    {% if day.total_kwh is not none %}
+                        {{ day.total_kwh }}
+                    {% else %}
+                        <span class="text-muted">—</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if day.total_cost is not none %}
+                        ¥{{ day.total_cost }}
+                    {% else %}
+                        <span class="text-muted">—</span>
+                    {% endif %}
+                </td>
                 <td>
                     {% if day.status == 'complete' %}✅完整
                     {% elif day.status == 'partial' %}🟡部分
@@ -219,17 +368,10 @@ if (ctx && dailyData.length > 0) {
             {% endfor %}
         </tbody>
         <tfoot>
-            <tr class="summary-row">
-                <td colspan="8"><strong>日总合计（可能偏低）</strong></td>
-                <td><strong>{{ stats.total_kwh }}</strong></td>
-                <td><strong>¥{{ stats.total_cost }}</strong></td>
-                <td></td>
-            </tr>
             {% if stats.cross_kwh > 0 %}
-            <!-- ==================== 修改：跨期电费也显示在表格底部 ==================== -->
             <tr class="cross-row">
                 <td colspan="8">
-                    <strong>📊 跨期实际用电（推荐）</strong><br>
+                    <strong>📊 跨期实际用电（推荐计费依据）</strong><br>
                     <small>
                         {% if first_info and last_info %}
                         {{ first_info.date }} {{ first_info.point }}: {{ first_info.value }} → 
@@ -244,7 +386,128 @@ if (ctx && dailyData.length > 0) {
             {% endif %}
         </tfoot>
     </table>
-    <p class="note">* 标注为推算值；跨期实际用电 = 周期内最早读数 → 最晚读数差值，不受漏抄影响</p>
+    <p class="note">— 表示该日无完整抄表数据，未计入日总；跨期实际用电 = 周期内最早读数 → 最晚读数差值，不受漏抄影响</p>
 </div>
 {% endif %}
+<style>
+/* 三卡片对称布局 */
+.stats-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    margin-bottom: 24px;
+}
+@media (max-width: 900px) {
+    .stats-grid-3 {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* 卡片基础样式 */
+.stat-card {
+    position: relative;
+    border-radius: 12px;
+    padding: 24px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    border: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 140px;
+}
+.stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+}
+
+/* 卡片头部 */
+.card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+.card-title {
+    font-size: 13px;
+    font-weight: 500;
+    opacity: 0.9;
+}
+
+/* 卡片主体 */
+.card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.card-value {
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+.card-value small {
+    font-size: 14px;
+    font-weight: 400;
+    opacity: 0.7;
+    margin-left: 2px;
+}
+.card-desc {
+    font-size: 12px;
+    opacity: 0.75;
+    line-height: 1.4;
+}
+
+/* 蓝色卡片 - 数据 */
+.card-blue {
+    background: linear-gradient(135deg, #4a6cf7 0%, #6b8cff 100%);
+    color: white;
+    box-shadow: 0 4px 16px rgba(74, 108, 247, 0.25);
+}
+.card-blue .card-title, .card-blue .card-desc, .card-blue .card-value small {
+    color: rgba(255,255,255,0.85);
+}
+
+/* 绿色卡片 - 金额 */
+.card-green {
+    background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%);
+    color: white;
+    box-shadow: 0 4px 16px rgba(39, 174, 96, 0.25);
+}
+.card-green .card-title, .card-green .card-desc, .card-green .card-value small {
+    color: rgba(255,255,255,0.85);
+}
+
+/* 紫色卡片 - 对比 */
+.card-purple {
+    background: linear-gradient(135deg, #8e44ad 0%, #9b59b6 100%);
+    color: white;
+    box-shadow: 0 4px 16px rgba(142, 68, 173, 0.25);
+}
+.card-purple .card-title, .card-purple .card-desc, .card-purple .card-value small {
+    color: rgba(255,255,255,0.85);
+}
+
+/* 文字颜色 */
+.text-danger { color: #ff6b6b !important; }
+.text-success { color: #51cf66 !important; }
+.text-muted { color: #adb5bd; }
+
+/* 表格状态行 */
+.status-missing td {
+    background: rgba(231, 76, 60, 0.05);
+}
+.status-missing td:nth-child(9),
+.status-missing td:nth-child(10) {
+    color: #adb5bd;
+    font-style: italic;
+}
+
+/* 跨期汇总行 */
+.cross-row {
+    background: linear-gradient(135deg, #fff5f5 0%, #ffe0e0 100%);
+}
+.cross-row td {
+    border-top: 2px solid #e74c3c;
+    padding: 16px 12px;
+}
+</style>
 {% endblock %}

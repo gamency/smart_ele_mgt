@@ -261,31 +261,12 @@ def calculate_day_total(room_id, reading_date):
     if not readings:
         return estimate_cross_day(room_id, reading_date)
 
-    if len(readings) == 1:
-        single_point_id = list(readings.keys())[0]
-        single_value = readings[single_point_id]
-
-        prev_date, prev_pt, prev_val = get_last_valid_before(room_id, reading_date)
-        next_date, next_pt, next_val = get_first_valid_after(room_id, reading_date)
-
-        cross_diff = 0
-        if prev_val is not None and next_val is not None:
-            days_between = (next_date - prev_date).days + 1
-            if days_between > 0:
-                cross_diff = round((next_val - prev_val) / days_between, 2)
-
-        recent_max = 0
-        for i in range(1, 8):
-            d = reading_date - timedelta(days=i)
-            stat = DailyStat.query.filter_by(room_id=room_id, stat_date=d).first()
-            if stat and stat.status == 'complete':
-                if stat.total_kwh > recent_max:
-                    recent_max = stat.total_kwh
-
-        estimated = max(cross_diff, recent_max, 0)
-
-        note = f"单点读数(点{single_point_id})={single_value}，跨日差{cross_diff}，近7天最大{recent_max}，保守估算{estimated}"
-        return estimated, 0, estimated, note, 'missing'
+        if len(readings) == 1:
+            # 单点读数：无法计算时段差值，视为漏抄，不估算
+            single_point_id = list(readings.keys())[0]
+            single_value = readings[single_point_id]
+            note = f"单点读数(点{single_point_id})={single_value}，无法计算日总电量"
+            return 0, 0, 0, note, 'missing' 
 
     points_sorted = sorted(readings.keys())
     total = 0.0
@@ -323,28 +304,8 @@ def calculate_day_total(room_id, reading_date):
 
 
 def estimate_cross_day(room_id, reading_date):
-    """整天漏抄的保守推算"""
-    prev_date, prev_pt, prev_val = get_last_valid_before(room_id, reading_date)
-    next_date, next_pt, next_val = get_first_valid_after(room_id, reading_date)
-
-    cross_diff = 0
-    if prev_val is not None and next_val is not None:
-        days_between = (next_date - prev_date).days + 1
-        if days_between > 0:
-            cross_diff = round((next_val - prev_val) / days_between, 2)
-
-    recent_max = 0
-    for i in range(1, 8):
-        d = reading_date - timedelta(days=i)
-        stat = DailyStat.query.filter_by(room_id=room_id, stat_date=d).first()
-        if stat and stat.status == 'complete':
-            if stat.total_kwh > recent_max:
-                recent_max = stat.total_kwh
-
-    estimated = max(cross_diff, recent_max, 0)
-
-    note = f"全日漏抄，跨日差{cross_diff}，近7天最大{recent_max}，取高值{estimated}"
-    return estimated, 0, estimated, note, 'missing'
+    """整天漏抄——不再估算，返回0"""
+    return 0, 0, 0, "全日漏抄，无数据", 'missing' 
 
 
 def get_cumulative_start(room_id, reading_date):

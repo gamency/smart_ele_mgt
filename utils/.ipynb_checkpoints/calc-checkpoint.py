@@ -1,9 +1,11 @@
 from datetime import datetime, timedelta
 from models import db, MeterReading, DailyStat, MeterPoint, MeterChange, Room, PowerCompanyDaily
+from sqlalchemy import func, and_
 
 POINT_SEQUENCE = [(1,2,'00:00~10:00'), (2,3,'10:00~12:00'), 
                   (3,4,'12:00~15:00'), (4,5,'15:00~18:00'),
                   (5,6,'18:00~21:00'), (6,7,'21:00~24:00')]
+
 
 def get_readings_for_date(room_id, reading_date):
     """获取某房间某天的所有读数，返回 {point_id: value}"""
@@ -12,6 +14,7 @@ def get_readings_for_date(room_id, reading_date):
         reading_date=reading_date
     ).all()
     return {r.point_id: r.reading_value for r in rows}
+
 
 def get_last_valid_before(room_id, reading_date):
     """获取某天之前最近的有效读数"""
@@ -23,6 +26,7 @@ def get_last_valid_before(room_id, reading_date):
             return d, max_pt, readings[max_pt]
     return None, None, None
 
+
 def get_first_valid_after(room_id, reading_date):
     """获取某天之后最近的有效读数"""
     for i in range(1, 30):
@@ -33,6 +37,8 @@ def get_first_valid_after(room_id, reading_date):
             return d, min_pt, readings[min_pt]
     return None, None, None
 
+
+# ==================== 核心：跨期实际用电的原始计算逻辑（保持不变）====================
 def get_cross_period_usage(room_id, start_date, end_date):
     """
     计算跨期实际用电：查询周期内最早有效读数 → 最晚有效读数的差值
@@ -91,41 +97,177 @@ def get_cross_period_usage(room_id, start_date, end_date):
 
     return 0, None, None, 0
 
+
+# ==================== 快速版：用 cumulative_kwh 差值（数据完整时）====================
+def get_cross_period_usage_fast(room_id, start_date, end_date):
+    """
+    优化版跨期用电：优先用 cumulative_kwh 差值，O(1)查询
+    如果数据不完整，回退到原始 get_cross_period_usage
+
+    原理: cumulative_kwh 是累计值，跨期用电 = 结束日累计 - 开始日前累计
+    """
+    # 找周期开始前一天的最后累计
+    before_stat = DailyStat.query.filter(
+        DailyStat.room_id == room_id,
+        DailyStat.stat_date < start_date
+    ).order_by(DailyStat.stat_date.desc()).first()
+
+    # 找周期最后一天的累计
+    end_stat = DailyStat.query.filter_by(
+        room_id=room_id, stat_date=end_date
+    ).first()
+
+    if before_stat and end_stat:
+        cross_kwh = round(end_stat.cumulative_kwh - before_stat.cumulative_kwh, 2)
+
+        # 获取首尾读数信息（用于展示）
+        first_reading = MeterReading.query.filter_by(
+            room_id=room_id, reading_date=before_stat.stat_date
+        ).order_by(MeterReading.point_id.desc()).first()
+
+        last_reading = MeterReading.query.filter_by(
+            room_id=room_id, reading_date=end_date
+        ).order_by(MeterReading.point_id.desc()).first()
+
+        first_info = {
+            'date': before_stat.stat_date,
+            'point': MeterPoint.query.get(first_reading.point_id).point_name if first_reading else '—',
+            'value': first_reading.reading_value if first_reading else before_stat.cumulative_kwh
+        } if first_reading else {
+            'date': before_stat.stat_date,
+            'point': '—',
+            'value': before_stat.cumulative_kwh
+        }
+
+        last_info = {
+            'date': end_date,
+            'point': MeterPoint.query.get(last_reading.point_id).point_name if last_reading else '—',
+            'value': last_reading.reading_value if last_reading else end_stat.cumulative_kwh
+        } if last_reading else {
+            'date': end_date,
+            'point': '—',
+            'value': end_stat.cumulative_kwh
+        }
+
+        days_span = (end_date - start_date).days + 1
+        return cross_kwh, first_info, last_info, days_span
+
+    # 兜底：走原始方法（数据不完整时）
+    return get_cross_period_usage(room_id, start_date, end_date)
+
+
+# ==================== 批量优化版：用批量查询减少N+1，但计算逻辑不变 ====================
+def get_cross_period_usage_bulk(room_ids, start_date, end_date):
+    """
+    批量计算多个房间的跨期实际用电
+    计算逻辑和 get_cross_period_usage 完全一致，但用批量查询减少数据库往返
+    """
+    # 1. 批量获取日期范围内的所有读数
+    all_readings = MeterReading.query.filter(
+        MeterReading.room_id.in_(room_ids),
+        MeterReading.reading_date >= start_date - timedelta(days=30),
+        MeterReading.reading_date <= end_date + timedelta(days=30)
+    ).all()
+
+    # 按房间和日期组织
+    readings_by_room = {}
+    for r in all_readings:
+        if r.room_id not in readings_by_room:
+            readings_by_room[r.room_id] = {}
+        if r.reading_date not in readings_by_room[r.room_id]:
+            readings_by_room[r.room_id][r.reading_date] = {}
+        readings_by_room[r.room_id][r.reading_date][r.point_id] = r.reading_value
+
+    # 2. 批量获取所有点位名称
+    all_points = MeterPoint.query.all()
+    point_names = {p.id: p.point_name for p in all_points}
+
+    # 3. 对每个房间执行原始逻辑（但用内存数据，不再查数据库）
+    results = {}
+    for room_id in room_ids:
+        room_readings = readings_by_room.get(room_id, {})
+
+        # 找最早读数（周期内）
+        first_date, first_pt, first_val = None, None, None
+        current = start_date
+        while current <= end_date:
+            readings = room_readings.get(current, {})
+            if readings:
+                min_pt = min(readings.keys())
+                if first_val is None or (current == first_date and min_pt < first_pt) or current < first_date:
+                    first_date = current
+                    first_pt = min_pt
+                    first_val = readings[min_pt]
+            current += timedelta(days=1)
+
+        # 往前找
+        if first_val is None:
+            for i in range(1, 30):
+                d = start_date - timedelta(days=i)
+                readings = room_readings.get(d, {})
+                if readings:
+                    max_pt = max(readings.keys())
+                    first_date, first_pt, first_val = d, max_pt, readings[max_pt]
+                    break
+
+        # 找最晚读数（周期内）
+        last_date, last_pt, last_val = None, None, None
+        current = end_date
+        while current >= start_date:
+            readings = room_readings.get(current, {})
+            if readings:
+                max_pt = max(readings.keys())
+                if last_val is None or (current == last_date and max_pt > last_pt) or current > last_date:
+                    last_date = current
+                    last_pt = max_pt
+                    last_val = readings[max_pt]
+            current -= timedelta(days=1)
+
+        # 往后找
+        if last_val is None:
+            for i in range(1, 30):
+                d = end_date + timedelta(days=i)
+                readings = room_readings.get(d, {})
+                if readings:
+                    min_pt = min(readings.keys())
+                    last_date, last_pt, last_val = d, min_pt, readings[min_pt]
+                    break
+
+        if first_val is not None and last_val is not None:
+            cross_kwh = round(last_val - first_val, 2)
+            days_span = (last_date - first_date).days + 1 if last_date and first_date else 0
+
+            first_info = {
+                'date': first_date,
+                'point': point_names.get(first_pt, ''),
+                'value': first_val
+            }
+            last_info = {
+                'date': last_date,
+                'point': point_names.get(last_pt, ''),
+                'value': last_val
+            }
+            results[room_id] = (cross_kwh, first_info, last_info, days_span)
+        else:
+            results[room_id] = (0, None, None, 0)
+
+    return results
+
+
 def calculate_day_total(room_id, reading_date):
     """计算单日总电量（含合并推算）"""
     readings = get_readings_for_date(room_id, reading_date)
 
     if not readings:
         return estimate_cross_day(room_id, reading_date)
-    
-    # ===== 修复：单点读数日无法算区间差，走保守推算 =====
-    if len(readings) == 1:
-        single_point_id = list(readings.keys())[0]
-        single_value = readings[single_point_id]
-        
-        prev_date, prev_pt, prev_val = get_last_valid_before(room_id, reading_date)
-        next_date, next_pt, next_val = get_first_valid_after(room_id, reading_date)
-        
-        cross_diff = 0
-        if prev_val is not None and next_val is not None:
-            days_between = (next_date - prev_date).days + 1
-            if days_between > 0:
-                cross_diff = round((next_val - prev_val) / days_between, 2)
-        
-        recent_max = 0
-        for i in range(1, 8):
-            d = reading_date - timedelta(days=i)
-            stat = DailyStat.query.filter_by(room_id=room_id, stat_date=d).first()
-            if stat and stat.status == 'complete':
-                if stat.total_kwh > recent_max:
-                    recent_max = stat.total_kwh
-        
-        estimated = max(cross_diff, recent_max, 0)
-        
-        note = f"单点读数(点{single_point_id})={single_value}，跨日差{cross_diff}，近7天最大{recent_max}，保守估算{estimated}"
-        return estimated, 0, estimated, note, 'missing'
-    # =====================================================
-    
+
+        if len(readings) == 1:
+            # 单点读数：无法计算时段差值，视为漏抄，不估算
+            single_point_id = list(readings.keys())[0]
+            single_value = readings[single_point_id]
+            note = f"单点读数(点{single_point_id})={single_value}，无法计算日总电量"
+            return 0, 0, 0, note, 'missing' 
+
     points_sorted = sorted(readings.keys())
     total = 0.0
     exact = 0.0
@@ -137,15 +279,12 @@ def calculate_day_total(room_id, reading_date):
         start = points_sorted[i]
         end = points_sorted[i+1]
         gap = end - start
+        val = round(readings[end] - readings[start], 2)
 
-        if gap == 1:
-            val = round(readings[end] - readings[start], 2)
-            total += val
-            exact += val
-        else:
-            val = round(readings[end] - readings[start], 2)
-            total += val
-            estimated += val
+        total += val
+        exact += val
+
+        if gap > 1:
             missing_names = []
             for pid in range(start+1, end):
                 mp = MeterPoint.query.get(pid)
@@ -162,30 +301,12 @@ def calculate_day_total(room_id, reading_date):
         status = 'partial'
 
     return round(total, 2), round(exact, 2), round(estimated, 2), note_str, status
-    
+
+
 def estimate_cross_day(room_id, reading_date):
-    """整天漏抄的保守推算"""
-    prev_date, prev_pt, prev_val = get_last_valid_before(room_id, reading_date)
-    next_date, next_pt, next_val = get_first_valid_after(room_id, reading_date)
+    """整天漏抄——不再估算，返回0"""
+    return 0, 0, 0, "全日漏抄，无数据", 'missing' 
 
-    cross_diff = 0
-    if prev_val is not None and next_val is not None:
-        days_between = (next_date - prev_date).days + 1
-        if days_between > 0:
-            cross_diff = round((next_val - prev_val) / days_between, 2)
-
-    recent_max = 0
-    for i in range(1, 8):
-        d = reading_date - timedelta(days=i)
-        stat = DailyStat.query.filter_by(room_id=room_id, stat_date=d).first()
-        if stat and stat.status == 'complete':
-            if stat.total_kwh > recent_max:
-                recent_max = stat.total_kwh
-
-    estimated = max(cross_diff, recent_max, 0)
-
-    note = f"全日漏抄，跨日差{cross_diff}，近7天最大{recent_max}，取高值{estimated}"
-    return estimated, 0, estimated, note, 'missing'
 
 def get_cumulative_start(room_id, reading_date):
     """获取累计起点"""
@@ -213,13 +334,24 @@ def get_cumulative_start(room_id, reading_date):
 
     return room.initial_reading
 
+
+# ==================== 优化：增量重算，不重算已有数据 ====================
 def recalculate_from_date(room_id, from_date):
-    """从某日期开始逐日重算"""
+    """从某日期开始逐日重算 - 优化版：只算缺失的日期"""
     room = Room.query.get(room_id)
     end_date = datetime.now().date()
-    current = from_date
 
-    cumulative = get_cumulative_start(room_id, from_date)
+    # 找到该房间最后有数据的日期
+    last_stat = DailyStat.query.filter_by(room_id=room_id)\
+        .order_by(DailyStat.stat_date.desc()).first()
+
+    # 如果已有完整数据，从最后一天开始
+    if last_stat and last_stat.stat_date >= from_date:
+        current = last_stat.stat_date + timedelta(days=1)
+        cumulative = last_stat.cumulative_kwh
+    else:
+        current = from_date
+        cumulative = get_cumulative_start(room_id, from_date)
 
     while current <= end_date:
         total, exact, estimated, note, status = calculate_day_total(room_id, current)
@@ -243,8 +375,53 @@ def recalculate_from_date(room_id, from_date):
 
     db.session.commit()
 
+
+# ==================== 批量聚合查询：用于周期总用电（日总累计）====================
+def get_period_stats_bulk(room_ids, start_date, end_date):
+    """批量获取多个房间的周期统计（日总累计）- 1次查询替代 N 次"""
+    results = db.session.query(
+        DailyStat.room_id,
+        func.coalesce(func.sum(DailyStat.total_kwh), 0).label('total_kwh'),
+        func.coalesce(func.sum(DailyStat.exact_kwh), 0).label('exact_kwh'),
+        func.coalesce(func.sum(DailyStat.estimated_kwh), 0).label('estimated_kwh'),
+        func.coalesce(func.sum(DailyStat.total_cost), 0).label('total_cost'),
+        func.count(func.distinct(DailyStat.stat_date)).label('valid_days')
+    ).filter(
+        DailyStat.room_id.in_(room_ids),
+        DailyStat.stat_date >= start_date,
+        DailyStat.stat_date <= end_date
+    ).group_by(DailyStat.room_id).all()
+
+    all_days = (end_date - start_date).days + 1
+
+    stats_map = {}
+    for r in results:
+        stats_map[r.room_id] = {
+            'total_kwh': round(float(r.total_kwh), 2),
+            'exact_kwh': round(float(r.exact_kwh), 2),
+            'estimated_kwh': round(float(r.estimated_kwh), 2),
+            'total_cost': round(float(r.total_cost), 2),
+            'valid_days': r.valid_days,
+            'all_days': all_days,
+            'cross_kwh': 0,
+            'first_info': None,
+            'last_info': None,
+            'days_span': all_days
+        }
+
+    for rid in room_ids:
+        if rid not in stats_map:
+            stats_map[rid] = {
+                'total_kwh': 0, 'exact_kwh': 0, 'estimated_kwh': 0,
+                'total_cost': 0, 'valid_days': 0, 'all_days': all_days,
+                'cross_kwh': 0, 'first_info': None, 'last_info': None, 'days_span': all_days
+            }
+
+    return stats_map
+
+
 def get_period_stats(room_id, start_date, end_date):
-    """获取周期汇总（含跨期实际用电）"""
+    """单房间周期统计（日总累计）- 保留兼容"""
     stats = DailyStat.query.filter(
         DailyStat.room_id == room_id,
         DailyStat.stat_date >= start_date,
@@ -258,7 +435,7 @@ def get_period_stats(room_id, start_date, end_date):
     valid_days = len([s for s in stats if s.status != 'missing'])
     all_days = (end_date - start_date).days + 1
 
-    # 计算跨期实际用电
+    # 跨期用电单独计算
     cross_kwh, first_info, last_info, days_span = get_cross_period_usage(room_id, start_date, end_date)
 
     return {
@@ -274,39 +451,67 @@ def get_period_stats(room_id, start_date, end_date):
         'days_span': days_span
     }
 
-def get_floor_daily_total(floor, date):
-    """获取某楼层某日总用电"""
-    rooms = Room.query.filter_by(floor=floor, status='active').all()
-    total = 0
-    for r in rooms:
-        stat = DailyStat.query.filter_by(room_id=r.id, stat_date=date).first()
-        if stat:
-            total += stat.total_kwh
-    return round(total, 2)
 
-def get_building_daily_total(date):
-    """获取整栋某日总用电（含估算）"""
-    rooms = Room.query.filter_by(status='active').all()
-    total = 0
-    for r in rooms:
-        stat = DailyStat.query.filter_by(room_id=r.id, stat_date=date).first()
-        if stat:
-            total += stat.total_kwh
-    return round(total, 2)
+# ==================== 整栋统计：跨期用电和日总累计分开计算 ====================
+def get_building_stats(start_date, end_date):
+    """
+    一次性获取整栋所有统计数据
 
-# ==================== 新增：获取整栋某日精确读数合计（不含估算）====================
-def get_building_exact_daily_total(date):
-    """获取整栋某日精确读数合计（仅exact_kwh，不含估算）"""
+    关键：跨期实际用电 和 周期总用电（日总累计）分开计算！
+    - 跨期用电：用 get_cross_period_usage_bulk()（真实抄表走字）
+    - 日总累计：用 get_period_stats_bulk()（DailyStat 累加）
+    """
     rooms = Room.query.filter_by(status='active').all()
-    total = 0
-    for r in rooms:
-        stat = DailyStat.query.filter_by(room_id=r.id, stat_date=date).first()
-        if stat:
-            total += stat.exact_kwh
-    return round(total, 2)
+    room_ids = [r.id for r in rooms]
+    room_map = {r.id: r for r in rooms}
+
+    # 1. 批量获取日总累计（DailyStat 累加）
+    period_stats = get_period_stats_bulk(room_ids, start_date, end_date)
+
+    # 2. 批量获取跨期实际用电（真实抄表走字）- 用原始逻辑！
+    cross_results = get_cross_period_usage_bulk(room_ids, start_date, end_date)
+
+    # 3. 合并结果
+    total_cross = 0
+    total_system = 0
+    total_exact = 0
+    total_estimated = 0
+    room_cross_list = []
+
+    for rid in room_ids:
+        room = room_map[rid]
+        cross_kwh, first_info, last_info, days_span = cross_results[rid]
+
+        period_stats[rid]['cross_kwh'] = cross_kwh
+        period_stats[rid]['first_info'] = first_info
+        period_stats[rid]['last_info'] = last_info
+        period_stats[rid]['days_span'] = days_span
+
+        total_cross += cross_kwh
+        total_system += period_stats[rid]['total_kwh']
+        total_exact += period_stats[rid]['exact_kwh']
+        total_estimated += period_stats[rid]['estimated_kwh']
+
+        room_cross_list.append({
+            'room': room,
+            'cross_kwh': cross_kwh,
+            'first_info': first_info,
+            'last_info': last_info
+        })
+
+    return {
+        'total_system': round(total_system, 2),
+        'total_exact': round(total_exact, 2),
+        'total_estimated': round(total_estimated, 2),
+        'total_cross': round(total_cross, 2),
+        'room_stats': period_stats,
+        'room_cross_list': room_cross_list,
+        'room_map': room_map
+    }
+
 
 def get_building_cross_usage(start_date, end_date):
-    """获取整栋跨期实际用电（各户跨期之和）"""
+    """获取整栋跨期实际用电（各户跨期之和）- 保留原始逻辑"""
     rooms = Room.query.filter_by(status='active').all()
     total_cross = 0
     room_cross_list = []
@@ -323,42 +528,116 @@ def get_building_cross_usage(start_date, end_date):
 
     return round(total_cross, 2), room_cross_list
 
-# ==================== 新增：逐日对账核心逻辑 ====================
+
+# ==================== 楼层/整栋日统计批量查询 ====================
+def get_floor_daily_totals(date):
+    """一次性获取所有楼层的日统计 - 1次查询"""
+    results = db.session.query(
+        Room.floor,
+        func.coalesce(func.sum(DailyStat.total_kwh), 0).label('total')
+    ).outerjoin(
+        DailyStat,
+        and_(Room.id == DailyStat.room_id, DailyStat.stat_date == date)
+    ).filter(
+        Room.status == 'active'
+    ).group_by(Room.floor).all()
+
+    return {r.floor: round(float(r.total), 2) for r in results}
+
+
+def get_building_daily_total(date):
+    """获取整栋某日总用电（含估算）- 1次查询"""
+    result = db.session.query(
+        func.coalesce(func.sum(DailyStat.total_kwh), 0)
+    ).filter(DailyStat.stat_date == date).scalar()
+    return round(float(result or 0), 2)
+
+
+def get_building_exact_daily_total(date):
+    """获取整栋某日精确读数合计（仅exact_kwh，不含估算）- 1次查询"""
+    result = db.session.query(
+        func.coalesce(func.sum(DailyStat.exact_kwh), 0)
+    ).filter(DailyStat.stat_date == date).scalar()
+    return round(float(result or 0), 2)
+
+
+def get_building_daily_totals_range(start_date, end_date):
+    """批量获取日期范围内的每日整栋合计 - 1次查询替代 30次"""
+    results = db.session.query(
+        DailyStat.stat_date,
+        func.coalesce(func.sum(DailyStat.total_kwh), 0).label('total')
+    ).filter(
+        DailyStat.stat_date >= start_date,
+        DailyStat.stat_date <= end_date
+    ).group_by(DailyStat.stat_date).order_by(DailyStat.stat_date).all()
+
+    return {r.stat_date: round(float(r.total), 2) for r in results}
+
+
+def get_floor_daily_total(floor, date):
+    """兼容旧接口"""
+    result = db.session.query(
+        func.coalesce(func.sum(DailyStat.total_kwh), 0)
+    ).join(Room).filter(
+        Room.floor == floor,
+        Room.status == 'active',
+        DailyStat.stat_date == date
+    ).scalar()
+    return round(float(result or 0), 2)
+
+
+# ==================== 对账相关（已优化为批量查询）====================
 def get_daily_reconciliation(start_date, end_date, threshold_pct=5.0):
-    """
-    获取逐日对账数据
-    返回每天的：供电局数据、系统精确合计、偏差、状态
-    """
+    """获取逐日对账数据 - 优化版"""
+    # 一次性获取所有供电局数据
+    pc_data = db.session.query(PowerCompanyDaily).filter(
+        PowerCompanyDaily.record_date >= start_date,
+        PowerCompanyDaily.record_date <= end_date
+    ).all()
+    pc_map = {d.record_date: d.total_kwh for d in pc_data}
+
+    # 一次性获取所有系统精确数据
+    exact_data = db.session.query(
+        DailyStat.stat_date,
+        func.coalesce(func.sum(DailyStat.exact_kwh), 0).label('exact')
+    ).filter(
+        DailyStat.stat_date >= start_date,
+        DailyStat.stat_date <= end_date
+    ).group_by(DailyStat.stat_date).all()
+    exact_map = {r.stat_date: round(float(r.exact), 2) for r in exact_data}
+
+    # 一次性获取所有系统总数据
+    total_data = db.session.query(
+        DailyStat.stat_date,
+        func.coalesce(func.sum(DailyStat.total_kwh), 0).label('total')
+    ).filter(
+        DailyStat.stat_date >= start_date,
+        DailyStat.stat_date <= end_date
+    ).group_by(DailyStat.stat_date).all()
+    total_map = {r.stat_date: round(float(r.total), 2) for r in total_data}
+
     result = []
     current = start_date
-    
     while current <= end_date:
-        # 1. 查供电局数据
-        pc_daily = PowerCompanyDaily.query.filter_by(record_date=current).first()
-        pc_kwh = pc_daily.total_kwh if pc_daily else None
-        
-        # 2. 查系统精确读数合计（不含估算）
-        exact_kwh = get_building_exact_daily_total(current)
-        
-        # 3. 查系统总合计（含估算，用于参考）
-        total_kwh = get_building_daily_total(current)
-        
-        # 4. 计算偏差
-        if pc_kwh is not None and exact_kwh is not None:
+        pc_kwh = pc_map.get(current)
+        exact_kwh = exact_map.get(current, 0)
+        total_kwh = total_map.get(current, 0)
+
+        if pc_kwh is not None and exact_kwh > 0:
             diff = round(exact_kwh - pc_kwh, 2)
             diff_pct = round(diff / pc_kwh * 100, 2) if pc_kwh else 0
-            
+
             if exact_kwh < pc_kwh:
-                status = 'danger'      # 精确读数 < 供电局，可能漏抄
+                status = 'danger'
             elif diff_pct > threshold_pct:
-                status = 'warning'     # 精确读数 > 供电局太多，可能多算
+                status = 'warning'
             else:
                 status = 'normal'
         else:
             diff = None
             diff_pct = None
             status = 'missing' if pc_kwh is None else 'system_missing'
-        
+
         result.append({
             'date': current,
             'date_str': current.strftime('%m-%d'),
@@ -371,54 +650,41 @@ def get_daily_reconciliation(start_date, end_date, threshold_pct=5.0):
             'has_pc_data': pc_kwh is not None,
             'has_system_data': exact_kwh > 0
         })
-        
         current += timedelta(days=1)
-    
+
     return result
+
 
 def get_reconciliation_summary(start_date, end_date, threshold_pct=5.0):
     """获取对账汇总统计"""
     daily_data = get_daily_reconciliation(start_date, end_date, threshold_pct)
-    
-    # 只统计有供电局数据的天数
+
     valid_days = [d for d in daily_data if d['has_pc_data'] and d['has_system_data']]
-    
+
     if not valid_days:
         return {
-            'pc_total': 0,
-            'exact_total': 0,
-            'total_total': 0,
-            'diff_total': 0,
-            'diff_pct': 0,
-            'normal_days': 0,
-            'warning_days': 0,
-            'danger_days': 0,
-            'missing_days': 0,
-            'total_days': len(daily_data),
-            'valid_days': 0
+            'pc_total': 0, 'exact_total': 0, 'total_total': 0,
+            'diff_total': 0, 'diff_pct': 0,
+            'normal_days': 0, 'warning_days': 0, 'danger_days': 0,
+            'missing_days': 0, 'total_days': len(daily_data), 'valid_days': 0
         }
-    
+
     pc_total = sum(d['pc_kwh'] for d in valid_days)
     exact_total = sum(d['exact_kwh'] for d in valid_days)
     total_total = sum(d['total_kwh'] for d in valid_days if d['total_kwh'])
     diff_total = round(exact_total - pc_total, 2)
     diff_pct = round(diff_total / pc_total * 100, 2) if pc_total else 0
-    
-    normal_days = len([d for d in valid_days if d['status'] == 'normal'])
-    warning_days = len([d for d in valid_days if d['status'] == 'warning'])
-    danger_days = len([d for d in valid_days if d['status'] == 'danger'])
-    missing_days = len([d for d in daily_data if d['status'] == 'missing'])
-    
+
     return {
         'pc_total': round(pc_total, 2),
         'exact_total': round(exact_total, 2),
         'total_total': round(total_total, 2),
         'diff_total': diff_total,
         'diff_pct': diff_pct,
-        'normal_days': normal_days,
-        'warning_days': warning_days,
-        'danger_days': danger_days,
-        'missing_days': missing_days,
+        'normal_days': len([d for d in valid_days if d['status'] == 'normal']),
+        'warning_days': len([d for d in valid_days if d['status'] == 'warning']),
+        'danger_days': len([d for d in valid_days if d['status'] == 'danger']),
+        'missing_days': len([d for d in daily_data if d['status'] == 'missing']),
         'total_days': len(daily_data),
         'valid_days': len(valid_days)
     }

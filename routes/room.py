@@ -95,17 +95,19 @@ def detail(room_id):
         stat = stat_map.get(current)
         readings = readings_map.get(current, {})
 
+        # 漏抄天：total_kwh 传 None，不显示估算值
         day_info = {
             'date': current,
             'readings': readings,
-            'total_kwh': stat.total_kwh if stat else 0,
-            'total_cost': stat.total_cost if stat else 0,
+            'total_kwh': stat.total_kwh if stat and stat.status != 'missing' else None,
+            'total_cost': stat.total_cost if stat and stat.status != 'missing' else None,
             'status': stat.status if stat else 'missing',
             'estimation_note': stat.estimation_note if stat else ''
         }
         daily_data.append(day_info)
 
-        if stat:
+        # 累计折线：只添加有真实数据的天（非 missing）
+        if stat and stat.status != 'missing':
             cumulative_data.append({
                 'date': current.strftime('%m-%d'),
                 'cumulative': stat.cumulative_kwh,

@@ -39,34 +39,40 @@
     </div>
 </div>
 
-<!-- 汇总卡片 -->
-<div class="stats-grid recon-summary">
-    <div class="stat-card">
-        <div class="stat-label">供电局合计</div>
-        <div class="stat-value">{{ summary.pc_total }} <small>度</small></div>
-        <div class="stat-sub">有效天数 {{ summary.valid_days }}/{{ summary.total_days }}</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">系统精确合计</div>
-        <div class="stat-value">{{ summary.exact_total }} <small>度</small></div>
-        <div class="stat-sub">不含估算值</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">总偏差</div>
-        <div class="stat-value {% if summary.diff_total < 0 %}text-danger{% elif summary.diff_total > 0 %}text-warning{% else %}text-success{% endif %}">
-            {% if summary.diff_total > 0 %}+{% endif %}{{ summary.diff_total }} <small>度</small>
+<!-- 汇总卡片：3卡片精简 -->
+<div class="stats-grid stats-grid-3 recon-summary">
+    <div class="stat-card card-blue">
+        <div class="card-header">
+            <span class="card-title">🔌 供电局合计</span>
         </div>
-        <div class="stat-sub">{{ summary.diff_pct }}%</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">异常天数</div>
-        <div class="stat-value {% if summary.danger_days > 0 %}text-danger{% endif %}">
-            {{ summary.danger_days }} <small>天</small>
+        <div class="card-body">
+            <div class="card-value">{{ summary.pc_total }} <small>度</small></div>
+            <div class="card-desc">有效天数 {{ summary.valid_days }}/{{ summary.total_days }}</div>
         </div>
-        <div class="stat-sub">
-            <span class="badge badge-success">正常 {{ summary.normal_days }}</span>
-            <span class="badge badge-warning">偏高 {{ summary.warning_days }}</span>
-            <span class="badge badge-danger">偏低 {{ summary.danger_days }}</span>
+    </div>
+    <div class="stat-card card-green">
+        <div class="card-header">
+            <span class="card-title">📊 系统精确合计</span>
+        </div>
+        <div class="card-body">
+            <div class="card-value">{{ summary.exact_total }} <small>度</small></div>
+            <div class="card-desc">不含估算值</div>
+        </div>
+    </div>
+    <div class="stat-card {% if summary.diff_total < 0 %}card-red{% elif summary.diff_total > 0 %}card-orange{% else %}card-green-light{% endif %}">
+        <div class="card-header">
+            <span class="card-title">⚖️ 总偏差</span>
+            <span class="status-dot {% if summary.diff_total < 0 %}dot-red{% elif summary.diff_total > 0 %}dot-orange{% else %}dot-green{% endif %}"></span>
+        </div>
+        <div class="card-body">
+            <div class="card-value {% if summary.diff_total < 0 %}text-danger{% elif summary.diff_total > 0 %}text-warning{% endif %}">
+                {% if summary.diff_total > 0 %}+{% endif %}{{ summary.diff_total }} <small>度</small>
+            </div>
+            <div class="card-desc">
+                <span class="badge badge-success">正常 {{ summary.normal_days }}</span>
+                <span class="badge badge-warning">偏高 {{ summary.warning_days }}</span>
+                <span class="badge badge-danger">偏低 {{ summary.danger_days }}</span>
+            </div>
         </div>
     </div>
 </div>
@@ -138,7 +144,7 @@
                         {% if day.total_kwh is not none %}
                             <span class="text-muted">{{ day.total_kwh }}</span>
                         {% else %}
-                            <span class="text-muted">--</span>
+                            <span class="text-muted">—</span>
                         {% endif %}
                     </td>
                     <td>
@@ -394,6 +400,43 @@ window.onclick = function(event) {
 
 <style>
 .recon-summary .stat-card { min-width: 200px; }
+
+/* 状态点 */
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+}
+.dot-red { background: #e74c3c; box-shadow: 0 0 0 3px rgba(231,76,60,0.2); }
+.dot-orange { background: #f39c12; box-shadow: 0 0 0 3px rgba(243,156,18,0.2); }
+.dot-green { background: #2ecc71; box-shadow: 0 0 0 3px rgba(46,204,113,0.2); }
+
+/* 对账专用卡片 */
+.card-red {
+    background: linear-gradient(135deg, #fff5f5 0%, #ffe0e0 100%);
+    border: 1px solid #ffcdd2;
+    box-shadow: 0 4px 16px rgba(231, 76, 60, 0.12);
+}
+.card-red .card-title { color: #c0392b; }
+.card-red .card-desc { color: #e74c3c; opacity: 0.7; }
+
+.card-orange {
+    background: linear-gradient(135deg, #fff8e1 0%, #ffecb3 100%);
+    border: 1px solid #ffe082;
+    box-shadow: 0 4px 16px rgba(243, 156, 18, 0.12);
+}
+.card-orange .card-title { color: #d35400; }
+.card-orange .card-desc { color: #f39c12; opacity: 0.7; }
+
+.card-green-light {
+    background: linear-gradient(135deg, #f0fff4 0%, #c6f6d5 100%);
+    border: 1px solid #9ae6b4;
+    box-shadow: 0 4px 16px rgba(46, 204, 113, 0.12);
+}
+.card-green-light .card-title { color: #276749; }
+.card-green-light .card-desc { color: #27ae60; opacity: 0.7; }
+
 .filter-bar {
     display: flex;
     flex-wrap: wrap;

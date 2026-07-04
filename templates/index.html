@@ -188,8 +188,10 @@
                 {% if item.room.floor == floor_data.floor %}
                 <a href="{{ url_for('room.detail', room_id=item.room.id) }}" class="room-link">
                     <span class="room-name">{{ item.room.name }}</span>
-                    <span class="room-type type-{{ item.room.room_type }}">{{ item.room.room_type }}</span>
-                    <span class="room-kwh" title="跨期实际用电">{{ item.stat.cross_kwh }}度</span>
+                    <span class="room-meta-inline">
+                        <span class="room-type type-{{ item.room.room_type }}">{{ item.room.room_type }}</span>
+                        <span class="room-kwh" title="跨期实际用电">{{ item.stat.cross_kwh }}度</span>
+                    </span>
                 </a>
                 {% endif %}
                 {% endfor %}
@@ -514,11 +516,97 @@ function filterRooms() {
     text-decoration: underline;
 }
 
+/* 楼层分组优化 */
+.floor-header {
+    cursor: pointer;
+    user-select: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background: #f8f9fa;
+    border-radius: 8px;
+    transition: background 0.2s;
+}
+.floor-header:hover {
+    background: #e9ecef;
+}
+.floor-toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.floor-total {
+    font-size: 13px;
+    color: #6c757d;
+    font-weight: 500;
+}
+.floor-arrow {
+    font-size: 12px;
+    color: #adb5bd;
+    transition: transform 0.2s;
+}
+.floor-header.collapsed .floor-arrow {
+    transform: rotate(-90deg);
+}
+
+/* 房间链接优化 */
+.room-link {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    border-radius: 6px;
+    transition: background 0.15s;
+    text-decoration: none;
+    color: inherit;
+}
+.room-link:hover {
+    background: #f1f3f5;
+}
+.room-name {
+    font-weight: 500;
+    font-size: 14px;
+}
+.room-meta-inline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.room-type {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    background: #e9ecef;
+    color: #495057;
+}
+.room-type-分户出租 { background: #d3f9d8; color: #2b8a3e; }
+.room-type-商铺 { background: #d0ebff; color: #1864ab; }
+.room-type-公共用电 { background: #fff3bf; color: #e67700; }
+.room-type-房东自住 { background: #f3d9fa; color: #862e9c; }
+.room-kwh {
+    font-size: 13px;
+    font-weight: 600;
+    color: #495057;
+    min-width: 60px;
+    text-align: right;
+}
+
+/* 响应式 */
 @media (max-width: 700px) {
     .recon-summary-bar {
         flex-direction: column;
         align-items: flex-start;
         gap: 8px;
+    }
+    .room-link {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+    .room-meta-inline {
+        width: 100%;
+        justify-content: space-between;
     }
 }
 </style>
