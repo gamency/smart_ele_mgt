@@ -73,8 +73,6 @@
 .floor-header { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; background: #f8fafc; cursor: pointer; font-weight: 600; font-size: 14px; color: #374151; transition: background 0.2s; user-select: none; }
 .floor-header:hover { background: #f1f5f9; } .floor-header span:last-child { font-size: 13px; color: #6b7280; font-weight: 500; }
 .floor-rooms { display: block; }
-.chart-wrapper { position: relative; width: 100%; height: 320px; }
-@media (max-width: 768px) { .chart-wrapper { height: 240px; } }
 .room-link { display: flex; align-items: center; gap: 12px; padding: 12px 18px; text-decoration: none; color: inherit; border-bottom: 1px solid #f1f5f9; transition: background 0.15s; }
 .room-link:last-child { border-bottom: none; } .room-link:hover { background: #f8fafc; }
 .room-name { font-weight: 500; color: #1a1a2e; min-width: 80px; }
@@ -161,7 +159,7 @@
         <span class="legend-item"><span class="dot" style="background:#f39c12"></span>4层</span>
         <span class="legend-item"><span class="dot" style="background:#1abc9c"></span>5层</span>
     </div>
-    <div class="chart-wrapper" style="height: 360px;"><canvas id="usageDistChart"></canvas></div>
+    <canvas id="usageDistChart" height="100"></canvas>
 </div>
 {% endif %}
 {% if alerts %}
@@ -178,8 +176,8 @@
     </div>
 </div>
 {% endif %}
-<div class="card"><h3>📈 近30天整栋日总用电</h3><div class="chart-wrapper" style="height: 280px;"><canvas id="dailyChart"></canvas></div></div>
-<div class="card"><h3>🏢 今日楼层用电分布</h3><div class="chart-wrapper" style="height: 220px;"><canvas id="floorChart"></canvas></div></div>
+<div class="card"><h3>📈 近30天整栋日总用电</h3><canvas id="dailyChart" height="80"></canvas></div>
+<div class="card"><h3>🏢 今日楼层用电分布</h3><canvas id="floorChart" height="60"></canvas></div>
 {% if public_stats %}
 <div class="card">
     <h3>🔌 公共用电汇总（{{ start }} 至 {{ end }}）</h3>

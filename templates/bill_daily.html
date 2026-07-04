@@ -1,133 +1,209 @@
 {% extends "base.html" %}
+
 {% block title %}录入供电局度数{% endblock %}
-{% block extra_head %}
-<style>
-.page-header { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border-color); }
-.page-header h1 { font-size: 24px; font-weight: 700; color: var(--text-primary); margin: 0 0 6px 0; }
-.page-header p { font-size: 14px; color: var(--text-secondary); margin: 0; }
-.card { background: white; border-radius: 16px; padding: 24px; margin-bottom: 24px; border: 1px solid var(--border-color); box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-.card h3 { font-size: 16px; font-weight: 600; color: var(--text-primary); margin: 0 0 20px 0; display: flex; align-items: center; gap: 8px; }
-.bill-compare { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
-@media (max-width: 768px) { .bill-compare { grid-template-columns: repeat(2, 1fr); } }
-.compare-item { display: flex; flex-direction: column; gap: 6px; padding: 16px; background: var(--bg-hover); border-radius: 12px; text-align: center; }
-.compare-item span:first-child { font-size: 12px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
-.compare-item strong { font-size: 20px; color: var(--text-primary); font-family: 'SF Mono', 'Consolas', monospace; }
-.compare-item.danger { background: #fef2f2; border: 1px solid #fecaca; } .compare-item.danger strong { color: #dc2626; }
-.compare-item.success { background: #f0fdf4; border: 1px solid #86efac; } .compare-item.success strong { color: #16a34a; }
-.alert-msg { padding: 14px 18px; border-radius: 10px; font-size: 14px; line-height: 1.6; margin-top: 12px; }
-.alert-msg-danger { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
-.alert-msg-success { background: #f0fdf4; border: 1px solid #86efac; color: #166534; }
-.form-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
-.form-group { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 180px; }
-.form-group label { font-size: 13px; font-weight: 500; color: #374151; }
-.form-group input, .form-group select { padding: 10px 14px; border: 1px solid #d0d7de; border-radius: 10px; font-size: 14px; transition: all 0.2s; background: white; }
-.form-group input:focus, .form-group select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(74,108,247,0.1); }
-.btn { padding: 10px 20px; border-radius: 10px; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; border: none; }
-.btn-primary { background: var(--primary); color: white; } .btn-primary:hover { background: var(--primary-dark); }
-.data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
-.data-table thead th { background: var(--bg-hover); color: #4b5563; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.3px; padding: 12px 14px; text-align: left; border-bottom: 2px solid var(--border-color); }
-.data-table tbody td { padding: 12px 14px; border-bottom: 1px solid #f1f5f9; color: #374151; }
-.data-table tbody tr:hover td { background: var(--bg-hover); }
-.data-table tbody tr.danger td { background: rgba(239,68,68,0.03); } .data-table tbody tr.warning td { background: rgba(245,158,11,0.03); }
-.badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 500; background: #d1fae5; color: #065f46; }
-.badge-muted { background: #f3f4f6; color: var(--text-muted); }
-.hint { font-size: 13px; color: var(--text-secondary); margin-top: 12px; padding: 12px 16px; background: var(--bg-hover); border-radius: 8px; border-left: 3px solid var(--primary); }
-.card > .hint:first-of-type { margin-top: -8px; margin-bottom: 20px; }
-</style>
-{% endblock %}
+
 {% block content %}
 <div class="page-header">
     <h1>🔌 录入供电局度数</h1>
     <p>支持单日录入、批量录入、区间录入三种方式</p>
 </div>
+
+<!-- 今日对账状态 -->
 <div class="card">
     <h3>今日对账状态</h3>
     {% if daily_compare and daily_compare[-1].power_kwh is not none %}
         {% set today_row = daily_compare[-1] %}
         <div class="bill-compare">
-            <div class="compare-item"><span>日期</span><strong>{{ today_row.date }}</strong></div>
-            <div class="compare-item"><span>供电局度数</span><strong>{{ today_row.power_kwh }} 度</strong></div>
-            <div class="compare-item"><span>系统统计</span><strong>{{ today_row.system_kwh }} 度</strong></div>
-            <div class="compare-item {% if today_row.status == 'danger' %}danger{% else %}success{% endif %}"><span>差额</span><strong>{% if today_row.diff > 0 %}+{% endif %}{{ today_row.diff }} 度</strong></div>
+            <div class="compare-item">
+                <span>日期</span>
+                <strong>{{ today_row.date }}</strong>
+            </div>
+            <div class="compare-item">
+                <span>供电局度数</span>
+                <strong>{{ today_row.power_kwh }} 度</strong>
+            </div>
+            <div class="compare-item">
+                <span>系统统计</span>
+                <strong>{{ today_row.system_kwh }} 度</strong>
+            </div>
+            <div class="compare-item {% if today_row.status == 'danger' %}danger{% else %}success{% endif %}">
+                <span>差额</span>
+                <strong>{% if today_row.diff > 0 %}+{% endif %}{{ today_row.diff }} 度</strong>
+            </div>
         </div>
         {% if today_row.status == 'danger' %}
-        <div class="alert-msg alert-msg-danger">⚠️ <strong>异常：</strong>系统统计低于供电局度数！可能原因：漏抄、电表故障、偷电。</div>
+        <div class="alert alert-danger">
+            ⚠️ 系统统计低于供电局度数！可能原因：漏抄、电表故障、偷电。
+        </div>
         {% elif today_row.status == 'normal' %}
-        <div class="alert-msg alert-msg-success">✅ <strong>正常</strong>（系统含公共用电、房东自住等，略高于供电局合理）</div>
+        <div class="alert alert-success">
+            ✅ 正常（系统含公共用电、房东自住等，略高于供电局合理）
+        </div>
         {% endif %}
     {% else %}
-        <p style="color:var(--text-muted); text-align:center; padding:20px;">今日尚未录入，请从供电局APP查询后录入</p>
+        <p>今日尚未录入，请从供电局APP查询后录入</p>
     {% endif %}
 </div>
+
+<!-- 方式1：单日录入 -->
 <div class="card">
     <h3>📅 方式一：单日录入</h3>
     <form method="post" action="{{ url_for('main.bill_daily') }}">
         <div class="form-row">
-            <div class="form-group"><label>日期</label><input type="date" name="record_date" value="{{ today.strftime('%Y-%m-%d') }}" required></div>
-            <div class="form-group"><label>供电局总度数</label><input type="number" name="total_kwh" step="0.01" placeholder="从APP查询" required></div>
-            <div class="form-group"><label>备注</label><input type="text" name="note" placeholder="可选"></div>
+            <div class="form-group">
+                <label>日期：</label>
+                <input type="date" name="record_date" value="{{ today.strftime('%Y-%m-%d') }}" required>
+            </div>
+            <div class="form-group">
+                <label>供电局总度数：</label>
+                <input type="number" name="total_kwh" step="0.01" placeholder="从APP查询" required>
+            </div>
+            <div class="form-group">
+                <label>备注：</label>
+                <input type="text" name="note" placeholder="可选">
+            </div>
             <button type="submit" class="btn btn-primary">保存</button>
         </div>
     </form>
 </div>
+
+<!-- 方式2：批量录入（最近7天） -->
 <div class="card">
     <h3>📊 方式二：批量录入（最近7天）</h3>
     <form method="post" action="{{ url_for('main.bill_batch') }}">
         <table class="data-table">
-            <thead><tr><th>日期</th><th>供电局度数</th><th>备注</th><th>状态</th></tr></thead>
+            <thead>
+                <tr>
+                    <th>日期</th>
+                    <th>供电局度数</th>
+                    <th>备注</th>
+                    <th>已有数据</th>
+                </tr>
+            </thead>
             <tbody>
                 {% for d in recent_dates %}
                 <tr>
-                    <td><strong>{{ d }}</strong></td>
-                    <td><input type="number" name="kwh_{{ d }}" step="0.01" value="{{ existing_daily[d].total_kwh if d in existing_daily else '' }}" placeholder="—" style="padding:8px 12px; border:1px solid #d0d7de; border-radius:8px; width:140px;"></td>
-                    <td><input type="text" name="note_{{ d }}" value="{{ existing_daily[d].note if d in existing_daily else '' }}" style="padding:8px 12px; border:1px solid #d0d7de; border-radius:8px; width:180px;"></td>
-                    <td>{% if d in existing_daily %}<span class="badge">✓ 已录</span>{% else %}<span class="badge badge-muted">未录</span>{% endif %}</td>
+                    <td>{{ d }}</td>
+                    <td>
+                        <input type="number" 
+                               name="kwh_{{ d }}" 
+                               step="0.01" 
+                               value="{{ existing_daily[d].total_kwh if d in existing_daily else '' }}"
+                               placeholder="—">
+                    </td>
+                    <td>
+                        <input type="text" 
+                               name="note_{{ d }}"
+                               value="{{ existing_daily[d].note if d in existing_daily else '' }}">
+                    </td>
+                    <td>
+                        {% if d in existing_daily %}
+                            <span class="badge">已录</span>
+                        {% else %}
+                            <span class="badge badge-muted">未录</span>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
-        <button type="submit" class="btn btn-primary" style="margin-top:16px;">批量保存</button>
+        <button type="submit" class="btn btn-primary">批量保存</button>
     </form>
 </div>
+
+<!-- 方式3：区间录入（新增） -->
 <div class="card">
     <h3>📋 方式三：区间录入（月度/自定义期间）</h3>
     <p class="hint">适用于录入月度总账单，或某个期间的总度数。系统会自动按天数平均分摊到每天。</p>
     <form method="post" action="{{ url_for('main.bill_range') }}">
         <div class="form-row">
-            <div class="form-group"><label>起始日期</label><input type="date" name="range_start" required></div>
-            <div class="form-group"><label>结束日期</label><input type="date" name="range_end" required></div>
-            <div class="form-group"><label>总用电度数</label><input type="number" name="range_total_kwh" step="0.01" placeholder="期间总度数" required></div>
-            <div class="form-group"><label>备注</label><input type="text" name="range_note" placeholder="如：2026年6月电费账单"></div>
+            <div class="form-group">
+                <label>起始日期：</label>
+                <input type="date" name="range_start" required>
+            </div>
+            <div class="form-group">
+                <label>结束日期：</label>
+                <input type="date" name="range_end" required>
+            </div>
+            <div class="form-group">
+                <label>总用电度数：</label>
+                <input type="number" name="range_total_kwh" step="0.01" placeholder="期间总度数" required>
+            </div>
+            <div class="form-group">
+                <label>备注：</label>
+                <input type="text" name="range_note" placeholder="如：2026年6月电费账单">
+            </div>
             <button type="submit" class="btn btn-primary">区间录入</button>
         </div>
-        <p class="hint">💡 区间录入会将总度数平均分摊到每一天。如需精确到每天，请使用单日录入。</p>
+        <p class="hint">💡 提示：区间录入会将总度数平均分摊到每一天。如需精确到每天，请使用单日录入。</p>
     </form>
 </div>
+
+<!-- 最近7天对账 -->
 <div class="card">
     <h3>📊 最近7天对账</h3>
     <table class="data-table">
-        <thead><tr><th>日期</th><th>供电局度数</th><th>系统统计</th><th>差额</th><th>状态</th></tr></thead>
+        <thead>
+            <tr>
+                <th>日期</th>
+                <th>供电局度数</th>
+                <th>系统统计</th>
+                <th>差额</th>
+                <th>状态</th>
+            </tr>
+        </thead>
         <tbody>
             {% for row in daily_compare %}
             <tr class="{% if row.status == 'danger' %}danger{% elif row.status == 'missing' %}warning{% endif %}">
-                <td><strong>{{ row.date }}</strong></td>
-                <td>{% if row.power_kwh is not none %}<strong style="color:#2563eb;">{{ row.power_kwh }} 度</strong>{% else %}<span style="color:#d1d5db;">—</span>{% endif %}</td>
+                <td>{{ row.date }}</td>
+                <td>{% if row.power_kwh is not none %}{{ row.power_kwh }} 度{% else %}—{% endif %}</td>
                 <td>{{ row.system_kwh }} 度</td>
-                <td>{% if row.diff is not none %}<strong style="color:{% if row.diff < 0 %}#dc2626{% else %}#16a34a{% endif %};">{% if row.diff > 0 %}+{% endif %}{{ row.diff }}</strong>{% else %}<span style="color:#d1d5db;">—</span>{% endif %}</td>
-                <td>{% if row.status == 'normal' %}<span style="color:#16a34a; font-weight:600;">🟢 正常</span>{% elif row.status == 'danger' %}<span style="color:#dc2626; font-weight:600;">🔴 异常</span>{% else %}<span style="color:var(--text-muted);">⚪ 未录入</span>{% endif %}</td>
+                <td>
+                    {% if row.diff is not none %}
+                        {% if row.diff > 0 %}+{% endif %}{{ row.diff }}
+                    {% else %}—{% endif %}
+                </td>
+                <td>
+                    {% if row.status == 'normal' %}🟢 正常
+                    {% elif row.status == 'danger' %}🔴 异常
+                    {% else %}⚪ 未录入{% endif %}
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
-    <canvas id="dailyCompareChart" height="60" style="margin-top:20px;"></canvas>
+    <canvas id="dailyCompareChart" height="60"></canvas>
 </div>
+
 <script>
 const compareCtx = document.getElementById('dailyCompareChart');
 if (compareCtx) {
     const labels = {{ daily_compare | map(attribute='date') | list | tojson }};
     const powerData = {{ daily_compare | map(attribute='power_kwh') | list | tojson }};
     const systemData = {{ daily_compare | map(attribute='system_kwh') | list | tojson }};
-    new Chart(compareCtx, {type:'bar', data:{labels:labels, datasets:[{label:'供电局', data:powerData, backgroundColor:'rgba(52,152,219,0.7)', borderRadius:6, barPercentage:0.6},{label:'系统统计', data:systemData, backgroundColor:'rgba(46,204,113,0.7)', borderRadius:6, barPercentage:0.6}]}, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'top', align:'end', labels:{usePointStyle:true, padding:20}}, tooltip:{backgroundColor:'rgba(26,26,46,0.9)', padding:12, cornerRadius:8}}, scales:{y:{beginAtZero:true, grid:{color:'rgba(0,0,0,0.03)'}, ticks:{color:'var(--text-muted)', font:{size:11}}}, x:{grid:{display:false}, ticks:{color:'var(--text-secondary)', font:{size:12}}}}}});
+
+    new Chart(compareCtx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: '供电局',
+                    data: powerData,
+                    backgroundColor: 'rgba(52, 152, 219, 0.7)'
+                },
+                {
+                    label: '系统统计',
+                    data: systemData,
+                    backgroundColor: 'rgba(46, 204, 113, 0.7)'
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            scales: { y: { beginAtZero: true } }
+        }
+    });
 }
 </script>
 {% endblock %}

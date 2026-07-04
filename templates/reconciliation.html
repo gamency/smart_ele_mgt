@@ -1,75 +1,14 @@
 {% extends "base.html" %}
+
 {% block title %}供电局逐日对账中心{% endblock %}
-{% block extra_head %}
-<style>
-.page-header { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border-color); }
-.page-header h1 { font-size: 24px; font-weight: 700; color: var(--text-primary); margin: 0 0 6px 0; }
-.subtitle { font-size: 14px; color: var(--text-secondary); margin: 0; }
-.filter-bar { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 24px; padding: 16px 20px; background: var(--bg-hover); border-radius: 12px; border: 1px solid var(--border-color); }
-.filter-form { display: flex; align-items: center; gap: 8px; }
-.filter-form select, .filter-form input[type="date"] { padding: 8px 12px; border: 1px solid #d0d7de; border-radius: 8px; font-size: 14px; background: white; transition: border-color 0.2s; }
-.filter-form select:hover, .filter-form input[type="date"]:hover { border-color: var(--primary); }
-.filter-form button { padding: 8px 16px; background: var(--primary); color: white; border: none; border-radius: 8px; font-size: 14px; cursor: pointer; transition: background 0.2s; }
-.filter-form button:hover { background: var(--primary-dark); }
-.period-label { font-size: 13px; color: var(--text-secondary); padding: 6px 12px; background: white; border-radius: 6px; border: 1px solid #e5e7eb; }
-.threshold-config { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: white; border-radius: 8px; border: 1px solid #e5e7eb; font-size: 13px; }
-.threshold-config input { width: 60px; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px; text-align: center; font-size: 14px; }
-.threshold-config button { padding: 6px 14px; background: #f3f4f6; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px; cursor: pointer; transition: all 0.2s; }
-.threshold-config button:hover { background: var(--primary); color: white; border-color: var(--primary); }
-.action-buttons { margin-left: auto; display: flex; gap: 10px; }
-.btn { padding: 8px 16px; border-radius: 8px; font-size: 13px; text-decoration: none; cursor: pointer; transition: all 0.2s; border: none; display: inline-flex; align-items: center; gap: 6px; }
-.btn-primary { background: var(--primary); color: white; } .btn-primary:hover { background: var(--primary-dark); }
-.btn-secondary { background: #f3f4f6; color: #4b5563; border: 1px solid #d1d5db; } .btn-secondary:hover { background: #e5e7eb; }
-@media (max-width: 768px) { .filter-bar { flex-direction: column; align-items: stretch; } .action-buttons { margin-left: 0; } }
-.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 24px; }
-@media (max-width: 1024px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 640px) { .stats-grid { grid-template-columns: 1fr; } }
-.recon-summary .stat-card { background: white; border-radius: 16px; padding: 24px; border: 1px solid var(--border-color); box-shadow: 0 1px 3px rgba(0,0,0,0.04); transition: transform 0.2s, box-shadow 0.2s; }
-.recon-summary .stat-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.08); }
-.stat-label { font-size: 13px; color: var(--text-secondary); margin-bottom: 8px; font-weight: 500; }
-.stat-value { font-size: 28px; font-weight: 700; color: var(--text-primary); line-height: 1.2; margin-bottom: 6px; }
-.stat-value small { font-size: 14px; font-weight: 400; color: var(--text-muted); margin-left: 4px; }
-.stat-sub { font-size: 12px; color: var(--text-muted); line-height: 1.5; }
-.text-danger { color: #dc2626 !important; } .text-warning { color: #d97706 !important; } .text-success { color: #16a34a !important; }
-.badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 500; margin-right: 4px; }
-.badge-success { background: #d1fae5; color: #065f46; } .badge-warning { background: #fef3c7; color: #92400e; }
-.badge-danger { background: #fee2e2; color: #991b1b; } .badge-missing { background: #f3f4f6; color: var(--text-secondary); } .badge-default { background: #e5e7eb; color: #374151; }
-.card { background: white; border-radius: 16px; padding: 24px; margin-bottom: 24px; border: 1px solid var(--border-color); box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-.card h3 { font-size: 16px; font-weight: 600; color: var(--text-primary); margin: 0 0 20px 0; display: flex; align-items: center; gap: 8px; }
-.chart-legend { display: flex; gap: 20px; margin-bottom: 12px; font-size: 13px; flex-wrap: wrap; }
-.legend-item { display: flex; align-items: center; gap: 6px; }
-.legend-item .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
-.table-responsive { overflow-x: auto; border-radius: 12px; border: 1px solid var(--border-color); }
-.data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; min-width: 800px; }
-.data-table thead th { background: var(--bg-hover); color: #4b5563; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.3px; padding: 12px 14px; text-align: left; border-bottom: 2px solid var(--border-color); white-space: nowrap; }
-.data-table tbody td { padding: 12px 14px; border-bottom: 1px solid #f1f5f9; color: #374151; vertical-align: middle; }
-.data-table tbody tr:hover td { background: var(--bg-hover); } .data-table tbody tr:last-child td { border-bottom: none; }
-.recon-table tbody tr.status-normal { background: rgba(16, 185, 129, 0.03); }
-.recon-table tbody tr.status-warning { background: rgba(245, 158, 11, 0.03); }
-.recon-table tbody tr.status-danger { background: rgba(239, 68, 68, 0.03); }
-.recon-table tbody tr.status-missing { background: rgba(200, 200, 200, 0.02); }
-.text-muted { color: #d1d5db; }
-.btn-sm { padding: 5px 12px; font-size: 12px; border-radius: 6px; }
-.modal { position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); overflow: auto; display: flex; align-items: center; justify-content: center; }
-.modal-content { background: white; border-radius: 16px; width: 90%; max-width: 1200px; max-height: 85vh; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.2); display: flex; flex-direction: column; }
-.modal-header { padding: 18px 24px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
-.modal-header h3 { margin: 0; font-size: 18px; color: var(--text-primary); }
-.close-btn { background: none; border: none; font-size: 28px; cursor: pointer; color: var(--text-muted); width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; transition: all 0.2s; }
-.close-btn:hover { color: #374151; background: #f3f4f6; }
-.modal-body { padding: 24px; overflow-y: auto; flex: 1; }
-.detail-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; padding: 18px; background: var(--bg-hover); border-radius: 12px; }
-.detail-summary p { margin: 0; font-size: 14px; color: #374151; } .detail-summary strong { color: var(--text-primary); }
-.reading-tag { display: inline-block; padding: 3px 8px; margin: 2px; border-radius: 4px; font-size: 11px; font-family: 'SF Mono', 'Consolas', monospace; }
-.reading-tag.has-data { background: #d1fae5; color: #065f46; } .reading-tag.no-data { background: #fee2e2; color: #991b1b; }
-.readings-cell { font-size: 11px; white-space: nowrap; line-height: 1.8; }
-.detail-table th, .detail-table td { padding: 10px 12px; font-size: 13px; }
-</style>
-{% endblock %}
+
 {% block content %}
 <div class="page-header">
     <h1>🔌 供电局逐日对账中心</h1>
     <p class="subtitle">以供电局真实数据为基准，逐日验证系统统计准确性</p>
 </div>
+
+<!-- 筛选栏 -->
 <div class="filter-bar">
     <form method="get" action="{{ url_for('reconciliation.index') }}" class="filter-form">
         <select name="period" onchange="this.form.submit()">
@@ -86,16 +25,21 @@
         {% endif %}
         <span class="period-label">{{ start }} 至 {{ end }}</span>
     </form>
+
     <div class="threshold-config">
-        <label>偏差阈值：</label>
-        <input type="number" id="thresholdInput" value="{{ threshold_pct }}" step="0.1" min="0" max="100">%
-        <button onclick="applyThreshold()">应用</button>
+        <label>偏差阈值：
+            <input type="number" id="thresholdInput" value="{{ threshold_pct }}" step="0.1" min="0" max="100" style="width:60px;">%
+            <button onclick="applyThreshold()">应用</button>
+        </label>
     </div>
+
     <div class="action-buttons">
         <a href="{{ url_for('reconciliation.input_daily') }}" class="btn btn-primary">➕ 单日录入</a>
         <a href="{{ url_for('reconciliation.batch_input', start=start, end=end) }}" class="btn btn-secondary">📋 批量录入</a>
     </div>
 </div>
+
+<!-- 汇总卡片 -->
 <div class="stats-grid recon-summary">
     <div class="stat-card">
         <div class="stat-label">供电局合计</div>
@@ -116,7 +60,9 @@
     </div>
     <div class="stat-card">
         <div class="stat-label">异常天数</div>
-        <div class="stat-value {% if summary.danger_days > 0 %}text-danger{% endif %}">{{ summary.danger_days }} <small>天</small></div>
+        <div class="stat-value {% if summary.danger_days > 0 %}text-danger{% endif %}">
+            {{ summary.danger_days }} <small>天</small>
+        </div>
         <div class="stat-sub">
             <span class="badge badge-success">正常 {{ summary.normal_days }}</span>
             <span class="badge badge-warning">偏高 {{ summary.warning_days }}</span>
@@ -124,90 +70,431 @@
         </div>
     </div>
 </div>
+
+<!-- 双曲线对比图 -->
 <div class="card">
     <h3>📈 供电局 vs 系统统计 逐日对比</h3>
     <div class="chart-legend">
         <span class="legend-item"><span class="dot" style="background:#3498db"></span> 供电局数据</span>
         <span class="legend-item"><span class="dot" style="background:#2ecc71"></span> 系统精确读数</span>
-        <span class="legend-item"><span class="dot" style="background:#95a5a6;border:2px dashed #95a5a6"></span> 系统含估算</span>
+        <span class="legend-item"><span class="dot" style="background:#95a5a6;border-style:dashed"></span> 系统含估算</span>
     </div>
     <canvas id="compareChart" height="100"></canvas>
 </div>
+
+<!-- 偏差柱状图 -->
 <div class="card">
     <h3>📊 逐日偏差分布</h3>
     <canvas id="diffChart" height="60"></canvas>
 </div>
+
+<!-- 逐日明细表格 -->
 <div class="card">
     <h3>📋 逐日对账明细</h3>
     <div class="table-responsive">
         <table class="data-table recon-table">
             <thead>
-                <tr><th>日期</th><th>星期</th><th>供电局度数</th><th>系统精确</th><th>系统含估算</th><th>偏差(度)</th><th>偏差%</th><th>状态</th><th>操作</th></tr>
+                <tr>
+                    <th>日期</th>
+                    <th>星期</th>
+                    <th>供电局度数</th>
+                    <th>系统精确</th>
+                    <th>系统含估算</th>
+                    <th>偏差(度)</th>
+                    <th>偏差%</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
             </thead>
             <tbody>
                 {% for day in daily_data %}
                 <tr class="status-{{ day.status }}">
-                    <td><strong>{{ day.date }}</strong></td>
-                    <td>{% set w = day.date.weekday() %}{% if w == 0 %}周一{% elif w == 1 %}周二{% elif w == 2 %}周三{% elif w == 3 %}周四{% elif w == 4 %}周五{% elif w == 5 %}周六{% else %}周日{% endif %}</td>
-                    <td>{% if day.pc_kwh is not none %}<strong style="color:#2563eb;">{{ day.pc_kwh }}</strong>{% else %}<span class="text-muted">—</span>{% endif %}</td>
-                    <td>{% if day.exact_kwh is not none %}{{ day.exact_kwh }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
-                    <td>{% if day.total_kwh is not none %}<span class="text-muted">{{ day.total_kwh }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
-                    <td>{% if day.diff is not none %}<span class="{% if day.diff < 0 %}text-danger{% elif day.diff > 0 %}text-warning{% endif %}" style="font-weight:600;">{% if day.diff > 0 %}+{% endif %}{{ day.diff }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
-                    <td>{% if day.diff_pct is not none %}<span class="{% if day.diff_pct < 0 %}text-danger{% elif day.diff_pct > threshold_pct %}text-warning{% endif %}" style="font-weight:600;">{% if day.diff_pct > 0 %}+{% endif %}{{ day.diff_pct }}%</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
-                    <td>{% if day.status == 'normal' %}<span class="badge badge-success">🟢 正常</span>{% elif day.status == 'warning' %}<span class="badge badge-warning">🟡 偏高</span>{% elif day.status == 'danger' %}<span class="badge badge-danger">🔴 偏低</span>{% elif day.status == 'missing' %}<span class="badge badge-missing">⚪ 未录入</span>{% else %}<span class="badge badge-default">⚫ 系统缺失</span>{% endif %}</td>
-                    <td>{% if day.has_pc_data %}<button class="btn btn-sm btn-secondary" onclick="showDayDetail('{{ day.date }}')">详情</button><a href="{{ url_for('reconciliation.input_daily', date=day.date) }}" class="btn btn-sm btn-secondary">编辑</a>{% else %}<a href="{{ url_for('reconciliation.input_daily', date=day.date) }}" class="btn btn-sm btn-primary">录入</a>{% endif %}</td>
+                    <td>{{ day.date }}</td>
+                    <td>
+                        {% set w = day.date.weekday() %}
+                        {% if w == 0 %}周一
+                        {% elif w == 1 %}周二
+                        {% elif w == 2 %}周三
+                        {% elif w == 3 %}周四
+                        {% elif w == 4 %}周五
+                        {% elif w == 5 %}周六
+                        {% else %}周日{% endif %}
+                    </td>
+                    <td>
+                        {% if day.pc_kwh is not none %}
+                            <strong>{{ day.pc_kwh }}</strong>
+                        {% else %}
+                            <span class="text-muted">--</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if day.exact_kwh is not none %}
+                            {{ day.exact_kwh }}
+                        {% else %}
+                            <span class="text-muted">--</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if day.total_kwh is not none %}
+                            <span class="text-muted">{{ day.total_kwh }}</span>
+                        {% else %}
+                            <span class="text-muted">--</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if day.diff is not none %}
+                            <span class="{% if day.diff < 0 %}text-danger{% elif day.diff > 0 %}text-warning{% endif %}">
+                                {% if day.diff > 0 %}+{% endif %}{{ day.diff }}
+                            </span>
+                        {% else %}
+                            <span class="text-muted">--</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if day.diff_pct is not none %}
+                            <span class="{% if day.diff_pct < 0 %}text-danger{% elif day.diff_pct > threshold_pct %}text-warning{% endif %}">
+                                {% if day.diff_pct > 0 %}+{% endif %}{{ day.diff_pct }}%
+                            </span>
+                        {% else %}
+                            <span class="text-muted">--</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if day.status == 'normal' %}
+                            <span class="badge badge-success">🟢 正常</span>
+                        {% elif day.status == 'warning' %}
+                            <span class="badge badge-warning">🟡 偏高</span>
+                        {% elif day.status == 'danger' %}
+                            <span class="badge badge-danger">🔴 偏低</span>
+                        {% elif day.status == 'missing' %}
+                            <span class="badge badge-missing">⚪ 未录入</span>
+                        {% else %}
+                            <span class="badge badge-default">⚫ 系统缺失</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if day.has_pc_data %}
+                        <button class="btn btn-sm" onclick="showDayDetail('{{ day.date }}')">详情</button>
+                        <a href="{{ url_for('reconciliation.input_daily', date=day.date) }}" class="btn btn-sm btn-secondary">编辑</a>
+                        {% else %}
+                        <a href="{{ url_for('reconciliation.input_daily', date=day.date) }}" class="btn btn-sm btn-primary">录入</a>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
+
+<!-- 天详情弹窗 -->
 <div id="dayDetailModal" class="modal" style="display:none;">
     <div class="modal-content">
         <div class="modal-header">
             <h3 id="modalDate">日期详情</h3>
             <button class="close-btn" onclick="closeModal()">&times;</button>
         </div>
-        <div class="modal-body" id="modalBody"><p style="color:var(--text-muted); text-align:center; padding:40px;">加载中...</p></div>
+        <div class="modal-body" id="modalBody">
+            <p>加载中...</p>
+        </div>
     </div>
 </div>
+
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
+// 双曲线对比图
 const ctx1 = document.getElementById('compareChart');
 if (ctx1) {
-    new Chart(ctx1, {type:'line', data:{labels:{{ labels | tojson }}, datasets:[{label:'供电局数据', data:{{ pc_values | tojson }}, borderColor:'#3498db', backgroundColor:'rgba(52,152,219,0.08)', borderWidth:2.5, pointRadius:4, pointBackgroundColor:'#3498db', pointBorderColor:'#fff', pointBorderWidth:2, fill:false, tension:0.2, spanGaps:false},{label:'系统精确读数', data:{{ exact_values | tojson }}, borderColor:'#2ecc71', backgroundColor:'rgba(46,204,113,0.08)', borderWidth:2.5, pointRadius:4, pointBackgroundColor:'#2ecc71', pointBorderColor:'#fff', pointBorderWidth:2, fill:false, tension:0.2, spanGaps:false},{label:'系统含估算', data:{{ total_values | tojson }}, borderColor:'#95a5a6', backgroundColor:'rgba(149,165,166,0.03)', borderWidth:1.5, borderDash:[6,4], pointRadius:2, pointBackgroundColor:'#95a5a6', fill:false, tension:0.2, spanGaps:false}]}, options:{responsive:true, maintainAspectRatio:false, interaction:{mode:'index', intersect:false}, plugins:{legend:{display:false}, tooltip:{backgroundColor:'rgba(26,26,46,0.9)', padding:14, cornerRadius:10, titleFont:{size:14, weight:'bold'}, bodyFont:{size:13}, callbacks:{afterBody:function(context){const idx=context[0].dataIndex; const statusList={{ daily_data | map(attribute='status') | list | tojson }}; const diffList={{ diff_values | tojson }}; const status=statusList[idx]; const diff=diffList[idx]; if(status==='normal') return '状态: 正常'; if(status==='warning') return '状态: 偏高 +'+diff+'度'; if(status==='danger') return '状态: 偏低 '+diff+'度'; if(status==='missing') return '状态: 未录入供电局数据'; return '';}}}}, scales:{y:{beginAtZero:true, grid:{color:'rgba(0,0,0,0.03)'}, ticks:{color:'var(--text-muted)', font:{size:11}}, title:{display:true, text:'度数 (kWh)', color:'var(--text-muted)', font:{size:11}}}, x:{grid:{display:false}, ticks:{color:'var(--text-muted)', font:{size:11}}}}}});
+    new Chart(ctx1, {
+        type: 'line',
+        data: {
+            labels: {{ labels | tojson }},
+            datasets: [
+                {
+                    label: '供电局数据',
+                    data: {{ pc_values | tojson }},
+                    borderColor: 'rgb(52, 152, 219)',
+                    backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                    borderWidth: 2,
+                    pointRadius: 4,
+                    pointBackgroundColor: 'rgb(52, 152, 219)',
+                    fill: false,
+                    tension: 0.1,
+                    spanGaps: false
+                },
+                {
+                    label: '系统精确读数',
+                    data: {{ exact_values | tojson }},
+                    borderColor: 'rgb(46, 204, 113)',
+                    backgroundColor: 'rgba(46, 204, 113, 0.1)',
+                    borderWidth: 2,
+                    pointRadius: 4,
+                    pointBackgroundColor: 'rgb(46, 204, 113)',
+                    fill: false,
+                    tension: 0.1,
+                    spanGaps: false
+                },
+                {
+                    label: '系统含估算',
+                    data: {{ total_values | tojson }},
+                    borderColor: 'rgb(149, 165, 166)',
+                    backgroundColor: 'rgba(149, 165, 166, 0.05)',
+                    borderWidth: 1,
+                    borderDash: [5, 5],
+                    pointRadius: 2,
+                    pointBackgroundColor: 'rgb(149, 165, 166)',
+                    fill: false,
+                    tension: 0.1,
+                    spanGaps: false
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            interaction: {
+                mode: 'index',
+                intersect: false
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        afterBody: function(context) {
+                            const idx = context[0].dataIndex;
+                            const status = {{ daily_data | map(attribute='status') | list | tojson }}[idx];
+                            const diff = {{ diff_values | tojson }}[idx];
+                            if (status === 'normal') return '状态: 正常';
+                            if (status === 'warning') return '状态: 偏高 +' + diff + '度';
+                            if (status === 'danger') return '状态: 偏低 ' + diff + '度';
+                            if (status === 'missing') return '状态: 未录入供电局数据';
+                            return '';
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: { beginAtZero: true, title: { display: true, text: '度数 (kWh)' } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
 }
+
+// 偏差柱状图
 const ctx2 = document.getElementById('diffChart');
 if (ctx2) {
     const diffData = {{ diff_values | tojson }};
     const statusColors = {{ status_colors | tojson }};
-    new Chart(ctx2, {type:'bar', data:{labels:{{ labels | tojson }}, datasets:[{label:'偏差 (度)', data:diffData, backgroundColor:statusColors, borderColor:diffData.map(v=>v>=0?'rgba(46,204,113,0.6)':'rgba(239,68,68,0.6)'), borderWidth:1, borderRadius:4, barPercentage:0.7}]}, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:{backgroundColor:'rgba(26,26,46,0.9)', padding:12, cornerRadius:8, callbacks:{label:function(context){const val=context.parsed.y; return '偏差: '+(val>=0?'+':'')+val+' 度';}}}}, scales:{y:{beginAtZero:false, grid:{color:'rgba(0,0,0,0.03)'}, ticks:{color:'var(--text-muted)', font:{size:11}}, title:{display:true, text:'偏差 (度)', color:'var(--text-muted)', font:{size:11}}}, x:{grid:{display:false}, ticks:{color:'var(--text-muted)', font:{size:11}}}}}});
+
+    new Chart(ctx2, {
+        type: 'bar',
+        data: {
+            labels: {{ labels | tojson }},
+            datasets: [{
+                label: '偏差 (度)',
+                data: diffData,
+                backgroundColor: statusColors,
+                borderColor: diffData.map(v => v >= 0 ? 'rgba(46, 204, 113, 0.8)' : 'rgba(231, 76, 60, 0.8)'),
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            const val = context.parsed.y;
+                            return '偏差: ' + (val >= 0 ? '+' : '') + val + ' 度';
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: { 
+                    beginAtZero: false,
+                    title: { display: true, text: '偏差 (度)' },
+                    grid: { color: 'rgba(0,0,0,0.05)' }
+                },
+                x: { grid: { display: false } }
+            }
+        }
+    });
 }
-function applyThreshold() { const val=document.getElementById('thresholdInput').value; const url=new URL(window.location.href); url.searchParams.set('threshold', val); window.location.href=url.toString(); }
+
+// 应用阈值
+function applyThreshold() {
+    const val = document.getElementById('thresholdInput').value;
+    const url = new URL(window.location.href);
+    url.searchParams.set('threshold', val);
+    window.location.href = url.toString();
+}
+
+// 显示某天详情
 function showDayDetail(dateStr) {
-    document.getElementById('dayDetailModal').style.display='flex';
-    document.getElementById('modalDate').textContent=dateStr+' 详细对账数据';
-    document.getElementById('modalBody').innerHTML='<p style="color:var(--text-muted); text-align:center; padding:40px;">加载中...</p>';
-    fetch('/reconciliation/api/day_detail/'+dateStr).then(r=>r.json()).then(data=>{
-        let html='<div class="detail-summary">';
-        html+='<p><strong>供电局：</strong>'+(data.pc_kwh!==null?'<span style="color:#2563eb; font-size:18px;">'+data.pc_kwh+'</span> 度':'<span style="color:var(--text-muted);">未录入</span>')+'</p>';
-        html+='<p><strong>系统精确合计：</strong><span style="color:#16a34a; font-size:18px;">'+data.exact_total+'</span> 度</p>';
-        html+='<p><strong>系统含估算：</strong><span style="color:var(--text-secondary); font-size:18px;">'+data.total_total+'</span> 度</p>';
-        html+='<p><strong>偏差：</strong>'+(data.pc_kwh!==null?'<span style="color:'+(data.exact_total-data.pc_kwh>=0?'#16a34a':'#dc2626')+'; font-size:18px; font-weight:700;">'+(data.exact_total-data.pc_kwh).toFixed(2)+'</span> 度':'<span style="color:var(--text-muted);">--</span>')+'</p>';
-        html+='</div>';
-        html+='<table class="data-table detail-table"><thead><tr><th>房间</th><th>楼层</th><th>类型</th><th>精确</th><th>估算</th><th>合计</th><th>状态</th><th>抄表点位</th></tr></thead><tbody>';
-        data.rooms.forEach(r=>{
-            const statusClass=r.status==='complete'?'text-success':(r.status==='partial'?'text-warning':'text-danger');
-            const statusText=r.status==='complete'?'✅ 完整':(r.status==='partial'?'🟡 部分':'🔴 缺失');
-            html+='<tr><td><strong>'+r.name+'</strong></td><td>'+(r.floor==0?'公共':r.floor+'层')+'</td><td><span style="font-size:11px; padding:2px 8px; border-radius:10px; background:#f3f4f6;">'+r.room_type+'</span></td><td style="font-family:monospace; font-weight:600;">'+r.exact_kwh+'</td><td>'+(r.estimated_kwh>0?'<span style="color:#d97706; font-weight:600;">'+r.estimated_kwh+'</span>':'0')+'</td><td style="font-family:monospace; font-weight:600;">'+r.total_kwh+'</td><td class="'+statusClass+'" style="font-weight:500;">'+statusText+'</td><td class="readings-cell">';
-            r.readings.forEach(rd=>{ html+='<span class="reading-tag '+(rd.value!=='-'?'has-data':'no-data')+'">'+rd.point_name+': '+rd.value+'</span>'; });
-            html+='</td></tr>';
+    document.getElementById('dayDetailModal').style.display = 'block';
+    document.getElementById('modalDate').textContent = dateStr + ' 详细对账数据';
+    document.getElementById('modalBody').innerHTML = '<p>加载中...</p>';
+
+    fetch('/reconciliation/api/day_detail/' + dateStr)
+        .then(r => r.json())
+        .then(data => {
+            let html = '<div class="detail-summary">';
+            html += '<p><strong>供电局：</strong>' + (data.pc_kwh !== null ? data.pc_kwh + ' 度' : '未录入') + '</p>';
+            html += '<p><strong>系统精确合计：</strong>' + data.exact_total + ' 度</p>';
+            html += '<p><strong>系统含估算：</strong>' + data.total_total + ' 度</p>';
+            html += '<p><strong>偏差：</strong>' + (data.pc_kwh !== null ? (data.exact_total - data.pc_kwh).toFixed(2) + ' 度' : '--') + '</p>';
+            html += '</div>';
+
+            html += '<table class="data-table detail-table"><thead>';
+            html += '<tr><th>房间</th><th>楼层</th><th>类型</th><th>精确</th><th>估算</th><th>合计</th><th>状态</th><th>抄表点位</th></tr>';
+            html += '</thead><tbody>';
+
+            data.rooms.forEach(r => {
+                const statusClass = r.status === 'complete' ? 'text-success' : (r.status === 'partial' ? 'text-warning' : 'text-danger');
+                const statusText = r.status === 'complete' ? '完整' : (r.status === 'partial' ? '部分' : '缺失');
+
+                html += '<tr>';
+                html += '<td><strong>' + r.name + '</strong></td>';
+                html += '<td>' + (r.floor == 0 ? '公共' : r.floor + '层') + '</td>';
+                html += '<td>' + r.room_type + '</td>';
+                html += '<td>' + r.exact_kwh + '</td>';
+                html += '<td>' + (r.estimated_kwh > 0 ? '<span class="text-warning">' + r.estimated_kwh + '</span>' : '0') + '</td>';
+                html += '<td>' + r.total_kwh + '</td>';
+                html += '<td class="' + statusClass + '">' + statusText + '</td>';
+                html += '<td class="readings-cell">';
+                r.readings.forEach(rd => {
+                    html += '<span class="reading-tag ' + (rd.value !== '-' ? 'has-data' : 'no-data') + '">' + rd.point_name + ': ' + rd.value + '</span>';
+                });
+                html += '</td>';
+                html += '</tr>';
+            });
+
+            html += '</tbody></table>';
+            document.getElementById('modalBody').innerHTML = html;
+        })
+        .catch(err => {
+            document.getElementById('modalBody').innerHTML = '<p class="text-danger">加载失败: ' + err.message + '</p>';
         });
-        html+='</tbody></table>';
-        document.getElementById('modalBody').innerHTML=html;
-    }).catch(err=>{ document.getElementById('modalBody').innerHTML='<p style="color:#dc2626; text-align:center; padding:40px;">加载失败: '+err.message+'</p>'; });
 }
-function closeModal() { document.getElementById('dayDetailModal').style.display='none'; }
-window.onclick=function(event){ const modal=document.getElementById('dayDetailModal'); if(event.target===modal) modal.style.display='none'; }
+
+function closeModal() {
+    document.getElementById('dayDetailModal').style.display = 'none';
+}
+
+// 点击模态框外部关闭
+window.onclick = function(event) {
+    const modal = document.getElementById('dayDetailModal');
+    if (event.target === modal) {
+        modal.style.display = 'none';
+    }
+}
 </script>
+
+<style>
+.recon-summary .stat-card { min-width: 200px; }
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+    align-items: center;
+    margin-bottom: 20px;
+    padding: 15px;
+    background: #f8f9fa;
+    border-radius: 8px;
+}
+.threshold-config {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    background: white;
+    border-radius: 4px;
+    border: 1px solid #ddd;
+}
+.action-buttons { margin-left: auto; display: flex; gap: 8px; }
+
+.recon-table tbody tr.status-normal { background: rgba(46, 204, 113, 0.05); }
+.recon-table tbody tr.status-warning { background: rgba(243, 156, 18, 0.05); }
+.recon-table tbody tr.status-danger { background: rgba(231, 76, 60, 0.05); }
+.recon-table tbody tr.status-missing { background: rgba(200, 200, 200, 0.03); }
+
+.badge-missing { background: #e0e0e0; color: #666; }
+.badge-default { background: #bdbdbd; color: #333; }
+
+.chart-legend {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 10px;
+    font-size: 13px;
+}
+.legend-item { display: flex; align-items: center; gap: 5px; }
+.legend-item .dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+/* 弹窗样式 */
+.modal {
+    position: fixed; z-index: 1000;
+    left: 0; top: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.5);
+    overflow: auto;
+}
+.modal-content {
+    background: white;
+    margin: 5% auto;
+    padding: 0;
+    border-radius: 8px;
+    width: 90%;
+    max-width: 1200px;
+    max-height: 85vh;
+    overflow: auto;
+}
+.modal-header {
+    padding: 15px 20px;
+    border-bottom: 1px solid #eee;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    background: white;
+    z-index: 10;
+}
+.modal-header h3 { margin: 0; }
+.close-btn {
+    background: none; border: none;
+    font-size: 28px; cursor: pointer;
+    color: #999;
+}
+.close-btn:hover { color: #333; }
+.modal-body { padding: 20px; }
+
+.detail-summary {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 15px;
+    margin-bottom: 20px;
+    padding: 15px;
+    background: #f8f9fa;
+    border-radius: 6px;
+}
+.detail-summary p { margin: 0; }
+
+.reading-tag {
+    display: inline-block;
+    padding: 2px 6px;
+    margin: 1px;
+    border-radius: 3px;
+    font-size: 11px;
+}
+.reading-tag.has-data { background: #d4edda; color: #155724; }
+.reading-tag.no-data { background: #f8d7da; color: #721c24; }
+.readings-cell { font-size: 11px; white-space: nowrap; }
+
+.detail-table th, .detail-table td { padding: 8px 10px; font-size: 13px; }
+</style>
 {% endblock %}

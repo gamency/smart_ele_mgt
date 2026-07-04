@@ -66,8 +66,6 @@
 .table-note { margin-top: 12px; padding: 12px 16px; background: #f8fafc; border-radius: 8px; font-size: 12px; color: #6b7280; line-height: 1.6; } .table-note strong { color: #374151; }
 .empty-state { text-align: center; padding: 60px 20px; color: #9ca3af; } .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
 .empty-state h4 { font-size: 18px; color: #4b5563; margin-bottom: 8px; } .empty-state p { font-size: 14px; max-width: 400px; margin: 0 auto; }
-.chart-wrapper { position: relative; width: 100%; height: 320px; }
-@media (max-width: 768px) { .chart-wrapper { height: 240px; } }
 </style>
 {% endblock %}
 {% block content %}
@@ -167,7 +165,7 @@
     <h3>📈 累计用电量走势</h3>
     <p class="chart-note">基于实际抄表读数的累计值，仅展示有数据的天数</p>
     {% if cumulative_data and cumulative_data|length > 0 %}
-    <div class="chart-wrapper" style="height: 320px;"><canvas id="cumulativeChart"></canvas></div>
+    <canvas id="cumulativeChart" height="80"></canvas>
     {% else %}
     <div class="empty-state"><div class="icon">📊</div><h4>暂无累计数据</h4><p>所选区间内没有抄表记录，无法生成累计走势图。</p></div>
     {% endif %}
@@ -178,7 +176,7 @@
     <h3>📊 各时段耗电对比</h3>
     <p class="chart-note">仅展示有完整时段数据的天数，灰色表示存在漏抄</p>
     {% if interval_data and interval_data|length > 0 %}
-    <div class="chart-wrapper" style="height: 320px;"><canvas id="intervalChart"></canvas></div>
+    <canvas id="intervalChart" height="80"></canvas>
     {% else %}
     <div class="empty-state"><div class="icon">📊</div><h4>暂无时段数据</h4><p>所选区间内没有足够的数据点来生成时段对比图。</p></div>
     {% endif %}
@@ -189,7 +187,7 @@
     <h3>📈 每日用电量趋势</h3>
     <p class="chart-note">仅展示有实际抄表数据的天数，未抄表日期不显示</p>
     {% if daily_data and daily_data|length > 0 %}
-    <div class="chart-wrapper" style="height: 320px;"><canvas id="dailyTrendChart"></canvas></div>
+    <canvas id="dailyTrendChart" height="80"></canvas>
     {% else %}
     <div class="empty-state"><div class="icon">📈</div><h4>暂无日用电数据</h4><p>所选区间内没有抄表记录，无法生成每日趋势图。</p></div>
     {% endif %}
@@ -201,7 +199,7 @@
     {% if daily_data and daily_data|length > 0 %}
     <div style="overflow-x:auto;">
         <table class="data-table detail-table">
-            <thead><tr><th>日期</th><th>00:00</th><th>10:00</th><th>12:00</th><th>15:00</th><th>18:00</th><th>21:00</th><th>24:00</th><th>日总用电</th><th>状态</th></tr></thead>
+            <thead><tr><th>日期</th><th>00:00</th><th>10:00</th><th>12:00</th><th>15:00</th><th>18:00</th><th>21:00</th><th>24:00</th><th>当日读数</th><th>状态</th></tr></thead>
             <tbody>
                 {% for day in daily_data %}
                 <tr>
@@ -213,7 +211,7 @@
                     <td>{% if day.readings.get(5) %}<span class="reading-value">{{ day.readings[5] }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
                     <td>{% if day.readings.get(6) %}<span class="reading-value">{{ day.readings[6] }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
                     <td>{% if day.readings.get(7) %}<span class="reading-value">{{ day.readings[7] }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
-                    <td>{% if day.total_kwh is defined and day.total_kwh > 0 %}<span class="reading-value" style="color: #4a6cf7; font-weight: 700;">{{ "%.2f"|format(day.total_kwh) }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
+                    <td>{% if day.readings %}{% set max_pt = day.readings.keys()|max %}<span class="reading-value">{{ day.readings[max_pt] }}</span>{% else %}<span class="reading-missing">—</span>{% endif %}</td>
                     <td>{% if day.status == 'complete' %}<span class="status-badge status-complete">✅ 完整</span>{% elif day.status == 'partial' %}<span class="status-badge status-partial">🟡 部分</span>{% else %}<span class="status-badge status-missing">🔴 漏抄</span>{% endif %}</td>
                 </tr>
                 {% endfor %}
@@ -232,7 +230,7 @@
             {% endif %}
         </table>
     </div>
-    <div class="table-note"><strong>说明：</strong>表格仅展示有实际抄表记录的日期。"日总用电"列显示该天计算出的总用电量（基于相邻抄表日读数差值平均）。{% if has_cross_data %}跨期实际用电 = {{ last_info.value }} - {{ first_info.value }} = <strong>{{ stats.cross_kwh }} 度</strong>，不受中间漏抄天数影响，是最准确的计费依据。{% else %}当前区间无足够抄表数据，无法计算跨期用电。{% endif %}</div>
+    <div class="table-note"><strong>说明：</strong>表格仅展示有实际抄表记录的日期。"当日读数"列显示该天最晚时间点的电表读数。{% if has_cross_data %}跨期实际用电 = {{ last_info.value }} - {{ first_info.value }} = <strong>{{ stats.cross_kwh }} 度</strong>，不受中间漏抄天数影响，是最准确的计费依据。{% else %}当前区间无足够抄表数据，无法计算跨期用电。{% endif %}</div>
     {% else %}
     <div class="empty-state"><div class="icon">📋</div><h4>暂无抄表记录</h4><p>所选区间 {{ start }} 至 {{ end }} 内没有找到任何抄表数据。</p></div>
     {% endif %}
@@ -249,7 +247,7 @@ const ctxInterval = document.getElementById('intervalChart');
 if (ctxInterval && intervalData.length > 0) {
     new Chart(ctxInterval, {type:'bar', data:{labels:intervalData.map(d=>d.name), datasets:[{label:'时段耗电（度）', data:intervalData.map(d=>d.value), backgroundColor:intervalData.map(d=>d.exact?'rgba(74,108,247,0.7)':'rgba(200,200,200,0.5)'), borderRadius:6, barPercentage:0.7}]}, options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:{backgroundColor:'rgba(26,26,46,0.9)', padding:12, cornerRadius:8}}, scales:{y:{beginAtZero:true, grid:{color:'rgba(0,0,0,0.03)'}, ticks:{color:'#9ca3af', font:{size:11}}}, x:{grid:{display:false}, ticks:{color:'#6b7280', font:{size:12}}}}}});
 }
-const dailyData = {{ daily_trend | default([]) | tojson }};
+const dailyData = {{ daily_data | default([]) | tojson }};
 const ctxDaily = document.getElementById('dailyTrendChart');
 if (ctxDaily && dailyData.length > 0) {
     const validDays = dailyData.filter(d => d.total_kwh > 0 || d.has_reading);
