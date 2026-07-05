@@ -85,32 +85,91 @@
 
 <!-- 对账摘要条 — 穷尽所有7种情况 -->
 {% if recon.status == 'bill_complete' %}
-    <!-- 情况1: bill + daily完整 -->
+    <!-- 情况1: bill(精确匹配) + daily完整 -->
     {% if diff_status == 'danger' %}
     <div class="recon-summary-bar danger">
         <span class="recon-icon">⚠️</span>
         <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
-        <a href="{{ url_for('reconciliation.index', start=start, end=end) }}" class="recon-link">查看逐日 →</a>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
     </div>
-    {% elif diff_status == 'normal' %}
+    {% elif diff_status == 'warning' %}
+    <div class="recon-summary-bar warning">
+        <span class="recon-icon">⚠️</span>
+        <span class="recon-text">系统跨期实际（{{ total_cross }}度）高于供电局（{{ recon.power_kwh }}度）{{ diff }}度，偏差 {{ diff_pct }}%。系统含公共用电，略高合理，但偏差较大建议关注。</span>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+    </div>
+    {% else %}
     <div class="recon-summary-bar success">
         <span class="recon-icon">✅</span>
         <span class="recon-text">对账正常。系统跨期实际 {{ total_cross }}度，供电局 {{ recon.power_kwh }}度（区间账单+逐日完整），差额 {{ diff }}度（{{ diff_pct }}%）。系统含公共用电，略高于供电局合理。</span>
     </div>
     {% endif %}
 
-{% elif recon.status == 'bill_incomplete' %}
-    <!-- 情况2: bill + daily部分有 -->
+{% elif recon.status == 'bill_cover_complete' %}
+    <!-- 情况1b: bill(覆盖匹配) + daily完整 -->
     {% if diff_status == 'danger' %}
     <div class="recon-summary-bar danger">
         <span class="recon-icon">⚠️</span>
         <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
-        <a href="{{ url_for('reconciliation.index', start=start, end=end) }}" class="recon-link">查看逐日 →</a>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
     </div>
-    {% elif diff_status == 'normal' %}
+    {% elif diff_status == 'warning' %}
+    <div class="recon-summary-bar warning">
+        <span class="recon-icon">⚠️</span>
+        <span class="recon-text">系统跨期实际（{{ total_cross }}度）高于供电局（{{ recon.power_kwh }}度）{{ diff }}度，偏差 {{ diff_pct }}%。使用的是覆盖查询区间的账单数据，建议核对账单区间是否准确。</span>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+    </div>
+    {% else %}
+    <div class="recon-summary-bar success">
+        <span class="recon-icon">✅</span>
+        <span class="recon-text">对账正常（覆盖匹配）。系统跨期实际 {{ total_cross }}度，供电局 {{ recon.power_kwh }}度（区间账单 {{ recon.bill.period_start }}~{{ recon.bill.period_end }} 覆盖当前查询），差额 {{ diff }}度（{{ diff_pct }}%）。</span>
+    </div>
+    {% endif %}
+
+{% elif recon.status == 'bill_incomplete' %}
+    <!-- 情况2: bill(精确匹配) + daily部分 -->
+    {% if diff_status == 'danger' %}
+    <div class="recon-summary-bar danger">
+        <span class="recon-icon">⚠️</span>
+        <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+    </div>
+    {% elif diff_status == 'warning' %}
+    <div class="recon-summary-bar warning">
+        <span class="recon-icon">⚠️</span>
+        <span class="recon-text">系统跨期实际（{{ total_cross }}度）高于供电局（{{ recon.power_kwh }}度）{{ diff }}度，偏差 {{ diff_pct }}%。</span>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+    </div>
+    {% else %}
     <div class="recon-summary-bar success">
         <span class="recon-icon">✅</span>
         <span class="recon-text">对账正常。系统跨期实际 {{ total_cross }}度，供电局 {{ recon.power_kwh }}度（区间账单），差额 {{ diff }}度（{{ diff_pct }}%）。</span>
+    </div>
+    {% endif %}
+    <div class="recon-summary-bar warning">
+        <span class="recon-icon">📋</span>
+        <span class="recon-text">逐日明细不完整：已录入 {{ recon.daily_valid_days }}/{{ recon.daily_total_days }} 天。缺失：{% for d in recon.daily_missing_days[:3] %}{{ d.strftime('%m-%d') }}{% if not loop.last %}、{% endif %}{% endfor %}{% if recon.daily_missing_days|length > 3 %}等共{{ recon.daily_missing_days|length }}天{% endif %}。</span>
+        <a href="{{ url_for('reconciliation.batch_input', start=start, end=end) }}" class="recon-link">补录明细 →</a>
+    </div>
+
+{% elif recon.status == 'bill_cover_incomplete' %}
+    <!-- 情况2b: bill(覆盖匹配) + daily部分 -->
+    {% if diff_status == 'danger' %}
+    <div class="recon-summary-bar danger">
+        <span class="recon-icon">⚠️</span>
+        <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+    </div>
+    {% elif diff_status == 'warning' %}
+    <div class="recon-summary-bar warning">
+        <span class="recon-icon">⚠️</span>
+        <span class="recon-text">系统跨期实际（{{ total_cross }}度）高于供电局（{{ recon.power_kwh }}度）{{ diff }}度，偏差 {{ diff_pct }}%。使用的是覆盖查询区间的账单数据。</span>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+    </div>
+    {% else %}
+    <div class="recon-summary-bar success">
+        <span class="recon-icon">✅</span>
+        <span class="recon-text">对账正常（覆盖匹配）。系统跨期实际 {{ total_cross }}度，供电局 {{ recon.power_kwh }}度（区间账单 {{ recon.bill.period_start }}~{{ recon.bill.period_end }}），差额 {{ diff }}度（{{ diff_pct }}%）。</span>
     </div>
     {% endif %}
     <div class="recon-summary-bar warning">
@@ -125,9 +184,15 @@
     <div class="recon-summary-bar danger">
         <span class="recon-icon">⚠️</span>
         <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
-        <a href="{{ url_for('reconciliation.index', start=start, end=end) }}" class="recon-link">查看逐日 →</a>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
     </div>
-    {% elif diff_status == 'normal' %}
+    {% elif diff_status == 'warning' %}
+    <div class="recon-summary-bar warning">
+        <span class="recon-icon">⚠️</span>
+        <span class="recon-text">系统跨期实际（{{ total_cross }}度）高于供电局（{{ recon.power_kwh }}度）{{ diff }}度，偏差 {{ diff_pct }}%。</span>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+    </div>
+    {% else %}
     <div class="recon-summary-bar success">
         <span class="recon-icon">✅</span>
         <span class="recon-text">对账正常。系统跨期实际 {{ total_cross }}度，供电局 {{ recon.power_kwh }}度（区间账单），差额 {{ diff }}度（{{ diff_pct }}%）。</span>
@@ -145,9 +210,15 @@
     <div class="recon-summary-bar danger">
         <span class="recon-icon">⚠️</span>
         <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
-        <a href="{{ url_for('reconciliation.index', start=start, end=end) }}" class="recon-link">查看逐日 →</a>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
     </div>
-    {% elif diff_status == 'normal' %}
+    {% elif diff_status == 'warning' %}
+    <div class="recon-summary-bar warning">
+        <span class="recon-icon">⚠️</span>
+        <span class="recon-text">系统跨期实际（{{ total_cross }}度）高于供电局（{{ recon.power_kwh }}度）{{ diff }}度，偏差 {{ diff_pct }}%。</span>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+    </div>
+    {% else %}
     <div class="recon-summary-bar success">
         <span class="recon-icon">✅</span>
         <span class="recon-text">对账正常。系统跨期实际 {{ total_cross }}度，供电局 {{ recon.power_kwh }}度（逐日合计），差额 {{ diff }}度（{{ diff_pct }}%）。系统含公共用电，略高于供电局合理。</span>
@@ -165,9 +236,15 @@
     <div class="recon-summary-bar danger">
         <span class="recon-icon">⚠️</span>
         <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
-        <a href="{{ url_for('reconciliation.index', start=start, end=end) }}" class="recon-link">查看逐日 →</a>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
     </div>
-    {% elif diff_status == 'normal' %}
+    {% elif diff_status == 'warning' %}
+    <div class="recon-summary-bar warning">
+        <span class="recon-icon">⚠️</span>
+        <span class="recon-text">系统跨期实际（{{ total_cross }}度）高于供电局（{{ recon.power_kwh }}度）{{ diff }}度，偏差 {{ diff_pct }}%。</span>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+    </div>
+    {% else %}
     <div class="recon-summary-bar success">
         <span class="recon-icon">✅</span>
         <span class="recon-text">对账正常。系统跨期实际 {{ total_cross }}度，供电局 {{ recon.power_kwh }}度（逐日部分合计），差额 {{ diff }}度（{{ diff_pct }}%）。</span>
@@ -188,9 +265,15 @@
     <div class="recon-summary-bar danger">
         <span class="recon-icon">⚠️</span>
         <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
-        <a href="{{ url_for('reconciliation.index', start=start, end=end) }}" class="recon-link">查看逐日 →</a>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
     </div>
-    {% elif diff_status == 'normal' %}
+    {% elif diff_status == 'warning' %}
+    <div class="recon-summary-bar warning">
+        <span class="recon-icon">⚠️</span>
+        <span class="recon-text">系统跨期实际（{{ total_cross }}度）高于供电局（{{ recon.power_kwh }}度）{{ diff }}度，偏差 {{ diff_pct }}%。</span>
+        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+    </div>
+    {% else %}
     <div class="recon-summary-bar success">
         <span class="recon-icon">✅</span>
         <span class="recon-text">对账正常。系统跨期实际 {{ total_cross }}度，供电局 {{ recon.power_kwh }}度（逐日零散合计），差额 {{ diff }}度（{{ diff_pct }}%）。</span>
@@ -217,14 +300,6 @@
     </div>
 {% endif %}
 
-<!-- 额外提示：bill覆盖匹配警告 -->
-{% if recon.bill_match_type == 'cover' and recon.bill_query_diff %}
-<div class="recon-summary-bar neutral">
-    <span class="recon-icon">ℹ️</span>
-    <span class="recon-text">{{ recon.bill_query_diff }}</span>
-</div>
-{% endif %}
-
 <!-- 用电分布图 -->
 {% if usage_distribution %}
 <div class="card">
@@ -246,11 +321,11 @@
 
 <!-- 异常预警 -->
 {% if alerts %}
-<div class="card" style="border-color: var(--color-danger); border-width: 2px;">
+<div class="card" style="border-color: var(--color-danger);">
     <h3 style="color: var(--color-danger);">⚠️ 用电异常预警（环比突增>30%）</h3>
     <div style="display: flex; flex-direction: column; gap: var(--space-3);">
         {% for alert in alerts %}
-        <div style="display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); background: var(--color-danger-bg); border-radius: var(--radius-md); border: 1px solid rgba(239,68,68,0.2);">
+        <div style="display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); background: var(--color-danger-bg); border-radius: var(--radius-md); border: 1px solid var(--color-danger);">
             <a href="{{ url_for('room.detail', room_id=alert.room.id) }}" style="font-weight: 600; color: var(--text-primary); text-decoration: none;">
                 {{ alert.room.name }}（{{ alert.room.floor }}层）
             </a>

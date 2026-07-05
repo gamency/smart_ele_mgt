@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}{{ room.name }} - 用电详情<style>
+{% block title %}{{ room.name }} - 用电详情{% endblock %}
+
+{% block extra_head %}
+<style>
 .stats-grid-3 {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -137,7 +140,7 @@
             <span class="card-title">📊 跨期实际用电</span>
         </div>
         <div class="card-body">
-            <div class="card-value">{{ stats.cross_kwh }} <small>度</small></div>
+            <div class="card-value">{{ cross_kwh }} <small>度</small></div>
             <div class="card-desc">
                 {% if first_info and last_info %}
                 {{ first_info.date }} {{ first_info.point }} → {{ last_info.date }} {{ last_info.point }}
@@ -152,8 +155,8 @@
             <span class="card-title">💰 周期总电费</span>
         </div>
         <div class="card-body">
-            <div class="card-value">¥{{ "%.2f"|format(stats.cross_kwh * room.price_per_kwh) }}</div>
-            <div class="card-desc">= {{ stats.cross_kwh }}度 × ¥{{ room.price_per_kwh }}/度</div>
+            <div class="card-value">¥{{ "%.2f"|format(cross_kwh * room.price_per_kwh) }}</div>
+            <div class="card-desc">= {{ cross_kwh }}度 × ¥{{ room.price_per_kwh }}/度</div>
         </div>
     </div>
 
@@ -175,7 +178,7 @@
 {% if cross_diff_warning %}
 <div class="alert alert-warning">
     ⚠️ <strong>注意：</strong>本期部分日期无完整抄表数据，日总合计可能不完整。
-    建议以<strong>跨期实际用电（{{ stats.cross_kwh }}度）</strong>为准进行计费。
+    建议以<strong>跨期实际用电（{{ cross_kwh }}度）</strong>为准进行计费。
 </div>
 {% endif %}
 
@@ -342,7 +345,7 @@ if (ctx && dailyData.length > 0) {
             {% endfor %}
         </tbody>
         <tfoot>
-            {% if stats.cross_kwh > 0 %}
+            {% if cross_kwh > 0 %}
             <tr class="cross-row">
                 <td colspan="8">
                     <strong>📊 跨期实际用电（推荐计费依据）</strong><br>
@@ -353,8 +356,8 @@ if (ctx && dailyData.length > 0) {
                         {% endif %}
                     </small>
                 </td>
-                <td><strong style="color: #e74c3c; font-size: 16px;">{{ stats.cross_kwh }}</strong></td>
-                <td><strong style="color: #e74c3c; font-size: 16px;">¥{{ "%.2f"|format(stats.cross_kwh * room.price_per_kwh) }}</strong></td>
+                <td><strong style="color: #e74c3c; font-size: 16px;">{{ cross_kwh }}</strong></td>
+                <td><strong style="color: #e74c3c; font-size: 16px;">¥{{ "%.2f"|format(cross_kwh * room.price_per_kwh) }}</strong></td>
                 <td></td>
             </tr>
             {% endif %}
@@ -363,99 +366,4 @@ if (ctx && dailyData.length > 0) {
     <p class="note">— 表示该日无完整抄表数据；跨期实际用电 = 周期内最早读数 → 最晚读数差值，不受漏抄影响</p>
 </div>
 {% endif %}
-<style>
-.stats-grid-3 {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 20px;
-    margin-bottom: 24px;
-}
-@media (max-width: 900px) {
-    .stats-grid-3 { grid-template-columns: 1fr; }
-}
-.stat-card {
-    position: relative;
-    border-radius: 12px;
-    padding: 24px;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-    border: none;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    min-height: 140px;
-}
-.stat-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.12);
-}
-.card-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12px;
-}
-.card-title {
-    font-size: 13px;
-    font-weight: 500;
-    opacity: 0.9;
-}
-.card-body {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-.card-value {
-    font-size: 32px;
-    font-weight: 700;
-    line-height: 1.2;
-}
-.card-value small {
-    font-size: 14px;
-    font-weight: 400;
-    opacity: 0.7;
-    margin-left: 2px;
-}
-.card-desc {
-    font-size: 12px;
-    opacity: 0.75;
-    line-height: 1.4;
-}
-.card-blue {
-    background: linear-gradient(135deg, #4a6cf7 0%, #6b8cff 100%);
-    color: white;
-    box-shadow: 0 4px 16px rgba(74, 108, 247, 0.25);
-}
-.card-blue .card-title, .card-blue .card-desc, .card-blue .card-value small {
-    color: rgba(255,255,255,0.85);
-}
-.card-green {
-    background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%);
-    color: white;
-    box-shadow: 0 4px 16px rgba(39, 174, 96, 0.25);
-}
-.card-green .card-title, .card-green .card-desc, .card-green .card-value small {
-    color: rgba(255,255,255,0.85);
-}
-.card-purple {
-    background: linear-gradient(135deg, #8e44ad 0%, #9b59b6 100%);
-    color: white;
-    box-shadow: 0 4px 16px rgba(142, 68, 173, 0.25);
-}
-.card-purple .card-title, .card-purple .card-desc, .card-purple .card-value small {
-    color: rgba(255,255,255,0.85);
-}
-.text-danger { color: #ff6b6b !important; }
-.text-success { color: #51cf66 !important; }
-.text-muted { color: #adb5bd; }
-.status-missing td {
-    background: rgba(231, 76, 60, 0.05);
-}
-.cross-row {
-    background: linear-gradient(135deg, #fff5f5 0%, #ffe0e0 100%);
-}
-.cross-row td {
-    border-top: 2px solid #e74c3c;
-    padding: 16px 12px;
-}
-</style>
 {% endblock %}

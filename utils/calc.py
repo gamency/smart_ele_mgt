@@ -763,13 +763,30 @@ def get_homepage_reconciliation(start_date, end_date):
             missing_days.append(current)
         current += timedelta(days=1)
 
-    # 2. 查询区间总账单
-    # 条件：bill 的区间必须完全覆盖查询区间
-    # 即 bill.start <= query.start AND bill.end >= query.end
-    bill = PowerCompanyBill.query.filter(
+    # 2. 查询区间总账单 — 优先匹配"恰好等于"查询区间的 bill
+    # 先找恰好等于的
+    exact_bill = PowerCompanyBill.query.filter(
+        PowerCompanyBill.period_start == start_date,
+        PowerCompanyBill.period_end == end_date
+    ).first()
+
+    # 再找覆盖查询区间的（作为备选）
+    cover_bills = PowerCompanyBill.query.filter(
         PowerCompanyBill.period_start <= start_date,
         PowerCompanyBill.period_end >= end_date
-    ).first()
+    ).all()
+
+    # 选择最精确的 bill：优先恰好等于，其次选择覆盖区间最短的那个
+    if exact_bill:
+        bill = exact_bill
+        bill_match_type = 'exact'
+    elif cover_bills:
+        # 选择覆盖区间最短（最精确）的 bill
+        bill = min(cover_bills, key=lambda b: (b.period_end - b.period_start).days)
+        bill_match_type = 'cover'
+    else:
+        bill = None
+        bill_match_type = None
 
     # 判断 daily 是否连续（最大连续区间 >= 2天）
     def find_longest_consecutive(dates_set):
@@ -793,11 +810,19 @@ def get_homepage_reconciliation(start_date, end_date):
     if bill:
         # 有 bill，优先用 bill
         if daily_is_complete:
-            status = 'bill_complete'
-            label = f'区间账单（{bill.period_start}~{bill.period_end}）+ 逐日完整'
+            if bill_match_type == 'exact':
+                status = 'bill_complete'
+                label = f'区间账单（{bill.period_start}~{bill.period_end}）+ 逐日完整'
+            else:
+                status = 'bill_cover_complete'
+                label = f'区间账单覆盖（{bill.period_start}~{bill.period_end}）+ 逐日完整'
         elif daily_valid_days > 0:
-            status = 'bill_incomplete'
-            label = f'区间账单（{bill.period_start}~{bill.period_end}）'
+            if bill_match_type == 'exact':
+                status = 'bill_incomplete'
+                label = f'区间账单（{bill.period_start}~{bill.period_end}）'
+            else:
+                status = 'bill_cover_incomplete'
+                label = f'区间账单覆盖（{bill.period_start}~{bill.period_end}）'
         else:
             status = 'bill_only'
             label = f'区间账单（{bill.period_start}~{bill.period_end}）'
@@ -812,7 +837,8 @@ def get_homepage_reconciliation(start_date, end_date):
             'daily_total_days': total_days,
             'daily_missing_days': missing_days,
             'daily_is_complete': daily_is_complete,
-            'status': status
+            'status': status,
+            'bill_match_type': bill_match_type
         }
 
     elif daily_valid_days > 0:
@@ -837,7 +863,8 @@ def get_homepage_reconciliation(start_date, end_date):
             'daily_total_days': total_days,
             'daily_missing_days': missing_days,
             'daily_is_complete': daily_is_complete,
-            'status': status
+            'status': status,
+            'bill_match_type': None
         }
 
     else:
@@ -852,5 +879,6 @@ def get_homepage_reconciliation(start_date, end_date):
             'daily_total_days': total_days,
             'daily_missing_days': missing_days,
             'daily_is_complete': False,
-            'status': 'no_data'
+            'status': 'no_data',
+            'bill_match_type': None
         }

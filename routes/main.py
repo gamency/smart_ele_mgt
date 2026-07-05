@@ -235,5 +235,3 @@ def floor_stats():
                          floors_data=floors_data,
                          total_today=total_today,
                          today=today)
-
-

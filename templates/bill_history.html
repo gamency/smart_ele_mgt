@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+
+{% block title %}供电局区间账单历史{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📋 供电局区间账单历史</h1>
+    <p class="subtitle">所有录入过的区间账单记录，支持追溯、编辑和删除</p>
+</div>
+
+<!-- 筛选栏 -->
+<div class="filter-bar">
+    <form method="get" action="{{ url_for('reconciliation.bill_history') }}" class="filter-form">
+        <div style="display: flex; align-items: center; gap: var(--space-3);">
+            <label style="font-size: var(--text-sm); color: var(--text-secondary); font-weight: 500;">区间筛选：</label>
+            <input type="date" name="filter_start" value="{{ filter_start }}" style="min-height: 40px;">
+            <span style="color: var(--text-tertiary);">至</span>
+            <input type="date" name="filter_end" value="{{ filter_end }}" style="min-height: 40px;">
+        </div>
+        <div style="display: flex; align-items: center; gap: var(--space-3);">
+            <label style="font-size: var(--text-sm); color: var(--text-secondary); font-weight: 500;">排序：</label>
+            <select name="sort" onchange="this.form.submit()" style="min-width: 140px; min-height: 40px;">
+                <option value="period_start_desc" {% if sort_by == 'period_start_desc' %}selected{% endif %}>区间开始 ↓</option>
+                <option value="period_start_asc" {% if sort_by == 'period_start_asc' %}selected{% endif %}>区间开始 ↑</option>
+                <option value="input_date_desc" {% if sort_by == 'input_date_desc' %}selected{% endif %}>录入时间 ↓</option>
+                <option value="total_kwh_desc" {% if sort_by == 'total_kwh_desc' %}selected{% endif %}>电量 ↓</option>
+            </select>
+        </div>
+        <label style="display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer;">
+            <input type="checkbox" name="filter_modified" value="yes" {% if filter_modified == 'yes' %}checked{% endif %} onchange="this.form.submit()">
+            仅显示修改过的
+        </label>
+        <button type="submit" class="btn btn-secondary" style="min-height: 40px;">筛选</button>
+    </form>
+    <div style="margin-left: auto;">
+        <a href="{{ url_for('reconciliation.bill_input') }}" class="btn btn-primary">➕ 录入新区间账单</a>
+    </div>
+</div>
+
+<!-- 统计摘要卡片 -->
+{% set total_bills = bill_details|length %}
+{% set overlap_count = bill_details|selectattr('has_overlap')|list|length %}
+{% set modified_count = bill_details|selectattr('bill.edit_count')|list|length %}
+{% set total_kwh_sum = bill_details|map(attribute='bill.total_kwh')|sum %}
+
+<div class="stats-grid stats-grid-4">
+    <div class="stat-card card-primary">
+        <div class="card-header">
+            <span class="card-title">总记录数</span>
+        </div>
+        <div class="card-value">{{ total_bills }}</div>
+    </div>
+    <div class="stat-card {% if overlap_count > 0 %}card-danger{% else %}card-success{% endif %}">
+        <div class="card-header">
+            <span class="card-title">{% if overlap_count > 0 %}⚠️ {% endif %}重叠区间</span>
+        </div>
+        <div class="card-value">{{ overlap_count }}</div>
+        <div class="card-desc">{% if overlap_count > 0 %}建议清理重复记录{% else %}无重叠{% endif %}</div>
+    </div>
+    <div class="stat-card card-warning">
+        <div class="card-header">
+            <span class="card-title">已修改记录</span>
+        </div>
+        <div class="card-value">{{ modified_count }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="card-header">
+            <span class="card-title">总电量</span>
+        </div>
+        <div class="card-value">{{ "%.1f"|format(total_kwh_sum) }} <small>度</small></div>
+    </div>
+</div>
+
+<!-- 数据表格 -->
+<div class="card" style="padding: 0; overflow: hidden;">
+    <div style="overflow-x: auto;">
+        <table class="data-table" style="font-size: var(--text-sm);">
+            <thead>
+                <tr>
+                    <th style="padding: var(--space-4) var(--space-4);">ID</th>
+                    <th style="padding: var(--space-4) var(--space-4);">区间时段</th>
+                    <th style="padding: var(--space-4) var(--space-4);">录入电量</th>
+                    <th style="padding: var(--space-4) var(--space-4);">逐日求和</th>
+                    <th style="padding: var(--space-4) var(--space-4);">差异</th>
+                    <th style="padding: var(--space-4) var(--space-4);">录入时间</th>
+                    <th style="padding: var(--space-4) var(--space-4);">操作人</th>
+                    <th style="padding: var(--space-4) var(--space-4);">修改</th>
+                    <th style="padding: var(--space-4) var(--space-4);">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in bill_details %}
+                <tr style="{% if item.has_overlap %}background: rgba(239,68,68,0.02);{% endif %}">
+                    <td style="padding: var(--space-4); color: var(--text-tertiary); font-family: var(--font-mono);">{{ item.bill.id }}</td>
+                    <td style="padding: var(--space-4);">
+                        <div style="font-weight: 600;">{{ item.bill.period_start }} ~ {{ item.bill.period_end }}</div>
+                        <div style="font-size: var(--text-xs); color: var(--text-tertiary);">{{ item.total_days }} 天</div>
+                        {% if item.has_overlap %}
+                        <div style="font-size: var(--text-xs); color: var(--color-danger); font-weight: 600; margin-top: 2px;">
+                            ⚠️ 与 {% for o in item.overlaps %}ID={{ o.id }}{% if not loop.last %}, {% endif %}{% endfor %} 重叠
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td style="padding: var(--space-4); font-weight: 700; color: var(--color-primary);">{{ item.bill.total_kwh }} 度</td>
+                    <td style="padding: var(--space-4);">
+                        {% if item.daily_sum > 0 %}
+                            {{ item.daily_sum }} 度
+                            <span style="font-size: var(--text-xs); color: {% if item.daily_complete %}var(--color-success){% else %}var(--color-warning){% endif %};">
+                                ({{ item.daily_count }}/{{ item.total_days }}天{% if item.daily_complete %}✓{% endif %})
+                            </span>
+                        {% else %}
+                            <span class="text-muted">--</span>
+                        {% endif %}
+                    </td>
+                    <td style="padding: var(--space-4);">
+                        {% if item.daily_sum > 0 %}
+                            {% set diff = item.bill.total_kwh - item.daily_sum %}
+                            {% if diff == 0 %}
+                                <span class="badge badge-success">✅ 匹配</span>
+                            {% elif diff > 0 %}
+                                <span class="badge badge-warning">+{{ "%.1f"|format(diff) }}</span>
+                            {% else %}
+                                <span class="badge badge-danger">{{ "%.1f"|format(diff) }}</span>
+                            {% endif %}
+                        {% else %}
+                            <span class="text-muted">--</span>
+                        {% endif %}
+                    </td>
+                    <td style="padding: var(--space-4); color: var(--text-secondary); font-size: var(--text-xs);">
+                        {{ item.bill.input_date.strftime('%Y-%m-%d %H:%M') }}
+                    </td>
+                    <td style="padding: var(--space-4);">
+                        <span style="display: inline-flex; align-items: center; gap: 4px;">👤 {{ item.bill.updated_by or 'system' }}</span>
+                    </td>
+                    <td style="padding: var(--space-4);">
+                        {% if item.bill.edit_count and item.bill.edit_count > 0 %}
+                            <span class="badge badge-warning" style="cursor: pointer;" onclick="showLogs({{ item.bill.id }})">🔧 {{ item.bill.edit_count }} 次</span>
+                        {% else %}
+                            <span class="badge badge-missing">0 次</span>
+                        {% endif %}
+                    </td>
+                    <td style="padding: var(--space-4);">
+                        <div style="display: flex; gap: var(--space-2); flex-wrap: wrap;">
+                            <a href="{{ url_for('reconciliation.bill_input', edit=item.bill.id) }}" class="btn btn-sm btn-secondary">✏️ 编辑</a>
+                            <button class="btn btn-sm" style="background: var(--color-danger-bg); color: var(--color-danger);" onclick="deleteBill({{ item.bill.id }})">🗑️</button>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="9" style="padding: var(--space-8); text-align: center; color: var(--text-tertiary);">
+                        <div style="font-size: var(--text-2xl); margin-bottom: var(--space-3);">📭</div>
+                        <div>暂无区间账单记录</div>
+                        <a href="{{ url_for('reconciliation.bill_input') }}" class="btn btn-primary" style="margin-top: var(--space-4);">录入第一条账单</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 修改日志弹窗 -->
+<div id="logModal" class="modal">
+    <div class="modal-content" style="max-width: 700px;">
+        <div class="modal-header">
+            <h3 id="logModalTitle">📜 修改日志</h3>
+            <button class="close-btn" onclick="closeLogModal()">&times;</button>
+        </div>
+        <div class="modal-body" id="logModalBody">
+            <p>加载中...</p>
+        </div>
+    </div>
+</div>
+
+<script>
+function showLogs(billId) {
+    document.getElementById('logModal').style.display = 'block';
+    document.getElementById('logModalTitle').textContent = '📜 修改日志 (ID=' + billId + ')';
+    document.getElementById('logModalBody').innerHTML = '<p style="font-size: 18px;">加载中...</p>';
+
+    fetch('/reconciliation/api/bill_logs/' + billId)
+        .then(r => r.json())
+        .then(data => {
+            if (data.logs.length === 0) {
+                document.getElementById('logModalBody').innerHTML = '<p style="color: var(--text-tertiary);">暂无修改记录</p>';
+                return;
+            }
+
+            let html = '<div style="display: flex; flex-direction: column; gap: 12px;">';
+            data.logs.forEach((log, idx) => {
+                const isFirst = idx === 0;
+                const dotColor = isFirst ? '#22c55e' : '#f59e0b';
+                const actionText = log.old === '' ? '<strong>新建</strong>' : '<strong>修改 ' + log.field + '</strong>';
+                const changeText = log.old === '' 
+                    ? log.new 
+                    : log.old + ' → <strong>' + log.new + '</strong>';
+
+                html += '<div style="display: flex; align-items: flex-start; gap: 12px; padding: 12px; background: var(--color-gray-50); border-radius: var(--radius-md);">';
+                html += '<div style="width: 8px; height: 8px; background: ' + dotColor + '; border-radius: 50%; margin-top: 6px; flex-shrink: 0;"></div>';
+                html += '<div style="flex: 1;">';
+                html += '<div style="font-size: var(--text-sm); color: var(--text-primary);">' + actionText + ' ' + changeText + '</div>';
+                html += '<div style="font-size: var(--text-xs); color: var(--text-tertiary); margin-top: 4px;">👤 ' + log.by + ' · ' + log.at;
+                if (log.reason) html += ' · 备注：' + log.reason;
+                html += '</div>';
+                html += '</div></div>';
+            });
+            html += '</div>';
+            document.getElementById('logModalBody').innerHTML = html;
+        })
+        .catch(err => {
+            document.getElementById('logModalBody').innerHTML = '<p style="color: var(--color-danger);">加载失败: ' + err.message + '</p>';
+        });
+}
+
+function closeLogModal() {
+    document.getElementById('logModal').style.display = 'none';
+}
+
+function deleteBill(billId) {
+    if (!confirm('确定要删除这条区间账单吗？此操作不可恢复。')) return;
+
+    fetch('/reconciliation/api/bill_delete/' + billId, { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'ok') {
+                alert(data.message);
+                window.location.reload();
+            } else {
+                alert('删除失败: ' + data.message);
+            }
+        })
+        .catch(err => alert('删除失败: ' + err.message));
+}
+
+window.onclick = function(event) {
+    const modal = document.getElementById('logModal');
+    if (event.target === modal) {
+        modal.style.display = 'none';
+    }
+}
+</script>
+{% endblock %}
