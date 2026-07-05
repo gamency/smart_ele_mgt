@@ -100,7 +100,7 @@
     <div class="recon-summary-bar danger">
         <span class="recon-icon">❌</span>
         <span class="recon-text">录入异常：逐日合计({{ daily_sum }}度) > 区间账单({{ bill_total }}度)，差额 +{{ (daily_sum - bill_total)|round(2) }}度。请检查是否有重复录入或数据错误。</span>
-        <a href="{{ url_for('main.bill_input') }}" class="recon-link">检查账单 →</a>
+        <a href="{{ url_for('reconciliation.bill_input') }}" class="recon-link">检查账单 →</a>
     </div>
     {% elif daily_sum < bill_total %}
     <div class="recon-summary-bar warning">

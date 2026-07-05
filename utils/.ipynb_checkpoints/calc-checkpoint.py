@@ -713,124 +713,124 @@ def get_reconciliation_summary(start_date, end_date, threshold_pct=5.0):
         'valid_days': len(valid_days)
     }
 
-# ==================== 首页对账：查询区间内数据完整性判断 ====================
-def get_homepage_reconciliation(start_date, end_date):
-    """
-    首页对账数据查询 — 核心原则：查询区间内的每一天都必须有数据
+# # ==================== 首页对账：查询区间内数据完整性判断 ====================
+# def get_homepage_reconciliation(start_date, end_date):
+#     """
+#     首页对账数据查询 — 核心原则：查询区间内的每一天都必须有数据
 
-    判断逻辑：
-    1. 查询区间内 daily 全部有数据 → 返回 daily 求和，标注"逐日合计"
-    2. 查询区间被某个 bill 完全覆盖 → 返回 bill 总数，标注"区间账单"
-    3. 查询区间内数据不完整（有缺失）→ 返回 None，提示"数据不完整"
-    4. 什么都没有 → 返回 None，提示"未录入"
+#     判断逻辑：
+#     1. 查询区间内 daily 全部有数据 → 返回 daily 求和，标注"逐日合计"
+#     2. 查询区间被某个 bill 完全覆盖 → 返回 bill 总数，标注"区间账单"
+#     3. 查询区间内数据不完整（有缺失）→ 返回 None，提示"数据不完整"
+#     4. 什么都没有 → 返回 None，提示"未录入"
 
-    注意：不会用部分 daily + 部分 bill 拼凑，也不会用不完整的 bill
+#     注意：不会用部分 daily + 部分 bill 拼凑，也不会用不完整的 bill
 
-    返回: {
-        'power_kwh': 供电局度数 or None,
-        'source': 'daily_sum' | 'bill' | None,
-        'source_label': 人类可读来源说明,
-        'bill': PowerCompanyBill or None,
-        'daily_sum': daily 求和值,
-        'daily_valid_days': 有数据天数,
-        'daily_total_days': 区间总天数,
-        'daily_missing_days': 缺失日期列表,
-        'daily_complete': bool daily是否完整,
-        'bill_covers': bool bill是否完全覆盖查询区间,
-        'status': 'complete' | 'bill_only' | 'incomplete' | 'no_data'
-    }
-    """
-    from models import PowerCompanyBill, PowerCompanyDaily
+#     返回: {
+#         'power_kwh': 供电局度数 or None,
+#         'source': 'daily_sum' | 'bill' | None,
+#         'source_label': 人类可读来源说明,
+#         'bill': PowerCompanyBill or None,
+#         'daily_sum': daily 求和值,
+#         'daily_valid_days': 有数据天数,
+#         'daily_total_days': 区间总天数,
+#         'daily_missing_days': 缺失日期列表,
+#         'daily_complete': bool daily是否完整,
+#         'bill_covers': bool bill是否完全覆盖查询区间,
+#         'status': 'complete' | 'bill_only' | 'incomplete' | 'no_data'
+#     }
+#     """
+#     from models import PowerCompanyBill, PowerCompanyDaily
 
-    total_days = (end_date - start_date).days + 1
+#     total_days = (end_date - start_date).days + 1
 
-    # 1. 查询逐日明细
-    daily_records = PowerCompanyDaily.query.filter(
-        PowerCompanyDaily.record_date >= start_date,
-        PowerCompanyDaily.record_date <= end_date
-    ).all()
+#     # 1. 查询逐日明细
+#     daily_records = PowerCompanyDaily.query.filter(
+#         PowerCompanyDaily.record_date >= start_date,
+#         PowerCompanyDaily.record_date <= end_date
+#     ).all()
 
-    daily_map = {d.record_date: d.total_kwh for d in daily_records}
-    daily_sum = round(sum(daily_map.values()), 2)
-    daily_valid_days = len(daily_map)
-    daily_complete = (daily_valid_days == total_days)
+#     daily_map = {d.record_date: d.total_kwh for d in daily_records}
+#     daily_sum = round(sum(daily_map.values()), 2)
+#     daily_valid_days = len(daily_map)
+#     daily_complete = (daily_valid_days == total_days)
 
-    missing_days = []
-    current = start_date
-    while current <= end_date:
-        if current not in daily_map:
-            missing_days.append(current)
-        current += timedelta(days=1)
+#     missing_days = []
+#     current = start_date
+#     while current <= end_date:
+#         if current not in daily_map:
+#             missing_days.append(current)
+#         current += timedelta(days=1)
 
-    # 2. 查询区间总账单 — 必须完全覆盖查询区间
-    bill = PowerCompanyBill.query.filter(
-        PowerCompanyBill.period_start <= start_date,
-        PowerCompanyBill.period_end >= end_date
-    ).first()
-    bill_covers = (bill is not None)
+#     # 2. 查询区间总账单 — 必须完全覆盖查询区间
+#     bill = PowerCompanyBill.query.filter(
+#         PowerCompanyBill.period_start <= start_date,
+#         PowerCompanyBill.period_end >= end_date
+#     ).first()
+#     bill_covers = (bill is not None)
 
-    # 3. 按优先级返回
-    if daily_complete:
-        # 情况1：daily 完整覆盖查询区间 → 最优先
-        return {
-            'power_kwh': daily_sum,
-            'source': 'daily_sum',
-            'source_label': f'逐日合计（{daily_valid_days}/{total_days}天）',
-            'bill': bill,
-            'daily_sum': daily_sum,
-            'daily_valid_days': daily_valid_days,
-            'daily_total_days': total_days,
-            'daily_missing_days': [],
-            'daily_complete': True,
-            'bill_covers': bill_covers,
-            'status': 'complete'
-        }
-    elif bill_covers:
-        # 情况2：daily 不完整，但 bill 完全覆盖查询区间
-        return {
-            'power_kwh': bill.total_kwh,
-            'source': 'bill',
-            'source_label': f'区间账单（{bill.period_start} 至 {bill.period_end}）',
-            'bill': bill,
-            'daily_sum': daily_sum,
-            'daily_valid_days': daily_valid_days,
-            'daily_total_days': total_days,
-            'daily_missing_days': missing_days,
-            'daily_complete': False,
-            'bill_covers': True,
-            'status': 'bill_only'
-        }
-    elif daily_valid_days > 0 or bill:
-        # 情况3：有部分数据，但不完整 → 不显示，提示不完整
-        # 注意：这里的 bill 是不完全覆盖查询区间的，不能用
-        return {
-            'power_kwh': None,
-            'source': None,
-            'source_label': None,
-            'bill': bill,  # 可能有不覆盖的 bill，用于提示
-            'daily_sum': daily_sum,
-            'daily_valid_days': daily_valid_days,
-            'daily_total_days': total_days,
-            'daily_missing_days': missing_days,
-            'daily_complete': False,
-            'bill_covers': False,
-            'status': 'incomplete'
-        }
-    else:
-        # 情况4：什么都没有
-        return {
-            'power_kwh': None,
-            'source': None,
-            'source_label': None,
-            'bill': None,
-            'daily_sum': 0,
-            'daily_valid_days': 0,
-            'daily_total_days': total_days,
-            'daily_missing_days': missing_days,
-            'daily_complete': False,
-            'bill_covers': False,
-            'status': 'no_data'
-        }
+#     # 3. 按优先级返回
+#     if daily_complete:
+#         # 情况1：daily 完整覆盖查询区间 → 最优先
+#         return {
+#             'power_kwh': daily_sum,
+#             'source': 'daily_sum',
+#             'source_label': f'逐日合计（{daily_valid_days}/{total_days}天）',
+#             'bill': bill,
+#             'daily_sum': daily_sum,
+#             'daily_valid_days': daily_valid_days,
+#             'daily_total_days': total_days,
+#             'daily_missing_days': [],
+#             'daily_complete': True,
+#             'bill_covers': bill_covers,
+#             'status': 'complete'
+#         }
+#     elif bill_covers:
+#         # 情况2：daily 不完整，但 bill 完全覆盖查询区间
+#         return {
+#             'power_kwh': bill.total_kwh,
+#             'source': 'bill',
+#             'source_label': f'区间账单（{bill.period_start} 至 {bill.period_end}）',
+#             'bill': bill,
+#             'daily_sum': daily_sum,
+#             'daily_valid_days': daily_valid_days,
+#             'daily_total_days': total_days,
+#             'daily_missing_days': missing_days,
+#             'daily_complete': False,
+#             'bill_covers': True,
+#             'status': 'bill_only'
+#         }
+#     elif daily_valid_days > 0 or bill:
+#         # 情况3：有部分数据，但不完整 → 不显示，提示不完整
+#         # 注意：这里的 bill 是不完全覆盖查询区间的，不能用
+#         return {
+#             'power_kwh': None,
+#             'source': None,
+#             'source_label': None,
+#             'bill': bill,  # 可能有不覆盖的 bill，用于提示
+#             'daily_sum': daily_sum,
+#             'daily_valid_days': daily_valid_days,
+#             'daily_total_days': total_days,
+#             'daily_missing_days': missing_days,
+#             'daily_complete': False,
+#             'bill_covers': False,
+#             'status': 'incomplete'
+#         }
+#     else:
+#         # 情况4：什么都没有
+#         return {
+#             'power_kwh': None,
+#             'source': None,
+#             'source_label': None,
+#             'bill': None,
+#             'daily_sum': 0,
+#             'daily_valid_days': 0,
+#             'daily_total_days': total_days,
+#             'daily_missing_days': missing_days,
+#             'daily_complete': False,
+#             'bill_covers': False,
+#             'status': 'no_data'
+#         }
 
 # ==================== 首页对账：穷尽所有情况（最终版） ====================
 def get_homepage_reconciliation(start_date, end_date):

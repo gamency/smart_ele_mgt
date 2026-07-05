@@ -47,6 +47,12 @@ def index():
     # 汇总统计
     summary = get_reconciliation_summary(start, end, threshold_pct)
 
+    # 查询区间内的账单
+    bill_in_period = PowerCompanyBill.query.filter(
+        PowerCompanyBill.period_start <= start,
+        PowerCompanyBill.period_end >= end
+    ).first()
+
     # 图表数据准备
     labels = [d['date_str'] for d in daily_data]
     pc_values = [d['pc_kwh'] if d['pc_kwh'] is not None else None for d in daily_data]
@@ -68,6 +74,7 @@ def index():
     return render_template('reconciliation.html',
                          daily_data=daily_data,
                          summary=summary,
+                         bill_in_period=bill_in_period,
                          labels=labels,
                          pc_values=pc_values,
                          exact_values=exact_values,

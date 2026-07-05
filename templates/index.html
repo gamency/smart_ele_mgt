@@ -73,8 +73,8 @@
             {% if recon.power_kwh %}
                 供电局 {{ recon.power_kwh }}度 | {{ recon.source_label }} | 偏差 {{ diff_pct }}%
             {% else %}
-                {% if recon.status == 'scattered' %}
-                    数据不连续，无法计算
+                {% if recon.status == 'daily_scattered' %}
+                    数据不连续，仅供参考
                 {% else %}
                     尚未录入供电局数据
                 {% endif %}
@@ -156,7 +156,7 @@
     <div class="recon-summary-bar hint">
         <span class="recon-icon">💡</span>
         <span class="recon-text">无区间总账单，当前基于逐日明细合计。建议录入供电局出具的区间账单以便交叉验证。</span>
-        <a href="{{ url_for('main.bill_input') }}" class="recon-link">录入总账单 →</a>
+        <a href="{{ url_for('reconciliation.bill_input') }}" class="recon-link">录入总账单 →</a>
     </div>
 
 {% elif recon.status == 'daily_incomplete' %}
@@ -177,7 +177,7 @@
         <span class="recon-icon">📋</span>
         <span class="recon-text">⚠️ 数据不完整：仅录入 {{ recon.daily_valid_days }}/{{ recon.daily_total_days }} 天，差额仅供参考。缺失：{% for d in recon.daily_missing_days[:3] %}{{ d.strftime('%m-%d') }}{% if not loop.last %}、{% endif %}{% endfor %}{% if recon.daily_missing_days|length > 3 %}等共{{ recon.daily_missing_days|length }}天{% endif %}。</span>
         <div style="display: flex; gap: var(--space-3); flex-shrink: 0;">
-            <a href="{{ url_for('main.bill_input') }}" class="recon-link">录入总账单 →</a>
+            <a href="{{ url_for('reconciliation.bill_input') }}" class="recon-link">录入总账单 →</a>
             <a href="{{ url_for('reconciliation.batch_input', start=start, end=end) }}" class="recon-link">补录明细 →</a>
         </div>
     </div>
@@ -200,7 +200,7 @@
         <span class="recon-icon">📋</span>
         <span class="recon-text">⚠️ 数据不连续：仅零散录入 {{ recon.daily_valid_days }} 天，无连续记录，差额仅供参考。建议补录连续日期数据或录入区间总账单。</span>
         <div style="display: flex; gap: var(--space-3); flex-shrink: 0;">
-            <a href="{{ url_for('main.bill_input') }}" class="recon-link">录入总账单 →</a>
+            <a href="{{ url_for('reconciliation.bill_input') }}" class="recon-link">录入总账单 →</a>
             <a href="{{ url_for('reconciliation.batch_input', start=start, end=end) }}" class="recon-link">补录明细 →</a>
         </div>
     </div>
@@ -211,7 +211,7 @@
         <span class="recon-icon">💡</span>
         <span class="recon-text">查询区间 {{ start }}~{{ end }} 尚未录入供电局数据，无法进行对账分析。</span>
         <div style="display: flex; gap: var(--space-3); flex-shrink: 0;">
-            <a href="{{ url_for('main.bill_input') }}" class="recon-link">录入总账单 →</a>
+            <a href="{{ url_for('reconciliation.bill_input') }}" class="recon-link">录入总账单 →</a>
             <a href="{{ url_for('reconciliation.batch_input', start=start, end=end) }}" class="recon-link">录入明细 →</a>
         </div>
     </div>
