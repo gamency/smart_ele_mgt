@@ -2,7 +2,8 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from models import db, Room, DailyStat, PowerCompanyBill
 from utils.calc import (
     get_building_stats, get_building_daily_totals_range, 
-    get_floor_daily_totals, get_building_daily_total, get_period_stats
+    get_floor_daily_totals, get_building_daily_total, get_period_stats,
+    get_homepage_reconciliation
 )
 from datetime import datetime, timedelta
 
@@ -73,18 +74,16 @@ def index():
     )
     total_cost = round(total_cost, 2)
 
-    # 供电局对账
-    bill = PowerCompanyBill.query.filter(
-        PowerCompanyBill.period_start <= start,
-        PowerCompanyBill.period_end >= end
-    ).first()
+    # 供电局对账 — 穷尽所有情况
+    recon = get_homepage_reconciliation(start, end)
+    power_kwh = recon['power_kwh']  # 可能为 None
 
     diff = 0
     diff_pct = 0
     diff_status = 'normal'
-    if bill:
-        diff = round(total_cross - bill.total_kwh, 2)
-        diff_pct = round(diff / bill.total_kwh * 100, 2) if bill.total_kwh else 0
+    if power_kwh:
+        diff = round(total_cross - power_kwh, 2)
+        diff_pct = round(diff / power_kwh * 100, 2) if power_kwh else 0
         if diff < 0:
             diff_status = 'danger'
         elif diff_pct > 5:
@@ -189,7 +188,7 @@ def index():
                          total_cross=total_cross,
                          room_cross_list=room_cross_list,
                          total_change_pct=total_change_pct,
-                         bill=bill,
+                         recon=recon,
                          diff=diff,
                          diff_pct=diff_pct,
                          diff_status=diff_status,
@@ -238,23 +237,3 @@ def floor_stats():
                          today=today)
 
 
-@bp.route('/bill_input', methods=['GET', 'POST'])
-def bill_input():
-    if request.method == 'POST':
-        period_start = datetime.strptime(request.form.get('period_start'), '%Y-%m-%d').date()
-        period_end = datetime.strptime(request.form.get('period_end'), '%Y-%m-%d').date()
-        total_kwh = float(request.form.get('total_kwh', 0))
-        note = request.form.get('note', '')
-
-        bill = PowerCompanyBill(
-            period_start=period_start,
-            period_end=period_end,
-            total_kwh=total_kwh,
-            note=note
-        )
-        db.session.add(bill)
-        db.session.commit()
-        flash('供电局账单已录入', 'success')
-        return redirect(url_for('main.index'))
-
-    return render_template('bill_input.html')

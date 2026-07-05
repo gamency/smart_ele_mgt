@@ -62,6 +62,7 @@ class MeterChange(db.Model):
     reason = db.Column(db.String(200))
     created_at = db.Column(db.DateTime, default=datetime.now)
 
+# ==================== 供电局区间总账单表 ====================
 class PowerCompanyBill(db.Model):
     __tablename__ = 'power_company_bills'
     id = db.Column(db.Integer, primary_key=True)
@@ -71,7 +72,7 @@ class PowerCompanyBill(db.Model):
     input_date = db.Column(db.Date, default=datetime.now)
     note = db.Column(db.String(200))
 
-# ==================== 新增：供电局每日度数表 ====================
+# ==================== 供电局每日度数表（逐日明细）====================
 class PowerCompanyDaily(db.Model):
     __tablename__ = 'power_company_daily'
     id = db.Column(db.Integer, primary_key=True)

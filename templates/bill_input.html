@@ -4,15 +4,30 @@
 
 {% block content %}
 <div class="setup-box">
-    <h2>🔌 录入供电局账单</h2>
-    <p class="hint">每月收到供电局账单后，录入总度数用于系统对账</p>
-    <form method="post">
+    <h2>🔌 录入供电局区间总账单</h2>
+    <p class="hint">录入供电局出具的月度/季度总账单，用于首页总对账。逐日明细请在对账中心录入。</p>
+
+    <form method="post" action="{{ url_for('reconciliation.bill_input') }}">
         <label>账单起始日期：<input type="date" name="period_start" required></label>
         <label>账单结束日期：<input type="date" name="period_end" required></label>
-        <label>总用电度数：<input type="number" name="total_kwh" step="0.01" required> 度</label>
-        <label>备注：<input type="text" name="note" placeholder="如：2026年6月电费账单"></label>
-        <button type="submit" class="btn btn-primary">录入账单</button>
-        <a href="{{ url_for('main.index') }}" class="btn">取消</a>
+        <label>
+            总用电度数：
+            <input type="number" name="total_kwh" step="0.01" required placeholder="例如：3250.50">
+            <small style="display: block; margin-top: var(--space-2); color: var(--text-tertiary); font-size: var(--text-sm);">单位：度（kWh），从供电局账单获取</small>
+        </label>
+        <label>备注：<input type="text" name="note" placeholder="例如：2026年6月电费账单"></label>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">💾 录入账单</button>
+            <a href="{{ url_for('reconciliation.index') }}" class="btn">返回对账中心</a>
+        </div>
     </form>
+
+    <div style="margin-top: var(--space-6); padding: var(--space-4); background: var(--color-primary-bg); border-radius: var(--radius-md); border: 2px solid var(--color-primary); font-size: var(--text-sm); color: var(--color-primary-dark);">
+        <strong>📋 数据关系说明</strong><br><br>
+        • <strong>此处录入</strong>：供电局出具的区间总账单（月度/季度）<br>
+        • <strong>对账中心录入</strong>：每天的逐日明细度数<br>
+        • <strong>校验规则</strong>：逐日合计 ≤ 区间总数，若大于则提示异常
+    </div>
 </div>
 {% endblock %}

@@ -1,5 +1,5 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
-from models import db, PowerCompanyDaily, Room, DailyStat, MeterReading, MeterPoint
+from models import db, PowerCompanyDaily, PowerCompanyBill, Room, DailyStat, MeterReading, MeterPoint
 from utils.calc import get_daily_reconciliation, get_reconciliation_summary, get_readings_for_date
 from datetime import datetime, timedelta
 from sqlalchemy import func
@@ -269,3 +269,38 @@ def delete_daily(date_str):
         return jsonify({'status': 'ok', 'message': f'{date_str} 数据已删除'})
 
     return jsonify({'status': 'error', 'message': '记录不存在'}), 404
+
+# ==================== 统一入口：录入区间总账单 ====================
+@bp.route('/bill_input', methods=['GET', 'POST'])
+def bill_input():
+    """录入/编辑供电局区间总账单 — 统一入口"""
+    if request.method == 'POST':
+        period_start = datetime.strptime(request.form.get('period_start'), '%Y-%m-%d').date()
+        period_end = datetime.strptime(request.form.get('period_end'), '%Y-%m-%d').date()
+        total_kwh = float(request.form.get('total_kwh', 0))
+        note = request.form.get('note', '')
+
+        # 查找是否已有该区间账单
+        existing = PowerCompanyBill.query.filter(
+            PowerCompanyBill.period_start == period_start,
+            PowerCompanyBill.period_end == period_end
+        ).first()
+
+        if existing:
+            existing.total_kwh = total_kwh
+            existing.note = note
+            flash(f'{period_start} 至 {period_end} 账单已更新', 'success')
+        else:
+            bill = PowerCompanyBill(
+                period_start=period_start,
+                period_end=period_end,
+                total_kwh=total_kwh,
+                note=note
+            )
+            db.session.add(bill)
+            flash(f'{period_start} 至 {period_end} 账单已录入', 'success')
+
+        db.session.commit()
+        return redirect(url_for('reconciliation.index'))
+
+    return render_template('bill_input.html')

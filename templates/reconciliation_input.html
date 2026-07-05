@@ -18,38 +18,31 @@
         <label>
             总用电度数：
             <input type="number" name="total_kwh" step="0.01" 
-                   value="{{ existing.total_kwh if existing else '' }}" required>
-            <small>度（kWh）</small>
+                   value="{{ existing.total_kwh if existing else '' }}" required
+                   placeholder="例如：125.50">
+            <small style="display: block; margin-top: var(--space-2); color: var(--text-tertiary); font-size: var(--text-sm);">单位：度（kWh），从供电局APP或短信获取</small>
         </label>
 
         <label>
             备注：
             <input type="text" name="note" 
                    value="{{ existing.note if existing else '' }}"
-                   placeholder="如：从南方电网APP获取">
+                   placeholder="例如：从南方电网APP获取">
         </label>
 
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">
-                {% if existing %}更新数据{% else %}录入数据{% endif %}
+                {% if existing %}💾 更新数据{% else %}💾 录入数据{% endif %}
             </button>
             <a href="{{ url_for('reconciliation.index') }}" class="btn">取消</a>
         </div>
     </form>
 
     {% if existing %}
-    <div class="existing-info">
-        <p>上次更新：{{ existing.updated_at.strftime('%Y-%m-%d %H:%M') if existing.updated_at else '未知' }}</p>
+    <div style="margin-top: var(--space-5); padding: var(--space-4); background: var(--color-accent-bg); border-radius: var(--radius-md); border: 2px solid var(--color-accent); font-size: var(--text-sm); color: var(--color-accent);">
+        <strong>📋 已有数据</strong><br>
+        上次更新：{{ existing.updated_at.strftime('%Y-%m-%d %H:%M') if existing.updated_at else '未知' }}
     </div>
     {% endif %}
 </div>
-
-<style>
-.setup-box { max-width: 500px; margin: 40px auto; }
-.setup-box label { display: block; margin: 15px 0; }
-.setup-box label input { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #ddd; border-radius: 4px; }
-.setup-box label small { color: #999; }
-.form-actions { display: flex; gap: 10px; margin-top: 20px; }
-.existing-info { margin-top: 20px; padding: 10px; background: #fff3cd; border-radius: 4px; font-size: 13px; color: #856404; }
-</style>
 {% endblock %}
