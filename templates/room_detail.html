@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 
 {% block title %}{{ room.name }} - 用电详情<style>
-/* 三卡片对称布局 */
 .stats-grid-3 {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -9,12 +8,8 @@
     margin-bottom: 24px;
 }
 @media (max-width: 900px) {
-    .stats-grid-3 {
-        grid-template-columns: 1fr;
-    }
+    .stats-grid-3 { grid-template-columns: 1fr; }
 }
-
-/* 卡片基础样式 */
 .stat-card {
     position: relative;
     border-radius: 12px;
@@ -30,8 +25,6 @@
     transform: translateY(-2px);
     box-shadow: 0 8px 24px rgba(0,0,0,0.12);
 }
-
-/* 卡片头部 */
 .card-header {
     display: flex;
     align-items: center;
@@ -43,8 +36,6 @@
     font-weight: 500;
     opacity: 0.9;
 }
-
-/* 卡片主体 */
 .card-body {
     display: flex;
     flex-direction: column;
@@ -66,8 +57,6 @@
     opacity: 0.75;
     line-height: 1.4;
 }
-
-/* 蓝色卡片 - 数据 */
 .card-blue {
     background: linear-gradient(135deg, #4a6cf7 0%, #6b8cff 100%);
     color: white;
@@ -76,8 +65,6 @@
 .card-blue .card-title, .card-blue .card-desc, .card-blue .card-value small {
     color: rgba(255,255,255,0.85);
 }
-
-/* 绿色卡片 - 金额 */
 .card-green {
     background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%);
     color: white;
@@ -86,8 +73,6 @@
 .card-green .card-title, .card-green .card-desc, .card-green .card-value small {
     color: rgba(255,255,255,0.85);
 }
-
-/* 紫色卡片 - 对比 */
 .card-purple {
     background: linear-gradient(135deg, #8e44ad 0%, #9b59b6 100%);
     color: white;
@@ -96,23 +81,12 @@
 .card-purple .card-title, .card-purple .card-desc, .card-purple .card-value small {
     color: rgba(255,255,255,0.85);
 }
-
-/* 文字颜色 */
 .text-danger { color: #ff6b6b !important; }
 .text-success { color: #51cf66 !important; }
 .text-muted { color: #adb5bd; }
-
-/* 表格状态行 */
 .status-missing td {
     background: rgba(231, 76, 60, 0.05);
 }
-.status-missing td:nth-child(9),
-.status-missing td:nth-child(10) {
-    color: #adb5bd;
-    font-style: italic;
-}
-
-/* 跨期汇总行 */
 .cross-row {
     background: linear-gradient(135deg, #fff5f5 0%, #ffe0e0 100%);
 }
@@ -200,7 +174,7 @@
 <!-- 差异警告 -->
 {% if cross_diff_warning %}
 <div class="alert alert-warning">
-    ⚠️ <strong>注意：</strong>本期漏抄天数较多，部分日期无完整抄表数据。
+    ⚠️ <strong>注意：</strong>本期部分日期无完整抄表数据，日总合计可能不完整。
     建议以<strong>跨期实际用电（{{ stats.cross_kwh }}度）</strong>为准进行计费。
 </div>
 {% endif %}
@@ -386,11 +360,10 @@ if (ctx && dailyData.length > 0) {
             {% endif %}
         </tfoot>
     </table>
-    <p class="note">— 表示该日无完整抄表数据，未计入日总；跨期实际用电 = 周期内最早读数 → 最晚读数差值，不受漏抄影响</p>
+    <p class="note">— 表示该日无完整抄表数据；跨期实际用电 = 周期内最早读数 → 最晚读数差值，不受漏抄影响</p>
 </div>
 {% endif %}
 <style>
-/* 三卡片对称布局 */
 .stats-grid-3 {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -398,12 +371,8 @@ if (ctx && dailyData.length > 0) {
     margin-bottom: 24px;
 }
 @media (max-width: 900px) {
-    .stats-grid-3 {
-        grid-template-columns: 1fr;
-    }
+    .stats-grid-3 { grid-template-columns: 1fr; }
 }
-
-/* 卡片基础样式 */
 .stat-card {
     position: relative;
     border-radius: 12px;
@@ -419,8 +388,6 @@ if (ctx && dailyData.length > 0) {
     transform: translateY(-2px);
     box-shadow: 0 8px 24px rgba(0,0,0,0.12);
 }
-
-/* 卡片头部 */
 .card-header {
     display: flex;
     align-items: center;
@@ -432,8 +399,6 @@ if (ctx && dailyData.length > 0) {
     font-weight: 500;
     opacity: 0.9;
 }
-
-/* 卡片主体 */
 .card-body {
     display: flex;
     flex-direction: column;
@@ -455,8 +420,6 @@ if (ctx && dailyData.length > 0) {
     opacity: 0.75;
     line-height: 1.4;
 }
-
-/* 蓝色卡片 - 数据 */
 .card-blue {
     background: linear-gradient(135deg, #4a6cf7 0%, #6b8cff 100%);
     color: white;
@@ -465,8 +428,6 @@ if (ctx && dailyData.length > 0) {
 .card-blue .card-title, .card-blue .card-desc, .card-blue .card-value small {
     color: rgba(255,255,255,0.85);
 }
-
-/* 绿色卡片 - 金额 */
 .card-green {
     background: linear-gradient(135deg, #27ae60 0%, #2ecc71 100%);
     color: white;
@@ -475,8 +436,6 @@ if (ctx && dailyData.length > 0) {
 .card-green .card-title, .card-green .card-desc, .card-green .card-value small {
     color: rgba(255,255,255,0.85);
 }
-
-/* 紫色卡片 - 对比 */
 .card-purple {
     background: linear-gradient(135deg, #8e44ad 0%, #9b59b6 100%);
     color: white;
@@ -485,23 +444,12 @@ if (ctx && dailyData.length > 0) {
 .card-purple .card-title, .card-purple .card-desc, .card-purple .card-value small {
     color: rgba(255,255,255,0.85);
 }
-
-/* 文字颜色 */
 .text-danger { color: #ff6b6b !important; }
 .text-success { color: #51cf66 !important; }
 .text-muted { color: #adb5bd; }
-
-/* 表格状态行 */
 .status-missing td {
     background: rgba(231, 76, 60, 0.05);
 }
-.status-missing td:nth-child(9),
-.status-missing td:nth-child(10) {
-    color: #adb5bd;
-    font-style: italic;
-}
-
-/* 跨期汇总行 */
 .cross-row {
     background: linear-gradient(135deg, #fff5f5 0%, #ffe0e0 100%);
 }

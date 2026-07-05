@@ -262,11 +262,21 @@ def calculate_day_total(room_id, reading_date):
         return estimate_cross_day(room_id, reading_date)
 
         if len(readings) == 1:
-            # 单点读数：无法计算时段差值，视为漏抄，不估算
             single_point_id = list(readings.keys())[0]
             single_value = readings[single_point_id]
-            note = f"单点读数(点{single_point_id})={single_value}，无法计算日总电量"
-            return 0, 0, 0, note, 'missing' 
+            
+            # 尝试找前一天的同点位读数，计算跨日差值（真实数据）
+            prev_date, prev_pt, prev_val = get_last_valid_before(room_id, reading_date)
+            cross_diff = 0
+            if prev_val is not None and prev_pt == single_point_id:
+                cross_diff = round(single_value - prev_val, 2)
+            
+            if cross_diff > 0:
+                note = f"单点读数(点{single_point_id})={single_value}，跨日差值={cross_diff}"
+                return cross_diff, cross_diff, 0, note, 'partial'
+            else:
+                note = f"单点读数(点{single_point_id})={single_value}，无法计算日总电量"
+                return 0, 0, 0, note, 'missing' 
 
     points_sorted = sorted(readings.keys())
     total = 0.0
@@ -562,10 +572,10 @@ def get_building_exact_daily_total(date):
 
 
 def get_building_daily_totals_range(start_date, end_date):
-    """批量获取日期范围内的每日整栋合计 - 1次查询替代 30次"""
+    """批量获取日期范围内的每日整栋合计 - 基于 exact_kwh（真实读数）"""
     results = db.session.query(
         DailyStat.stat_date,
-        func.coalesce(func.sum(DailyStat.total_kwh), 0).label('total')
+        func.coalesce(func.sum(DailyStat.exact_kwh), 0).label('total')
     ).filter(
         DailyStat.stat_date >= start_date,
         DailyStat.stat_date <= end_date

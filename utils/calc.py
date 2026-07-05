@@ -255,19 +255,31 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date):
 
 
 def calculate_day_total(room_id, reading_date):
-    """计算单日总电量（含合并推算）"""
+    """计算单日总电量——有数据则精确计算，漏抄不估算"""
     readings = get_readings_for_date(room_id, reading_date)
 
     if not readings:
-        return estimate_cross_day(room_id, reading_date)
+        # 全日漏抄：不估算，直接返回0
+        return 0, 0, 0, "全日漏抄，无数据", 'missing'
 
-        if len(readings) == 1:
-            # 单点读数：无法计算时段差值，视为漏抄，不估算
-            single_point_id = list(readings.keys())[0]
-            single_value = readings[single_point_id]
+    if len(readings) == 1:
+        single_point_id = list(readings.keys())[0]
+        single_value = readings[single_point_id]
+
+        # 尝试找前一天的同点位读数，计算跨日差值（真实数据）
+        prev_date, prev_pt, prev_val = get_last_valid_before(room_id, reading_date)
+        cross_diff = 0
+        if prev_val is not None and prev_pt == single_point_id:
+            cross_diff = round(single_value - prev_val, 2)
+
+        if cross_diff > 0:
+            note = f"单点读数(点{single_point_id})={single_value}，跨日差值={cross_diff}"
+            return cross_diff, cross_diff, 0, note, 'partial'
+        else:
             note = f"单点读数(点{single_point_id})={single_value}，无法计算日总电量"
-            return 0, 0, 0, note, 'missing' 
+            return 0, 0, 0, note, 'missing'
 
+    # 2+个读数点：计算时段差值
     points_sorted = sorted(readings.keys())
     total = 0.0
     exact = 0.0
@@ -304,8 +316,28 @@ def calculate_day_total(room_id, reading_date):
 
 
 def estimate_cross_day(room_id, reading_date):
-    """整天漏抄——不再估算，返回0"""
-    return 0, 0, 0, "全日漏抄，无数据", 'missing' 
+    """整天漏抄的保守推算"""
+    prev_date, prev_pt, prev_val = get_last_valid_before(room_id, reading_date)
+    next_date, next_pt, next_val = get_first_valid_after(room_id, reading_date)
+
+    cross_diff = 0
+    if prev_val is not None and next_val is not None:
+        days_between = (next_date - prev_date).days + 1
+        if days_between > 0:
+            cross_diff = round((next_val - prev_val) / days_between, 2)
+
+    recent_max = 0
+    for i in range(1, 8):
+        d = reading_date - timedelta(days=i)
+        stat = DailyStat.query.filter_by(room_id=room_id, stat_date=d).first()
+        if stat and stat.status == 'complete':
+            if stat.total_kwh > recent_max:
+                recent_max = stat.total_kwh
+
+    estimated = max(cross_diff, recent_max, 0)
+
+    note = f"全日漏抄，跨日差{cross_diff}，近7天最大{recent_max}，取高值{estimated}"
+    return estimated, 0, estimated, note, 'missing'
 
 
 def get_cumulative_start(room_id, reading_date):
@@ -337,21 +369,13 @@ def get_cumulative_start(room_id, reading_date):
 
 # ==================== 优化：增量重算，不重算已有数据 ====================
 def recalculate_from_date(room_id, from_date):
-    """从某日期开始逐日重算 - 优化版：只算缺失的日期"""
+    """从某日期开始逐日重算 - 强制重新计算所有日期"""
     room = Room.query.get(room_id)
     end_date = datetime.now().date()
 
-    # 找到该房间最后有数据的日期
-    last_stat = DailyStat.query.filter_by(room_id=room_id)\
-        .order_by(DailyStat.stat_date.desc()).first()
-
-    # 如果已有完整数据，从最后一天开始
-    if last_stat and last_stat.stat_date >= from_date:
-        current = last_stat.stat_date + timedelta(days=1)
-        cumulative = last_stat.cumulative_kwh
-    else:
-        current = from_date
-        cumulative = get_cumulative_start(room_id, from_date)
+    # 强制从 from_date 开始重新计算
+    current = from_date
+    cumulative = get_cumulative_start(room_id, from_date)
 
     while current <= end_date:
         total, exact, estimated, note, status = calculate_day_total(room_id, current)
@@ -562,10 +586,10 @@ def get_building_exact_daily_total(date):
 
 
 def get_building_daily_totals_range(start_date, end_date):
-    """批量获取日期范围内的每日整栋合计 - 1次查询替代 30次"""
+    """批量获取日期范围内的每日整栋合计 - 基于 exact_kwh（真实读数）"""
     results = db.session.query(
         DailyStat.stat_date,
-        func.coalesce(func.sum(DailyStat.total_kwh), 0).label('total')
+        func.coalesce(func.sum(DailyStat.exact_kwh), 0).label('total')
     ).filter(
         DailyStat.stat_date >= start_date,
         DailyStat.stat_date <= end_date
