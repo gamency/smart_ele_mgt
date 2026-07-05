@@ -128,9 +128,12 @@ def detail(room_id):
         current += timedelta(days=1)
 
     view = request.args.get('view', 'cumulative')
+    # 获取所有房间用于下拉切换
+    all_rooms = Room.query.order_by(Room.floor, Room.name).all()
 
     return render_template('room_detail.html',
                          room=room,
+                         all_rooms=all_rooms,
                          stats=stats,
                          prev_stats=prev_stats,
                          change_pct=change_pct,

@@ -74,7 +74,7 @@
                 供电局 {{ recon.power_kwh }}度 | {{ recon.source_label }} | 偏差 {{ diff_pct }}%
             {% else %}
                 {% if recon.status == 'daily_scattered' %}
-                    数据不连续，仅供参考
+                    数据不连续，无法计算
                 {% else %}
                     尚未录入供电局数据
                 {% endif %}
@@ -83,14 +83,14 @@
     </div>
 </div>
 
-<!-- 对账摘要条 — 穷尽所有6种情况 -->
+<!-- 对账摘要条 — 穷尽所有7种情况 -->
 {% if recon.status == 'bill_complete' %}
     <!-- 情况1: bill + daily完整 -->
     {% if diff_status == 'danger' %}
     <div class="recon-summary-bar danger">
         <span class="recon-icon">⚠️</span>
         <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
-        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+        <a href="{{ url_for('reconciliation.index', start=start, end=end) }}" class="recon-link">查看逐日 →</a>
     </div>
     {% elif diff_status == 'normal' %}
     <div class="recon-summary-bar success">
@@ -105,7 +105,7 @@
     <div class="recon-summary-bar danger">
         <span class="recon-icon">⚠️</span>
         <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
-        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+        <a href="{{ url_for('reconciliation.index', start=start, end=end) }}" class="recon-link">查看逐日 →</a>
     </div>
     {% elif diff_status == 'normal' %}
     <div class="recon-summary-bar success">
@@ -125,7 +125,7 @@
     <div class="recon-summary-bar danger">
         <span class="recon-icon">⚠️</span>
         <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
-        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+        <a href="{{ url_for('reconciliation.index', start=start, end=end) }}" class="recon-link">查看逐日 →</a>
     </div>
     {% elif diff_status == 'normal' %}
     <div class="recon-summary-bar success">
@@ -145,7 +145,7 @@
     <div class="recon-summary-bar danger">
         <span class="recon-icon">⚠️</span>
         <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
-        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+        <a href="{{ url_for('reconciliation.index', start=start, end=end) }}" class="recon-link">查看逐日 →</a>
     </div>
     {% elif diff_status == 'normal' %}
     <div class="recon-summary-bar success">
@@ -165,7 +165,7 @@
     <div class="recon-summary-bar danger">
         <span class="recon-icon">⚠️</span>
         <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
-        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+        <a href="{{ url_for('reconciliation.index', start=start, end=end) }}" class="recon-link">查看逐日 →</a>
     </div>
     {% elif diff_status == 'normal' %}
     <div class="recon-summary-bar success">
@@ -188,7 +188,7 @@
     <div class="recon-summary-bar danger">
         <span class="recon-icon">⚠️</span>
         <span class="recon-text">系统跨期实际（{{ total_cross }}度）低于供电局（{{ recon.power_kwh }}度）{{ diff|abs }}度，可能原因：漏抄过多、电表故障、存在偷电。</span>
-        <a href="{{ url_for('reconciliation.index') }}" class="recon-link">查看逐日 →</a>
+        <a href="{{ url_for('reconciliation.index', start=start, end=end) }}" class="recon-link">查看逐日 →</a>
     </div>
     {% elif diff_status == 'normal' %}
     <div class="recon-summary-bar success">
@@ -217,6 +217,14 @@
     </div>
 {% endif %}
 
+<!-- 额外提示：bill覆盖匹配警告 -->
+{% if recon.bill_match_type == 'cover' and recon.bill_query_diff %}
+<div class="recon-summary-bar neutral">
+    <span class="recon-icon">ℹ️</span>
+    <span class="recon-text">{{ recon.bill_query_diff }}</span>
+</div>
+{% endif %}
+
 <!-- 用电分布图 -->
 {% if usage_distribution %}
 <div class="card">
@@ -238,11 +246,11 @@
 
 <!-- 异常预警 -->
 {% if alerts %}
-<div class="card" style="border-color: var(--color-danger);">
+<div class="card" style="border-color: var(--color-danger); border-width: 2px;">
     <h3 style="color: var(--color-danger);">⚠️ 用电异常预警（环比突增>30%）</h3>
     <div style="display: flex; flex-direction: column; gap: var(--space-3);">
         {% for alert in alerts %}
-        <div style="display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); background: var(--color-danger-bg); border-radius: var(--radius-md); border: 1px solid var(--color-danger);">
+        <div style="display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); background: var(--color-danger-bg); border-radius: var(--radius-md); border: 1px solid rgba(239,68,68,0.2);">
             <a href="{{ url_for('room.detail', room_id=alert.room.id) }}" style="font-weight: 600; color: var(--text-primary); text-decoration: none;">
                 {{ alert.room.name }}（{{ alert.room.floor }}层）
             </a>

@@ -3,211 +3,217 @@
 {% block title %}{{ room.name }} - 用电详情{% endblock %}
 
 {% block content %}
+<!-- 页面头部：房间切换 + 日期筛选 -->
 <div class="page-header">
-    <h1>🏠 {{ room.name }} 用电详情</h1>
-    <div class="room-meta">
-        <span>{% if room.floor == 0 %}公共设备{% else %}{{ room.floor }}层{% endif %}</span>
-        <span class="type-{{ room.room_type }}">{{ room.room_type }}</span>
-        <span>电价：¥{{ room.price_per_kwh }}/度</span>
+    <div style="display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-4);">
+        <h1>{{ room.name }}</h1>
+        
+        <!-- 房间切换下拉框 -->
+        <div class="room-switcher">
+            <select id="roomSelect" onchange="switchRoom(this.value)">
+                <option value="">切换房间...</option>
+                {% for r in all_rooms %}
+                <option value="{{ r.id }}" {% if r.id == room.id %}selected{% endif %}>
+                    {% if r.floor == 0 %}公共{% else %}{{ r.floor }}层{% endif %} - {{ r.name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+    
+    <p class="subtitle">{{ room.room_type }} | 电价 ¥{{ room.price_per_kwh }}/度</p>
+
+    <!-- 日期筛选 -->
+    <div class="filter-bar" style="margin-top: var(--space-4); margin-bottom: 0;">
+        <form method="get" class="filter-form" id="roomPeriodForm">
+            <input type="hidden" name="view" value="{{ view }}">
+            <select name="period" onchange="this.form.submit()">
+                <option value="today" {% if period == 'today' %}selected{% endif %}>今日</option>
+                <option value="week" {% if period == 'week' %}selected{% endif %}>本周</option>
+                <option value="month" {% if period == 'month' %}selected{% endif %}>本月</option>
+                <option value="last_month" {% if period == 'last_month' %}selected{% endif %}>上月</option>
+                <option value="custom" {% if period == 'custom' %}selected{% endif %}>自定义</option>
+            </select>
+            {% if period == 'custom' %}
+            <input type="date" name="start" value="{{ start }}" required>
+            <span style="color: var(--text-tertiary);">至</span>
+            <input type="date" name="end" value="{{ end }}" required>
+            <button type="submit" class="btn btn-primary">查询</button>
+            {% endif %}
+        </form>
+        <span class="period-label">{{ start }} 至 {{ end }}</span>
     </div>
 </div>
 
-<div class="date-filter">
-    <form method="get" class="filter-form">
-        <input type="hidden" name="view" value="{{ view }}">
-        <select name="period" onchange="this.form.submit()">
-            <option value="today" {% if period == 'today' %}selected{% endif %}>今日</option>
-            <option value="week" {% if period == 'week' %}selected{% endif %}>本周</option>
-            <option value="month" {% if period == 'month' %}selected{% endif %}>本月</option>
-            <option value="last_month" {% if period == 'last_month' %}selected{% endif %}>上月</option>
-            <option value="custom" {% if period == 'custom' %}selected{% endif %}>自定义</option>
-        </select>
-        {% if period == 'custom' %}
-        <input type="date" name="start" value="{{ start }}" required>
-        <input type="date" name="end" value="{{ end }}" required>
-        <button type="submit">查询</button>
+<!-- 双栏布局 -->
+<div class="dashboard-layout">
+    <!-- 左侧：核心数据 + 图表 -->
+    <div class="dashboard-main">
+        <!-- 统计卡片 -->
+        <div class="stats-grid stats-grid-3">
+            <div class="stat-card card-primary">
+                <div class="card-header">
+                    <span class="card-title">跨期实际用电</span>
+                </div>
+                <div class="card-value">{{ stats.cross_kwh }} <small>度</small></div>
+                <div class="card-desc">基于首尾读数差</div>
+            </div>
+            <div class="stat-card card-success">
+                <div class="card-header">
+                    <span class="card-title">周期总电费</span>
+                </div>
+                <div class="card-value">¥{{ stats.total_cost }}</div>
+                <div class="card-desc">跨期用电 × 电价</div>
+            </div>
+            <div class="stat-card {% if change_pct > 30 %}card-danger{% elif change_pct > 10 %}card-warning{% else %}card-success{% endif %}">
+                <div class="card-header">
+                    <span class="card-title">环比变化</span>
+                </div>
+                <div class="card-value">{% if change_pct > 0 %}+{% endif %}{{ change_pct }}%</div>
+                <div class="card-desc">vs 上一周期</div>
+            </div>
+        </div>
+
+        <!-- 对账摘要条 -->
+        {% if cross_diff_warning %}
+        <div class="recon-summary-bar warning">
+            <span class="recon-icon">⚠️</span>
+            <span class="recon-text">跨期实际用电（{{ cross_kwh }}度）与逐日合计（{{ stats.total_kwh }}度）差异超过20%，可能存在漏抄</span>
+        </div>
         {% endif %}
-    </form>
-    <div class="export-btns">
-        <a href="{{ url_for('room.export_bill', room_id=room.id, start=start, end=end) }}" class="btn btn-export">📥 导出Excel账单</a>
-        <button onclick="window.print()" class="btn btn-print">🖨️ 打印</button>
-    </div>
-</div>
 
-<div class="stats-grid">
-    <div class="stat-card">
-        <div class="stat-label">区间总用电</div>
-        <div class="stat-value">{{ stats.total_kwh }} <small>度</small></div>
-        <div class="stat-sub">精确: {{ stats.exact_kwh }} | 推算: {{ stats.estimated_kwh }}</div>
+        <!-- 图表视图切换 -->
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4);">
+                <h3>用电趋势</h3>
+                <div class="view-switcher">
+                    <a href="?period={{ period }}&start={{ start }}&end={{ end }}&view=cumulative" 
+                       class="btn btn-sm {% if view == 'cumulative' %}btn-primary{% else %}btn-secondary{% endif %}">累计</a>
+                    <a href="?period={{ period }}&start={{ start }}&end={{ end }}&view=daily" 
+                       class="btn btn-sm {% if view == 'daily' %}btn-primary{% else %}btn-secondary{% endif %}">逐日</a>
+                </div>
+            </div>
+            <canvas id="trendChart" height="80"></canvas>
+        </div>
+
+        <!-- 区间用电 -->
+        <div class="card">
+            <h3>区间用电明细</h3>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>时段</th>
+                        <th>用电量</th>
+                        <th>占比</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for interval in interval_data %}
+                    <tr>
+                        <td>{{ interval.name }}</td>
+                        <td>{{ interval.value }} 度</td>
+                        <td>
+                            <div class="progress-bar">
+                                <div class="progress-fill" style="width: {{ (interval.value / stats.total_kwh * 100) if stats.total_kwh > 0 else 0 }}%"></div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
-    <div class="stat-card">
-        <div class="stat-label">区间电费</div>
-        <div class="stat-value">¥{{ stats.total_cost }}</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">同期对比</div>
-        <div class="stat-value">{{ prev_stats.total_kwh }} 度</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-label">环比变化</div>
-        <div class="stat-value {% if change_pct > 0 %}text-danger{% elif change_pct < 0 %}text-success{% endif %}">
-            {% if change_pct > 0 %}↑{% elif change_pct < 0 %}↓{% endif %}
-            {{ change_pct|abs }}%
+
+    <!-- 右侧：读数明细 -->
+    <div class="dashboard-sidebar">
+        <div class="card">
+            <h3>读数明细</h3>
+            <div class="readings-list">
+                {% for day in daily_data %}
+                <div class="reading-day {% if day.status == 'missing' %}missing{% endif %}">
+                    <div class="reading-date">{{ day.date.strftime('%m-%d') }}</div>
+                    <div class="reading-values">
+                        {% for point in points %}
+                        <div class="reading-point">
+                            <span class="point-name">{{ point.name }}</span>
+                            <span class="point-value">
+                                {% if day.readings.get(point.id) is not none %}
+                                    {{ day.readings[point.id] }}
+                                {% else %}
+                                    <span class="text-muted">-</span>
+                                {% endif %}
+                            </span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="reading-total">
+                        {% if day.total_kwh is not none %}
+                            {{ day.total_kwh }} 度
+                        {% else %}
+                            <span class="badge badge-missing">漏抄</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
         </div>
     </div>
 </div>
 
-<div class="view-tabs">
-    <a href="?view=cumulative&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'cumulative' %}active{% endif %}">累计增量折线</a>
-    <a href="?view=interval&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'interval' %}active{% endif %}">时段柱状图</a>
-    <a href="?view=daily&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'daily' %}active{% endif %}">每日趋势</a>
-    <a href="?view=table&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'table' %}active{% endif %}">明细表格</a>
-</div>
+<script>
+// 房间切换
+function switchRoom(roomId) {
+    if (roomId) {
+        window.location.href = '/room/' + roomId + '?period={{ period }}&start={{ start }}&end={{ end }}';
+    }
+}
 
+// 图表
+const ctx = document.getElementById('trendChart');
 {% if view == 'cumulative' %}
-<div class="card chart-card">
-    <h3>📈 当日累计用电量折线</h3>
-    <p class="chart-note">Y轴从0起，X轴6个增量点，区间标签在刻度中间</p>
-    <canvas id="cumulativeChart" height="80"></canvas>
-</div>
-
-<script>
-const cumulativeData = {{ cumulative_data | default([]) | tojson }};
-const ctx = document.getElementById('cumulativeChart');
-if (ctx && cumulativeData.length > 0) {
-    new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: cumulativeData.map(d => d.date),
-            datasets: [{
-                label: '历史累计用电（度）',
-                data: cumulativeData.map(d => d.cumulative),
-                borderColor: 'rgb(75, 192, 192)',
-                fill: false,
-                tension: 0.1
-            }]
-        },
-        options: {
-            responsive: true,
-            scales: { y: { beginAtZero: true } }
+new Chart(ctx, {
+    type: 'line',
+    data: {
+        labels: {{ cumulative_data | map(attribute='date') | list | tojson }},
+        datasets: [{
+            label: '累计用电',
+            data: {{ cumulative_data | map(attribute='cumulative') | list | tojson }},
+            borderColor: '#3b82f6',
+            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+            fill: true,
+            tension: 0.3
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+            y: { beginAtZero: true, grid: { color: 'rgba(148, 163, 184, 0.1)' } },
+            x: { grid: { display: false } }
         }
-    });
-}
-</script>
-{% endif %}
-
-{% if view == 'interval' %}
-<div class="card chart-card">
-    <h3>📊 各时段耗电对比</h3>
-    <canvas id="intervalChart" height="80"></canvas>
-</div>
-
-<script>
-const intervalData = {{ interval_data | default([]) | tojson }};
-const ctx = document.getElementById('intervalChart');
-if (ctx && intervalData.length > 0) {
-    new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: intervalData.map(d => d.name),
-            datasets: [{
-                label: '时段耗电（度）',
-                data: intervalData.map(d => d.value),
-                backgroundColor: intervalData.map(d => d.exact ? 'rgba(75, 192, 192, 0.7)' : 'rgba(200, 200, 200, 0.7)')
-            }]
-        },
-        options: {
-            responsive: true,
-            scales: { y: { beginAtZero: true } }
+    }
+});
+{% else %}
+new Chart(ctx, {
+    type: 'bar',
+    data: {
+        labels: {{ daily_data | map(attribute='date') | map('strftime', '%m-%d') | list | tojson }},
+        datasets: [{
+            label: '日用电',
+            data: {{ daily_data | map(attribute='total_kwh') | list | tojson }},
+            backgroundColor: '#3b82f6',
+            borderRadius: 4
+        }]
+    },
+    options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+            y: { beginAtZero: true, grid: { color: 'rgba(148, 163, 184, 0.1)' } },
+            x: { grid: { display: false } }
         }
-    });
-}
+    }
+});
+{% endif %}
 </script>
-{% endif %}
-
-{% if view == 'daily' %}
-<div class="card chart-card">
-    <h3>📈 每日总用电量趋势</h3>
-    <canvas id="dailyTrendChart" height="80"></canvas>
-</div>
-
-<script>
-const dailyData = {{ daily_data | default([]) | tojson }};
-const ctx = document.getElementById('dailyTrendChart');
-if (ctx && dailyData.length > 0) {
-    new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: dailyData.map(d => d.date),
-            datasets: [{
-                label: '日总用电（度）',
-                data: dailyData.map(d => d.total_kwh),
-                borderColor: 'rgb(255, 99, 132)',
-                backgroundColor: 'rgba(255, 99, 132, 0.1)',
-                fill: true,
-                tension: 0.3
-            }]
-        },
-        options: {
-            responsive: true,
-            scales: { y: { beginAtZero: true } }
-        }
-    });
-}
-</script>
-{% endif %}
-
-{% if view == 'table' %}
-<div class="card">
-    <h3>📋 抄表明细</h3>
-    <table class="data-table detail-table">
-        <thead>
-            <tr>
-                <th>日期</th>
-                <th>00:00</th>
-                <th>10:00</th>
-                <th>12:00</th>
-                <th>15:00</th>
-                <th>18:00</th>
-                <th>21:00</th>
-                <th>24:00</th>
-                <th>日总(度)</th>
-                <th>电费(元)</th>
-                <th>状态</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for day in daily_data %}
-            <tr class="status-{{ day.status }}">
-                <td>{{ day.date }}</td>
-                <td>{% if day.readings.get(1) %}{{ day.readings[1] }}{% else %}—{% endif %}</td>
-                <td>{% if day.readings.get(2) %}{{ day.readings[2] }}{% else %}—{% endif %}</td>
-                <td>{% if day.readings.get(3) %}{{ day.readings[3] }}{% else %}—{% endif %}</td>
-                <td>{% if day.readings.get(4) %}{{ day.readings[4] }}{% else %}—{% endif %}</td>
-                <td>{% if day.readings.get(5) %}{{ day.readings[5] }}{% else %}—{% endif %}</td>
-                <td>{% if day.readings.get(6) %}{{ day.readings[6] }}{% else %}—{% endif %}</td>
-                <td>{% if day.readings.get(7) %}{{ day.readings[7] }}{% else %}—{% endif %}</td>
-                <td>{{ day.total_kwh }}{% if day.status == 'missing' %}*{% endif %}</td>
-                <td>¥{{ day.total_cost }}</td>
-                <td>
-                    {% if day.status == 'complete' %}✅完整
-                    {% elif day.status == 'partial' %}🟡部分
-                    {% else %}🔴漏抄{% endif %}
-                    {% if day.estimation_note %}<small title="{{ day.estimation_note }}">(?)</small>{% endif %}
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-        <tfoot>
-            <tr>
-                <td colspan="8"><strong>合计</strong></td>
-                <td><strong>{{ stats.total_kwh }}</strong></td>
-                <td><strong>¥{{ stats.total_cost }}</strong></td>
-                <td></td>
-            </tr>
-        </tfoot>
-    </table>
-    <p class="note">* 标注为推算值，鼠标悬停"?"查看推算说明</p>
-</div>
-{% endif %}
 {% endblock %}

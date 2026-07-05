@@ -649,3 +649,290 @@ body {
     display: none;
   }
 }
+
+/* ========== 双栏布局 ========== */
+.dashboard-layout {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: var(--space-6);
+}
+
+@media (max-width: 1024px) {
+    .dashboard-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* 房间切换器 */
+.room-switcher select {
+    min-height: 40px;
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--text-sm);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    min-width: 200px;
+}
+
+.room-switcher select:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-glow);
+}
+
+/* 读数列表 */
+.readings-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-height: 600px;
+    overflow-y: auto;
+}
+
+.reading-day {
+    display: grid;
+    grid-template-columns: 50px 1fr auto;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    background: var(--bg-elevated);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    align-items: center;
+}
+
+.reading-day.missing {
+    opacity: 0.6;
+    border-color: var(--color-danger);
+}
+
+.reading-date {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.reading-values {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.reading-point {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--text-xs);
+}
+
+.point-name {
+    color: var(--text-secondary);
+}
+
+.point-value {
+    color: var(--text-primary);
+    font-weight: 500;
+}
+
+.reading-total {
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--color-primary-light);
+    text-align: right;
+}
+
+/* 视图切换器 */
+.view-switcher {
+    display: flex;
+    gap: var(--space-2);
+}
+
+/* 进度条 */
+.progress-bar {
+    width: 100%;
+    height: 6px;
+    background: var(--bg-hover);
+    border-radius: var(--radius-full);
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 100%;
+    background: var(--gradient-primary);
+    border-radius: var(--radius-full);
+    transition: width 0.3s ease;
+}
+
+/* 房间切换器 */
+.room-switcher select {
+    min-height: 40px;
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--text-sm);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    min-width: 200px;
+}
+
+/* 视图切换器 */
+.view-switcher {
+    display: flex;
+    gap: var(--space-2);
+}
+
+/* 进度条 */
+.progress-bar {
+    width: 100%;
+    height: 6px;
+    background: var(--bg-hover);
+    border-radius: var(--radius-full);
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 100%;
+    background: var(--gradient-primary);
+    border-radius: var(--radius-full);
+}
+
+/* ========== 双栏布局 ========== */
+.dashboard-layout {
+    display: grid;
+    grid-template-columns: 1fr 420px;
+    gap: var(--space-6);
+}
+
+@media (max-width: 1200px) {
+    .dashboard-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* 右侧边栏 */
+.dashboard-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+}
+
+.sidebar-section {
+    background: var(--bg-surface);
+    border-radius: var(--radius-lg);
+    padding: var(--space-5);
+    border: 1px solid var(--border-subtle);
+    position: relative;
+    overflow: hidden;
+}
+
+.sidebar-section::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border-medium), transparent);
+}
+
+.sidebar-section h3 {
+    font-size: var(--text-lg);
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: var(--space-4);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+/* 公共用电汇总 */
+.public-stats {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.public-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-3) var(--space-4);
+    background: var(--bg-elevated);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    transition: all var(--transition-fast);
+}
+
+.public-item:hover {
+    border-color: var(--border-light);
+    background: var(--bg-hover);
+}
+
+.public-name {
+    font-weight: 600;
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+}
+
+.public-floor {
+    font-size: var(--text-xs);
+    color: var(--text-tertiary);
+    margin-top: var(--space-1);
+}
+
+.public-kwh {
+    font-size: var(--text-lg);
+    font-weight: 700;
+    color: var(--color-primary-light);
+    font-variant-numeric: tabular-nums;
+}
+
+.public-cost {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    margin-top: var(--space-1);
+    text-align: right;
+}
+
+/* 异常预警 */
+.alert-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    background: rgba(239, 68, 68, 0.08);
+    border-radius: var(--radius-md);
+    border: 1px solid rgba(239, 68, 68, 0.2);
+    margin-bottom: var(--space-3);
+}
+
+.alert-item a {
+    font-weight: 600;
+    color: var(--text-primary);
+    text-decoration: none;
+}
+
+.alert-item a:hover {
+    color: var(--color-primary-light);
+}
+
+.alert-change {
+    font-weight: 700;
+    color: #fca5a5;
+}
+
+/* 楼层分组在侧边栏中的样式 */
+.dashboard-sidebar .floor-header {
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-sm);
+}
+
+.dashboard-sidebar .room-link {
+    padding: var(--space-2) var(--space-3);
+}
+
+.dashboard-sidebar .room-name {
+    font-size: var(--text-xs);
+}
+
+.dashboard-sidebar .room-kwh {
+    font-size: var(--text-sm);
+}
