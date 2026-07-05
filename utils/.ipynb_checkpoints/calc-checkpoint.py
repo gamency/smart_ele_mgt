@@ -255,29 +255,31 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date):
 
 
 def calculate_day_total(room_id, reading_date):
-    """计算单日总电量（含合并推算）"""
+    """计算单日总电量——有数据则精确计算，漏抄不估算"""
     readings = get_readings_for_date(room_id, reading_date)
 
     if not readings:
-        return estimate_cross_day(room_id, reading_date)
+        # 全日漏抄：不估算，直接返回0
+        return 0, 0, 0, "全日漏抄，无数据", 'missing'
 
-        if len(readings) == 1:
-            single_point_id = list(readings.keys())[0]
-            single_value = readings[single_point_id]
-            
-            # 尝试找前一天的同点位读数，计算跨日差值（真实数据）
-            prev_date, prev_pt, prev_val = get_last_valid_before(room_id, reading_date)
-            cross_diff = 0
-            if prev_val is not None and prev_pt == single_point_id:
-                cross_diff = round(single_value - prev_val, 2)
-            
-            if cross_diff > 0:
-                note = f"单点读数(点{single_point_id})={single_value}，跨日差值={cross_diff}"
-                return cross_diff, cross_diff, 0, note, 'partial'
-            else:
-                note = f"单点读数(点{single_point_id})={single_value}，无法计算日总电量"
-                return 0, 0, 0, note, 'missing' 
+    if len(readings) == 1:
+        single_point_id = list(readings.keys())[0]
+        single_value = readings[single_point_id]
 
+        # 尝试找前一天的同点位读数，计算跨日差值（真实数据）
+        prev_date, prev_pt, prev_val = get_last_valid_before(room_id, reading_date)
+        cross_diff = 0
+        if prev_val is not None and prev_pt == single_point_id:
+            cross_diff = round(single_value - prev_val, 2)
+
+        if cross_diff > 0:
+            note = f"单点读数(点{single_point_id})={single_value}，跨日差值={cross_diff}"
+            return cross_diff, cross_diff, 0, note, 'partial'
+        else:
+            note = f"单点读数(点{single_point_id})={single_value}，无法计算日总电量"
+            return 0, 0, 0, note, 'missing'
+
+    # 2+个读数点：计算时段差值
     points_sorted = sorted(readings.keys())
     total = 0.0
     exact = 0.0
@@ -314,8 +316,28 @@ def calculate_day_total(room_id, reading_date):
 
 
 def estimate_cross_day(room_id, reading_date):
-    """整天漏抄——不再估算，返回0"""
-    return 0, 0, 0, "全日漏抄，无数据", 'missing' 
+    """整天漏抄的保守推算"""
+    prev_date, prev_pt, prev_val = get_last_valid_before(room_id, reading_date)
+    next_date, next_pt, next_val = get_first_valid_after(room_id, reading_date)
+
+    cross_diff = 0
+    if prev_val is not None and next_val is not None:
+        days_between = (next_date - prev_date).days + 1
+        if days_between > 0:
+            cross_diff = round((next_val - prev_val) / days_between, 2)
+
+    recent_max = 0
+    for i in range(1, 8):
+        d = reading_date - timedelta(days=i)
+        stat = DailyStat.query.filter_by(room_id=room_id, stat_date=d).first()
+        if stat and stat.status == 'complete':
+            if stat.total_kwh > recent_max:
+                recent_max = stat.total_kwh
+
+    estimated = max(cross_diff, recent_max, 0)
+
+    note = f"全日漏抄，跨日差{cross_diff}，近7天最大{recent_max}，取高值{estimated}"
+    return estimated, 0, estimated, note, 'missing'
 
 
 def get_cumulative_start(room_id, reading_date):
@@ -347,21 +369,13 @@ def get_cumulative_start(room_id, reading_date):
 
 # ==================== 优化：增量重算，不重算已有数据 ====================
 def recalculate_from_date(room_id, from_date):
-    """从某日期开始逐日重算 - 优化版：只算缺失的日期"""
+    """从某日期开始逐日重算 - 强制重新计算所有日期"""
     room = Room.query.get(room_id)
     end_date = datetime.now().date()
 
-    # 找到该房间最后有数据的日期
-    last_stat = DailyStat.query.filter_by(room_id=room_id)\
-        .order_by(DailyStat.stat_date.desc()).first()
-
-    # 如果已有完整数据，从最后一天开始
-    if last_stat and last_stat.stat_date >= from_date:
-        current = last_stat.stat_date + timedelta(days=1)
-        cumulative = last_stat.cumulative_kwh
-    else:
-        current = from_date
-        cumulative = get_cumulative_start(room_id, from_date)
+    # 强制从 from_date 开始重新计算
+    current = from_date
+    cumulative = get_cumulative_start(room_id, from_date)
 
     while current <= end_date:
         total, exact, estimated, note, status = calculate_day_total(room_id, current)
@@ -698,3 +712,264 @@ def get_reconciliation_summary(start_date, end_date, threshold_pct=5.0):
         'total_days': len(daily_data),
         'valid_days': len(valid_days)
     }
+
+# ==================== 首页对账：查询区间内数据完整性判断 ====================
+def get_homepage_reconciliation(start_date, end_date):
+    """
+    首页对账数据查询 — 核心原则：查询区间内的每一天都必须有数据
+
+    判断逻辑：
+    1. 查询区间内 daily 全部有数据 → 返回 daily 求和，标注"逐日合计"
+    2. 查询区间被某个 bill 完全覆盖 → 返回 bill 总数，标注"区间账单"
+    3. 查询区间内数据不完整（有缺失）→ 返回 None，提示"数据不完整"
+    4. 什么都没有 → 返回 None，提示"未录入"
+
+    注意：不会用部分 daily + 部分 bill 拼凑，也不会用不完整的 bill
+
+    返回: {
+        'power_kwh': 供电局度数 or None,
+        'source': 'daily_sum' | 'bill' | None,
+        'source_label': 人类可读来源说明,
+        'bill': PowerCompanyBill or None,
+        'daily_sum': daily 求和值,
+        'daily_valid_days': 有数据天数,
+        'daily_total_days': 区间总天数,
+        'daily_missing_days': 缺失日期列表,
+        'daily_complete': bool daily是否完整,
+        'bill_covers': bool bill是否完全覆盖查询区间,
+        'status': 'complete' | 'bill_only' | 'incomplete' | 'no_data'
+    }
+    """
+    from models import PowerCompanyBill, PowerCompanyDaily
+
+    total_days = (end_date - start_date).days + 1
+
+    # 1. 查询逐日明细
+    daily_records = PowerCompanyDaily.query.filter(
+        PowerCompanyDaily.record_date >= start_date,
+        PowerCompanyDaily.record_date <= end_date
+    ).all()
+
+    daily_map = {d.record_date: d.total_kwh for d in daily_records}
+    daily_sum = round(sum(daily_map.values()), 2)
+    daily_valid_days = len(daily_map)
+    daily_complete = (daily_valid_days == total_days)
+
+    missing_days = []
+    current = start_date
+    while current <= end_date:
+        if current not in daily_map:
+            missing_days.append(current)
+        current += timedelta(days=1)
+
+    # 2. 查询区间总账单 — 必须完全覆盖查询区间
+    bill = PowerCompanyBill.query.filter(
+        PowerCompanyBill.period_start <= start_date,
+        PowerCompanyBill.period_end >= end_date
+    ).first()
+    bill_covers = (bill is not None)
+
+    # 3. 按优先级返回
+    if daily_complete:
+        # 情况1：daily 完整覆盖查询区间 → 最优先
+        return {
+            'power_kwh': daily_sum,
+            'source': 'daily_sum',
+            'source_label': f'逐日合计（{daily_valid_days}/{total_days}天）',
+            'bill': bill,
+            'daily_sum': daily_sum,
+            'daily_valid_days': daily_valid_days,
+            'daily_total_days': total_days,
+            'daily_missing_days': [],
+            'daily_complete': True,
+            'bill_covers': bill_covers,
+            'status': 'complete'
+        }
+    elif bill_covers:
+        # 情况2：daily 不完整，但 bill 完全覆盖查询区间
+        return {
+            'power_kwh': bill.total_kwh,
+            'source': 'bill',
+            'source_label': f'区间账单（{bill.period_start} 至 {bill.period_end}）',
+            'bill': bill,
+            'daily_sum': daily_sum,
+            'daily_valid_days': daily_valid_days,
+            'daily_total_days': total_days,
+            'daily_missing_days': missing_days,
+            'daily_complete': False,
+            'bill_covers': True,
+            'status': 'bill_only'
+        }
+    elif daily_valid_days > 0 or bill:
+        # 情况3：有部分数据，但不完整 → 不显示，提示不完整
+        # 注意：这里的 bill 是不完全覆盖查询区间的，不能用
+        return {
+            'power_kwh': None,
+            'source': None,
+            'source_label': None,
+            'bill': bill,  # 可能有不覆盖的 bill，用于提示
+            'daily_sum': daily_sum,
+            'daily_valid_days': daily_valid_days,
+            'daily_total_days': total_days,
+            'daily_missing_days': missing_days,
+            'daily_complete': False,
+            'bill_covers': False,
+            'status': 'incomplete'
+        }
+    else:
+        # 情况4：什么都没有
+        return {
+            'power_kwh': None,
+            'source': None,
+            'source_label': None,
+            'bill': None,
+            'daily_sum': 0,
+            'daily_valid_days': 0,
+            'daily_total_days': total_days,
+            'daily_missing_days': missing_days,
+            'daily_complete': False,
+            'bill_covers': False,
+            'status': 'no_data'
+        }
+
+# ==================== 首页对账：穷尽所有情况（最终版） ====================
+def get_homepage_reconciliation(start_date, end_date):
+    """
+    首页对账数据查询 — 穷尽所有情况
+
+    核心原则：
+    1. 有 bill → 优先用 bill（最权威）
+    2. 无 bill → 用 daily 求和（不管完不完整、连不连续，有数据就用）
+    3. 什么都没有 → 不显示
+
+    提示原则：
+    - 有 bill：正常对账，额外提示 daily 状态
+    - 无 bill + daily 不完整：显示 daily 和，但明确提示"仅供参考"
+    - 无 bill + daily 完整：提示"无区间账单"
+
+    返回: {
+        'power_kwh': 供电局度数 or None,
+        'source': 'bill' | 'daily' | None,
+        'source_label': 人类可读来源说明,
+        'bill': PowerCompanyBill or None,
+        'daily_map': {date: kwh} 查询区间内的 daily 数据,
+        'daily_valid_days': 有数据天数,
+        'daily_total_days': 查询区间总天数,
+        'daily_missing_days': 缺失日期列表,
+        'daily_is_complete': bool,
+        'status': 'bill_complete' | 'bill_incomplete' | 'daily_complete' | 'daily_incomplete' | 'daily_scattered' | 'no_data'
+    }
+    """
+    from models import PowerCompanyBill, PowerCompanyDaily
+
+    total_days = (end_date - start_date).days + 1
+
+    # 1. 查询逐日明细
+    daily_records = PowerCompanyDaily.query.filter(
+        PowerCompanyDaily.record_date >= start_date,
+        PowerCompanyDaily.record_date <= end_date
+    ).all()
+
+    daily_map = {d.record_date: d.total_kwh for d in daily_records}
+    daily_sum = round(sum(daily_map.values()), 2)
+    daily_valid_days = len(daily_map)
+    daily_is_complete = (daily_valid_days == total_days)
+
+    missing_days = []
+    current = start_date
+    while current <= end_date:
+        if current not in daily_map:
+            missing_days.append(current)
+        current += timedelta(days=1)
+
+    # 2. 查询区间总账单
+    # 条件：bill 的区间必须完全覆盖查询区间
+    # 即 bill.start <= query.start AND bill.end >= query.end
+    bill = PowerCompanyBill.query.filter(
+        PowerCompanyBill.period_start <= start_date,
+        PowerCompanyBill.period_end >= end_date
+    ).first()
+
+    # 判断 daily 是否连续（最大连续区间 >= 2天）
+    def find_longest_consecutive(dates_set):
+        if not dates_set:
+            return 0
+        valid_dates = sorted(dates_set)
+        best = 1
+        curr = 1
+        for i in range(1, len(valid_dates)):
+            if (valid_dates[i] - valid_dates[i-1]).days == 1:
+                curr += 1
+                best = max(best, curr)
+            else:
+                curr = 1
+        return best
+
+    longest_consecutive = find_longest_consecutive(set(daily_map.keys()))
+    daily_is_scattered = (longest_consecutive < 2 and daily_valid_days > 0)
+
+    # 3. 按优先级返回
+    if bill:
+        # 有 bill，优先用 bill
+        if daily_is_complete:
+            status = 'bill_complete'
+            label = f'区间账单（{bill.period_start}~{bill.period_end}）+ 逐日完整'
+        elif daily_valid_days > 0:
+            status = 'bill_incomplete'
+            label = f'区间账单（{bill.period_start}~{bill.period_end}）'
+        else:
+            status = 'bill_only'
+            label = f'区间账单（{bill.period_start}~{bill.period_end}）'
+
+        return {
+            'power_kwh': bill.total_kwh,
+            'source': 'bill',
+            'source_label': label,
+            'bill': bill,
+            'daily_map': daily_map,
+            'daily_valid_days': daily_valid_days,
+            'daily_total_days': total_days,
+            'daily_missing_days': missing_days,
+            'daily_is_complete': daily_is_complete,
+            'status': status
+        }
+
+    elif daily_valid_days > 0:
+        # 无 bill，但有 daily → 用 daily 求和
+        if daily_is_complete:
+            status = 'daily_complete'
+            label = f'逐日合计（{daily_valid_days}/{total_days}天完整）'
+        elif daily_is_scattered:
+            status = 'daily_scattered'
+            label = f'逐日零散合计（{daily_valid_days}天，不连续）'
+        else:
+            status = 'daily_incomplete'
+            label = f'逐日部分合计（{daily_valid_days}/{total_days}天）'
+
+        return {
+            'power_kwh': daily_sum,
+            'source': 'daily',
+            'source_label': label,
+            'bill': None,
+            'daily_map': daily_map,
+            'daily_valid_days': daily_valid_days,
+            'daily_total_days': total_days,
+            'daily_missing_days': missing_days,
+            'daily_is_complete': daily_is_complete,
+            'status': status
+        }
+
+    else:
+        # 什么都没有
+        return {
+            'power_kwh': None,
+            'source': None,
+            'source_label': None,
+            'bill': None,
+            'daily_map': {},
+            'daily_valid_days': 0,
+            'daily_total_days': total_days,
+            'daily_missing_days': missing_days,
+            'daily_is_complete': False,
+            'status': 'no_data'
+        }
