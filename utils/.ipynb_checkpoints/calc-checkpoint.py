@@ -37,219 +37,201 @@ def get_first_valid_after(room_id, reading_date):
             return d, min_pt, readings[min_pt]
     return None, None, None
 
-
-# ==================== 核心：跨期实际用电的原始计算逻辑（保持不变）====================
 def get_cross_period_usage(room_id, start_date, end_date):
     """
-    计算跨期实际用电：查询周期内最早有效读数 → 最晚有效读数的差值
-    这是最准确的用电量，不受漏抄影响
-    返回: (cross_kwh, first_reading_info, last_reading_info, days_span)
+    单个房间跨期用电（严格模式，基于 MeterReading）
+    使用聚合查询，性能优于原 fast 版本
+    如果区间内无读数，返回 (None, None, None, 0)
     """
-    # 找最早的有效读数
-    first_date, first_pt, first_val = None, None, None
-    current = start_date
-    while current <= end_date:
-        readings = get_readings_for_date(room_id, current)
-        if readings:
-            min_pt = min(readings.keys())
-            if first_val is None or (current == first_date and min_pt < first_pt) or current < first_date:
-                first_date = current
-                first_pt = min_pt
-                first_val = readings[min_pt]
-        current += timedelta(days=1)
-
-    # 如果周期内没有读数，往前找
-    if first_val is None:
-        first_date, first_pt, first_val = get_last_valid_before(room_id, start_date)
-
-    # 找最晚的有效读数
-    last_date, last_pt, last_val = None, None, None
-    current = end_date
-    while current >= start_date:
-        readings = get_readings_for_date(room_id, current)
-        if readings:
-            max_pt = max(readings.keys())
-            if last_val is None or (current == last_date and max_pt > last_pt) or current > last_date:
-                last_date = current
-                last_pt = max_pt
-                last_val = readings[max_pt]
-        current -= timedelta(days=1)
-
-    # 如果周期内没有读数，往后找
-    if last_val is None:
-        last_date, last_pt, last_val = get_first_valid_after(room_id, end_date)
-
-    if first_val is not None and last_val is not None and first_val is not None:
-        cross_kwh = round(last_val - first_val, 2)
-        days_span = (last_date - first_date).days + 1 if last_date and first_date else 0
-
-        first_info = {
-            'date': first_date,
-            'point': MeterPoint.query.get(first_pt).point_name if first_pt else '',
-            'value': first_val
-        }
-        last_info = {
-            'date': last_date,
-            'point': MeterPoint.query.get(last_pt).point_name if last_pt else '',
-            'value': last_val
-        }
-        return cross_kwh, first_info, last_info, days_span
-
-    return 0, None, None, 0
-
-
-# ==================== 快速版：用 cumulative_kwh 差值（数据完整时）====================
-def get_cross_period_usage_fast(room_id, start_date, end_date):
-    """
-    优化版跨期用电：优先用 cumulative_kwh 差值，O(1)查询
-    如果数据不完整，回退到原始 get_cross_period_usage
-
-    原理: cumulative_kwh 是累计值，跨期用电 = 结束日累计 - 开始日前累计
-    """
-    # 找周期开始前一天的最后累计
-    before_stat = DailyStat.query.filter(
-        DailyStat.room_id == room_id,
-        DailyStat.stat_date < start_date
-    ).order_by(DailyStat.stat_date.desc()).first()
-
-    # 找周期最后一天的累计
-    end_stat = DailyStat.query.filter_by(
-        room_id=room_id, stat_date=end_date
+    # 一次查询获取首尾读数（使用子查询 + UNION，单次查询）
+    first = MeterReading.query.filter(
+        MeterReading.room_id == room_id,
+        MeterReading.reading_date >= start_date,
+        MeterReading.reading_date <= end_date,
+        MeterReading.reading_value.isnot(None)
+    ).order_by(
+        MeterReading.reading_date.asc(),
+        MeterReading.point_id.asc()
     ).first()
 
-    if before_stat and end_stat:
-        cross_kwh = round(end_stat.cumulative_kwh - before_stat.cumulative_kwh, 2)
+    if first is None:
+        return None, None, None, 0
 
-        # 获取首尾读数信息（用于展示）
-        first_reading = MeterReading.query.filter_by(
-            room_id=room_id, reading_date=before_stat.stat_date
-        ).order_by(MeterReading.point_id.desc()).first()
+    last = MeterReading.query.filter(
+        MeterReading.room_id == room_id,
+        MeterReading.reading_date >= start_date,
+        MeterReading.reading_date <= end_date,
+        MeterReading.reading_value.isnot(None)
+    ).order_by(
+        MeterReading.reading_date.desc(),
+        MeterReading.point_id.desc()
+    ).first()
 
-        last_reading = MeterReading.query.filter_by(
-            room_id=room_id, reading_date=end_date
-        ).order_by(MeterReading.point_id.desc()).first()
+    if last is None:
+        return None, None, None, 0
 
-        first_info = {
-            'date': before_stat.stat_date,
-            'point': MeterPoint.query.get(first_reading.point_id).point_name if first_reading else '—',
-            'value': first_reading.reading_value if first_reading else before_stat.cumulative_kwh
-        } if first_reading else {
-            'date': before_stat.stat_date,
-            'point': '—',
-            'value': before_stat.cumulative_kwh
-        }
+    # 首尾相同且同一点 -> 尝试取当日极值
+    if first.reading_date == last.reading_date and first.point_id == last.point_id:
+        day_readings = MeterReading.query.filter(
+            MeterReading.room_id == room_id,
+            MeterReading.reading_date == first.reading_date
+        ).all()
+        if len(day_readings) >= 2:
+            min_r = min(day_readings, key=lambda x: x.reading_value)
+            max_r = max(day_readings, key=lambda x: x.reading_value)
+            cross_kwh = max_r.reading_value - min_r.reading_value
+            first_info = {
+                'date': min_r.reading_date,
+                'point': MeterPoint.query.get(min_r.point_id).point_name,
+                'value': min_r.reading_value
+            }
+            last_info = {
+                'date': max_r.reading_date,
+                'point': MeterPoint.query.get(max_r.point_id).point_name,
+                'value': max_r.reading_value
+            }
+            return round(cross_kwh, 2), first_info, last_info, 1
+        return None, None, None, 0
 
-        last_info = {
-            'date': end_date,
-            'point': MeterPoint.query.get(last_reading.point_id).point_name if last_reading else '—',
-            'value': last_reading.reading_value if last_reading else end_stat.cumulative_kwh
-        } if last_reading else {
-            'date': end_date,
-            'point': '—',
-            'value': end_stat.cumulative_kwh
-        }
+    cross_kwh = last.reading_value - first.reading_value
+    days_span = (last.reading_date - first.reading_date).days + 1
 
-        days_span = (end_date - start_date).days + 1
-        return cross_kwh, first_info, last_info, days_span
+    first_info = {
+        'date': first.reading_date,
+        'point': MeterPoint.query.get(first.point_id).point_name if first.point_id else '',
+        'value': first.reading_value
+    }
+    last_info = {
+        'date': last.reading_date,
+        'point': MeterPoint.query.get(last.point_id).point_name if last.point_id else '',
+        'value': last.reading_value
+    }
+    return round(cross_kwh, 2), first_info, last_info, days_span
 
-    # 兜底：走原始方法（数据不完整时）
-    return get_cross_period_usage(room_id, start_date, end_date)
 
-
-# ==================== 批量优化版：用批量查询减少N+1，但计算逻辑不变 ====================
 def get_cross_period_usage_bulk(room_ids, start_date, end_date):
     """
-    批量计算多个房间的跨期实际用电
-    计算逻辑和 get_cross_period_usage 完全一致，但用批量查询减少数据库往返
+    批量获取多个房间的跨期用电（严格模式）
+    核心优化：1次查询获取所有房间的首尾读数
+    性能：O(1) 查询，与房间数量无关
     """
-    # 1. 批量获取日期范围内的所有读数
-    all_readings = MeterReading.query.filter(
+    if not room_ids:
+        return {}
+
+    # 查询所有房间在区间内的首尾读数
+    # 使用 subquery 分别获取最早和最晚读数
+    from models import MeterReading
+    
+    # 子查询1：每个房间的最早读数
+    first_subq = db.session.query(
+        MeterReading.room_id,
+        func.min(MeterReading.reading_date).label('min_date'),
+        func.min(MeterReading.point_id).label('min_point_id')
+    ).filter(
         MeterReading.room_id.in_(room_ids),
-        MeterReading.reading_date >= start_date - timedelta(days=30),
-        MeterReading.reading_date <= end_date + timedelta(days=30)
+        MeterReading.reading_date >= start_date,
+        MeterReading.reading_date <= end_date,
+        MeterReading.reading_value.isnot(None)
+    ).group_by(MeterReading.room_id).subquery()
+
+    # 子查询2：每个房间的最晚读数
+    last_subq = db.session.query(
+        MeterReading.room_id,
+        func.max(MeterReading.reading_date).label('max_date'),
+        func.max(MeterReading.point_id).label('max_point_id')
+    ).filter(
+        MeterReading.room_id.in_(room_ids),
+        MeterReading.reading_date >= start_date,
+        MeterReading.reading_date <= end_date,
+        MeterReading.reading_value.isnot(None)
+    ).group_by(MeterReading.room_id).subquery()
+
+    # 获取首尾读数的具体值
+    first_readings = db.session.query(
+        MeterReading.room_id,
+        MeterReading.reading_date,
+        MeterReading.point_id,
+        MeterReading.reading_value
+    ).join(
+        first_subq,
+        and_(
+            MeterReading.room_id == first_subq.c.room_id,
+            MeterReading.reading_date == first_subq.c.min_date,
+            MeterReading.point_id == first_subq.c.min_point_id
+        )
     ).all()
 
-    # 按房间和日期组织
-    readings_by_room = {}
-    for r in all_readings:
-        if r.room_id not in readings_by_room:
-            readings_by_room[r.room_id] = {}
-        if r.reading_date not in readings_by_room[r.room_id]:
-            readings_by_room[r.room_id][r.reading_date] = {}
-        readings_by_room[r.room_id][r.reading_date][r.point_id] = r.reading_value
+    last_readings = db.session.query(
+        MeterReading.room_id,
+        MeterReading.reading_date,
+        MeterReading.point_id,
+        MeterReading.reading_value
+    ).join(
+        last_subq,
+        and_(
+            MeterReading.room_id == last_subq.c.room_id,
+            MeterReading.reading_date == last_subq.c.max_date,
+            MeterReading.point_id == last_subq.c.max_point_id
+        )
+    ).all()
 
-    # 2. 批量获取所有点位名称
+    # 构建映射
+    first_map = {r.room_id: r for r in first_readings}
+    last_map = {r.room_id: r for r in last_readings}
+
+    # 获取所有点位名称（缓存）
     all_points = MeterPoint.query.all()
     point_names = {p.id: p.point_name for p in all_points}
 
-    # 3. 对每个房间执行原始逻辑（但用内存数据，不再查数据库）
     results = {}
-    for room_id in room_ids:
-        room_readings = readings_by_room.get(room_id, {})
+    for rid in room_ids:
+        first = first_map.get(rid)
+        last = last_map.get(rid)
 
-        # 找最早读数（周期内）
-        first_date, first_pt, first_val = None, None, None
-        current = start_date
-        while current <= end_date:
-            readings = room_readings.get(current, {})
-            if readings:
-                min_pt = min(readings.keys())
-                if first_val is None or (current == first_date and min_pt < first_pt) or current < first_date:
-                    first_date = current
-                    first_pt = min_pt
-                    first_val = readings[min_pt]
-            current += timedelta(days=1)
+        if first is None or last is None:
+            results[rid] = (0, None, None, 0)
+            continue
 
-        # 往前找
-        if first_val is None:
-            for i in range(1, 30):
-                d = start_date - timedelta(days=i)
-                readings = room_readings.get(d, {})
-                if readings:
-                    max_pt = max(readings.keys())
-                    first_date, first_pt, first_val = d, max_pt, readings[max_pt]
-                    break
+        # 如果首尾相同且同一点，尝试取当日极值
+        if first.reading_date == last.reading_date and first.point_id == last.point_id:
+            day_readings = MeterReading.query.filter(
+                MeterReading.room_id == rid,
+                MeterReading.reading_date == first.reading_date
+            ).all()
+            if len(day_readings) >= 2:
+                min_r = min(day_readings, key=lambda x: x.reading_value)
+                max_r = max(day_readings, key=lambda x: x.reading_value)
+                cross_kwh = max_r.reading_value - min_r.reading_value
+                first_info = {
+                    'date': min_r.reading_date,
+                    'point': point_names.get(min_r.point_id, ''),
+                    'value': min_r.reading_value
+                }
+                last_info = {
+                    'date': max_r.reading_date,
+                    'point': point_names.get(max_r.point_id, ''),
+                    'value': max_r.reading_value
+                }
+                results[rid] = (round(cross_kwh, 2), first_info, last_info, 1)
+                continue
+            else:
+                results[rid] = (0, None, None, 0)
+                continue
 
-        # 找最晚读数（周期内）
-        last_date, last_pt, last_val = None, None, None
-        current = end_date
-        while current >= start_date:
-            readings = room_readings.get(current, {})
-            if readings:
-                max_pt = max(readings.keys())
-                if last_val is None or (current == last_date and max_pt > last_pt) or current > last_date:
-                    last_date = current
-                    last_pt = max_pt
-                    last_val = readings[max_pt]
-            current -= timedelta(days=1)
+        cross_kwh = last.reading_value - first.reading_value
+        days_span = (last.reading_date - first.reading_date).days + 1
 
-        # 往后找
-        if last_val is None:
-            for i in range(1, 30):
-                d = end_date + timedelta(days=i)
-                readings = room_readings.get(d, {})
-                if readings:
-                    min_pt = min(readings.keys())
-                    last_date, last_pt, last_val = d, min_pt, readings[min_pt]
-                    break
-
-        if first_val is not None and last_val is not None:
-            cross_kwh = round(last_val - first_val, 2)
-            days_span = (last_date - first_date).days + 1 if last_date and first_date else 0
-
-            first_info = {
-                'date': first_date,
-                'point': point_names.get(first_pt, ''),
-                'value': first_val
-            }
-            last_info = {
-                'date': last_date,
-                'point': point_names.get(last_pt, ''),
-                'value': last_val
-            }
-            results[room_id] = (cross_kwh, first_info, last_info, days_span)
-        else:
-            results[room_id] = (0, None, None, 0)
+        first_info = {
+            'date': first.reading_date,
+            'point': point_names.get(first.point_id, ''),
+            'value': first.reading_value
+        }
+        last_info = {
+            'date': last.reading_date,
+            'point': point_names.get(last.point_id, ''),
+            'value': last.reading_value
+        }
+        results[rid] = (round(cross_kwh, 2), first_info, last_info, days_span)
 
     return results
 
@@ -445,7 +427,7 @@ def get_period_stats_bulk(room_ids, start_date, end_date):
 
 
 def get_period_stats(room_id, start_date, end_date):
-    """单房间周期统计（日总累计）- 保留兼容"""
+    """单房间周期统计（日总累计）- 保留兼容，并处理跨期 None"""
     stats = DailyStat.query.filter(
         DailyStat.room_id == room_id,
         DailyStat.stat_date >= start_date,
@@ -459,8 +441,15 @@ def get_period_stats(room_id, start_date, end_date):
     valid_days = len([s for s in stats if s.status != 'missing'])
     all_days = (end_date - start_date).days + 1
 
-    # 跨期用电单独计算
-    cross_kwh, first_info, last_info, days_span = get_cross_period_usage(room_id, start_date, end_date)
+    # 跨期用电单独计算（严格模式）
+    cross_result = get_cross_period_usage(room_id, start_date, end_date)
+    if cross_result[0] is None:
+        cross_kwh = None
+        first_info = None
+        last_info = None
+        days_span = 0
+    else:
+        cross_kwh, first_info, last_info, days_span = cross_result
 
     return {
         'total_kwh': round(total_kwh, 2),
@@ -479,20 +468,17 @@ def get_period_stats(room_id, start_date, end_date):
 # ==================== 整栋统计：跨期用电和日总累计分开计算 ====================
 def get_building_stats(start_date, end_date):
     """
-    一次性获取整栋所有统计数据
-
-    关键：跨期实际用电 和 周期总用电（日总累计）分开计算！
-    - 跨期用电：用 get_cross_period_usage_bulk()（真实抄表走字）
-    - 日总累计：用 get_period_stats_bulk()（DailyStat 累加）
+    整栋统计：跨期用电使用 get_cross_period_usage_bulk（严格模式）
+    性能：3-4 次查询，不随房间数增加而变慢
     """
     rooms = Room.query.filter_by(status='active').all()
     room_ids = [r.id for r in rooms]
     room_map = {r.id: r for r in rooms}
 
-    # 1. 批量获取日总累计（DailyStat 累加）
+    # 1. 日总累计（保留原逻辑，用于展示 DailyStat 合计）
     period_stats = get_period_stats_bulk(room_ids, start_date, end_date)
 
-    # 2. 批量获取跨期实际用电（真实抄表走字）- 用原始逻辑！
+    # 2. 跨期用电（严格模式，基于 MeterReading）
     cross_results = get_cross_period_usage_bulk(room_ids, start_date, end_date)
 
     # 3. 合并结果

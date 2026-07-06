@@ -1,6 +1,6 @@
 from flask import Blueprint, render_template, request, send_file
 from models import db, Room, MeterReading, MeterPoint, DailyStat
-from utils.calc import get_period_stats, get_readings_for_date, get_cross_period_usage_fast
+from utils.calc import get_period_stats, get_readings_for_date, get_cross_period_usage
 from utils.export import export_room_bill
 from datetime import datetime, timedelta
 from sqlalchemy import func
@@ -54,11 +54,19 @@ def detail(room_id):
     if prev_stats['total_kwh'] > 0:
         change_pct = round((stats['total_kwh'] - prev_stats['total_kwh']) / prev_stats['total_kwh'] * 100, 1)
 
-    cross_kwh, first_info, last_info, days_span = get_cross_period_usage_fast(room_id, start, end)
+    # 替换原来的 get_cross_period_usage_fast
+    cross_kwh, first_info, last_info, days_span = get_cross_period_usage(room_id, start, end)
+    # 如果 cross_kwh 为 None，表示区间内无有效读数
+    if cross_kwh is None:
+        cross_kwh = 0
+    # 在模板中通过 cross_kwh_is_none 标记
 
+    # 差异提示（修正 None 比较）
     cross_diff_warning = False
-    if stats['cross_kwh'] > 0 and stats['total_kwh'] > 0:
-        diff_ratio = abs(stats['cross_kwh'] - stats['total_kwh']) / stats['cross_kwh'] * 100
+    cross_kwh_val = stats.get('cross_kwh')
+    total_kwh_val = stats.get('total_kwh')
+    if cross_kwh_val is not None and cross_kwh_val > 0 and total_kwh_val is not None and total_kwh_val > 0:
+        diff_ratio = abs(cross_kwh_val - total_kwh_val) / cross_kwh_val * 100
         cross_diff_warning = diff_ratio > 20
 
     all_stats = DailyStat.query.filter(

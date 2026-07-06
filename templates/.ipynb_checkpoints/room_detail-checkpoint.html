@@ -145,19 +145,27 @@
 <!-- 统计卡片：三卡片对称布局 -->
 <div class="stats-grid stats-grid-3">
     <!-- 卡片1：跨期实际用电（核心数据） -->
-    <div class="stat-card card-blue">
-        <div class="card-header">
-            <span class="card-title">📊 跨期实际用电</span>
-        </div>
-        <div class="card-body">
+<!-- 卡片1：跨期实际用电（核心数据） -->
+<div class="stat-card card-blue">
+    <div class="card-header">
+        <span class="card-title">📊 跨期实际用电</span>
+    </div>
+    <div class="card-body">
+        {% if cross_kwh is not none and cross_kwh >= 0 %}
             <div class="card-value">{{ cross_kwh }} <small>度</small></div>
             <div class="card-desc">
                 {% if first_info and last_info %}
                 {{ first_info.date }} {{ first_info.point }} → {{ last_info.date }} {{ last_info.point }}
                 {% endif %}
             </div>
-        </div>
+        {% else %}
+            <div class="card-value" style="font-size: var(--text-base); color: var(--text-tertiary);">
+                — <small>无有效抄表数据</small>
+            </div>
+            <div class="card-desc">请在查询区间内补录首尾读数</div>
+        {% endif %}
     </div>
+</div>
 
     <!-- 卡片2：周期总电费 -->
     <div class="stat-card card-green">
