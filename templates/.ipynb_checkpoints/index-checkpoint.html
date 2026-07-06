@@ -83,22 +83,140 @@
     </div>
 </div>
 
-<!-- ===== 用电分类统计（完整版） ===== -->
-<div class="card" style="background: var(--color-info-bg); border-color: var(--color-info); margin-bottom: var(--space-5);">
-    <h3 style="color: var(--color-info);">📊 用电分类（{{ start }} 至 {{ end }}）</h3>
-    <div style="display: flex; gap: 2rem; flex-wrap: wrap; font-size: var(--text-base);">
-        <div><span style="font-weight: 600;">🏠 租户承担：</span>{{ tenant_total_cross }} 度
-            <span style="font-size: var(--text-sm); color: var(--text-tertiary);">
-                （分户出租 {{ rental_total_cross }} 度 | 商铺 {{ shop_total_cross }} 度）
-            </span>
+<!-- ===== 用电支出概览（重新设计） ===== -->
+<div class="card" style="padding: 0; overflow: hidden; border-color: var(--border-medium);">
+    <!-- 标题栏 -->
+    <div style="padding: 16px 24px; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); color: white; display: flex; justify-content: space-between; align-items: center;">
+        <div>
+            <h3 style="margin: 0; color: white; font-size: var(--text-xl);">💰 用电支出概览</h3>
+            <p style="margin: 4px 0 0; opacity: 0.7; font-size: var(--text-sm);">{{ start }} 至 {{ end }}</p>
         </div>
-        <div><span style="font-weight: 600;">🔌 公共用电：</span>{{ public_total_cross }} 度</div>
-        <div><span style="font-weight: 600;">🏡 房东自住：</span>{{ landlord_total_cross }} 度</div>
-        <div><span style="font-weight: 600;">📊 公共占比：</span>{{ "%.1f"|format(public_ratio) }}%</div>
+        <div style="display: flex; gap: 16px; font-size: var(--text-sm); opacity: 0.8;">
+            <span>📅 上期：{{ prev_start }} ~ {{ prev_end }}</span>
+        </div>
     </div>
-    <p style="color: var(--text-secondary); margin-top: 0.5rem; font-size: var(--text-sm);">
-        ✅ 租户承担 = 分户出租 + 商铺（应收电费） | 📌 房东承担 = 公共用电 + 房东自住
-    </p>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0;">
+
+        <!-- ===== 左栏：房东承担（核心信息） ===== -->
+<div style="padding: 20px 24px; background: #faf5ff; border-right: 1px solid var(--border-light);">
+    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+        <span style="font-size: 24px;">🏡</span>
+        <span style="font-weight: 600; color: var(--text-secondary);">房东承担</span>
+        <span style="font-size: var(--text-xs); color: var(--text-tertiary); background: var(--color-gray-100); padding: 2px 10px; border-radius: 12px;">需要自己支付</span>
+    </div>
+
+    <div style="display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px;">
+        <span style="font-size: 36px; font-weight: 700; color: #6d28d9;">{{ landlord_all_total }}</span>
+        <span style="font-size: var(--text-base); color: var(--text-tertiary);">度</span>
+        <span style="font-size: var(--text-sm); color: var(--text-tertiary); margin-left: 8px;">
+            预估电费 <strong style="color: #6d28d9;">¥{{ "%.2f"|format(landlord_all_cost) }}</strong>
+            <span style="font-size: var(--text-xs); color: var(--text-tertiary);">（按实际电价计算）</span>
+        </span>
+    </div>
+
+    <!-- 环比变化 -->
+    <div style="display: flex; gap: 20px; flex-wrap: wrap; margin: 8px 0 12px;">
+        <span style="font-size: var(--text-sm);">
+            较上期 
+            <span class="{% if landlord_all_diff > 0 %}text-danger{% elif landlord_all_diff < 0 %}text-success{% endif %}" style="font-weight: 600;">
+                {% if landlord_all_diff > 0 %}↑{% elif landlord_all_diff < 0 %}↓{% endif %}
+                {{ landlord_all_diff|abs }} 度
+                ({% if landlord_all_pct > 0 %}+{% endif %}{{ landlord_all_pct }}%)
+            </span>
+        </span>
+        {% if landlord_all_status == 'up' and landlord_all_pct > 10 %}
+            <span class="badge badge-warning" style="font-size: var(--text-xs);">⚠️ 上涨较快，建议关注</span>
+        {% elif landlord_all_status == 'down' and landlord_all_pct > 10 %}
+            <span class="badge badge-success" style="font-size: var(--text-xs);">✅ 下降明显，节能有效</span>
+        {% endif %}
+    </div>
+
+    <!-- 明细条目 -->
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-light);">
+        <div>
+            <span style="font-size: var(--text-sm); color: var(--text-secondary);">🔌 公共用电</span>
+            <div style="display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;">
+                <span style="font-size: 20px; font-weight: 600; color: #d97706;">{{ public_total_cross }}</span>
+                <span style="font-size: var(--text-xs); color: var(--text-tertiary);">度</span>
+                <span style="font-size: var(--text-xs); {% if public_diff > 0 %}color: var(--color-danger);{% elif public_diff < 0 %}color: var(--color-success);{% endif %}">
+                    {% if public_diff > 0 %}↑{% elif public_diff < 0 %}↓{% endif %}{{ public_diff|abs }}
+                </span>
+                <span style="font-size: var(--text-xs); color: var(--text-tertiary);">¥{{ "%.2f"|format(public_total_cost) }}</span>
+            </div>
+        </div>
+        <div>
+            <span style="font-size: var(--text-sm); color: var(--text-secondary);">🏡 房东自住</span>
+            <div style="display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;">
+                <span style="font-size: 20px; font-weight: 600; color: #7c3aed;">{{ landlord_total_cross }}</span>
+                <span style="font-size: var(--text-xs); color: var(--text-tertiary);">度</span>
+                <span style="font-size: var(--text-xs); {% if landlord_diff > 0 %}color: var(--color-danger);{% elif landlord_diff < 0 %}color: var(--color-success);{% endif %}">
+                    {% if landlord_diff > 0 %}↑{% elif landlord_diff < 0 %}↓{% endif %}{{ landlord_diff|abs }}
+                </span>
+                <span style="font-size: var(--text-xs); color: var(--text-tertiary);">¥{{ "%.2f"|format(landlord_total_cost) }}</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+        <!-- ===== 右栏：租户承担（次要信息） ===== -->
+        <div style="padding: 20px 24px; background: #f0fdf4;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                <span style="font-size: 24px;">🏠</span>
+                <span style="font-weight: 600; color: var(--text-secondary);">租户承担</span>
+                <span style="font-size: var(--text-xs); color: var(--text-tertiary); background: #dcfce7; padding: 2px 10px; border-radius: 12px;">应收电费</span>
+            </div>
+
+            <div style="display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px;">
+                <span style="font-size: 32px; font-weight: 700; color: #16a34a;">{{ tenant_total_cross }}</span>
+                <span style="font-size: var(--text-base); color: var(--text-tertiary);">度</span>
+            </div>
+
+            <!-- 环比变化 -->
+            <div style="font-size: var(--text-sm); color: var(--text-secondary); margin-bottom: 8px;">
+                较上期 
+                <span class="{% if tenant_diff > 0 %}text-danger{% elif tenant_diff < 0 %}text-success{% endif %}" style="font-weight: 600;">
+                    {% if tenant_diff > 0 %}↑{% elif tenant_diff < 0 %}↓{% endif %}
+                    {{ tenant_diff|abs }} 度 ({% if tenant_pct > 0 %}+{% endif %}{{ tenant_pct }}%)
+                </span>
+                <span style="font-size: var(--text-xs); color: var(--text-tertiary); margin-left: 8px;">
+                    {% if tenant_diff > 0 %}可能因租客增加或用电增多{% else %}可能因租客减少或节能{% endif %}
+                </span>
+            </div>
+
+            <!-- 明细条目 -->
+            <div style="display: flex; gap: 20px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--border-light); font-size: var(--text-sm);">
+                <div>
+                    <span style="color: var(--text-secondary);">分户出租</span>
+                    <span style="font-weight: 600; color: #16a34a; margin-left: 4px;">{{ rental_total_cross }} 度</span>
+                </div>
+                <div>
+                    <span style="color: var(--text-secondary);">商铺</span>
+                    <span style="font-weight: 600; color: #2563eb; margin-left: 4px;">{{ shop_total_cross }} 度</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== 底部：分析建议 ===== -->
+    <div style="padding: 12px 24px; background: var(--color-gray-50); border-top: 1px solid var(--border-light); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px;">
+        {% if public_alert %}
+            <span style="display: flex; align-items: center; gap: 6px; color: var(--color-danger); font-size: var(--text-sm);">
+                ⚠️ {{ public_alert }}
+            </span>
+        {% else %}
+            <span style="color: var(--text-tertiary); font-size: var(--text-sm);">
+                💡 房东承担 = 公共用电 + 房东自住 | 租户承担 = 分户出租 + 商铺
+            </span>
+            <span style="color: var(--text-tertiary); font-size: var(--text-xs);">
+                🔄 数据与 {{ prev_start }}~{{ prev_end }} 对比
+            </span>
+        {% endif %}
+        <a href="{{ url_for('main.floor_stats', period='custom', start=start, end=end) }}" 
+           style="margin-left: auto; font-size: var(--text-sm); color: var(--color-primary); text-decoration: none;">
+            📊 查看详细楼层统计 →
+        </a>
+    </div>
 </div>
 
 <!-- 对账摘要条（原有逻辑，不变） -->
