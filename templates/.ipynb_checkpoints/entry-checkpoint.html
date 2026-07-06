@@ -1,76 +1,409 @@
 {% extends "base.html" %}
 
-{% block title %}抄表录入{% endblock %}
+{% block title %}批量抄表录入{% endblock %}
+
+{% block extra_head %}
+<style>
+/* ===== 页面专用样式 ===== */
+.entry-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    background: var(--color-gray-50);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-light);
+}
+
+.entry-toolbar .left-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.entry-toolbar .right-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* ===== 表格容器 ===== */
+.entry-table-wrapper {
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: 75vh;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    background: white;
+}
+
+/* ===== 表格核心样式 ===== */
+.entry-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: var(--text-sm);
+    min-width: 900px;
+}
+
+/* 固定列：楼层、房间、类型 */
+.entry-table th,
+.entry-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-light);
+    white-space: nowrap;
+    vertical-align: middle;
+    text-align: center;
+}
+
+.entry-table thead th {
+    background: #f1f3f5;
+    font-weight: 600;
+    color: var(--text-secondary);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    border-bottom: 2px solid var(--border-medium);
+    padding: 10px 8px;
+}
+
+/* ---- 固定前3列 ---- */
+.entry-table .col-floor {
+    position: sticky;
+    left: 0;
+    z-index: 5;
+    background: inherit;
+    min-width: 60px;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.entry-table .col-name {
+    position: sticky;
+    left: 68px;
+    z-index: 5;
+    background: inherit;
+    min-width: 110px;
+    font-weight: 600;
+    text-align: left;
+    padding-left: 12px;
+}
+
+.entry-table .col-type {
+    position: sticky;
+    left: 186px;
+    z-index: 5;
+    background: inherit;
+    min-width: 80px;
+}
+
+/* 确保表头固定列的背景色正确 */
+.entry-table thead .col-floor,
+.entry-table thead .col-name,
+.entry-table thead .col-type {
+    background: #f1f3f5;
+    z-index: 11;
+}
+
+/* ---- 行状态背景 ---- */
+.entry-table tbody tr.status-complete {
+    background: #f0fdf4;
+    border-left: 4px solid #22c55e;
+}
+.entry-table tbody tr.status-complete:hover {
+    background: #dcfce7;
+}
+
+.entry-table tbody tr.status-partial {
+    background: #fffbeb;
+    border-left: 4px solid #f59e0b;
+}
+.entry-table tbody tr.status-partial:hover {
+    background: #fef3c7;
+}
+
+.entry-table tbody tr.status-missing {
+    background: #fef2f2;
+    border-left: 4px solid #ef4444;
+}
+.entry-table tbody tr.status-missing:hover {
+    background: #fee2e2;
+}
+
+/* 左侧状态色条（用伪元素模拟） */
+.entry-table tbody tr {
+    position: relative;
+}
+.entry-table tbody tr::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    border-radius: 0 0 0 0;
+}
+.entry-table tbody tr.status-complete::before {
+    background: #22c55e;
+}
+.entry-table tbody tr.status-partial::before {
+    background: #f59e0b;
+}
+.entry-table tbody tr.status-missing::before {
+    background: #ef4444;
+}
+
+/* ---- 输入框样式 ---- */
+.entry-table td input[type="number"] {
+    width: 90px;
+    padding: 6px 4px;
+    border: 1.5px solid #e5e7eb;
+    border-radius: 4px;
+    font-size: 14px;
+    font-family: 'SF Mono', 'JetBrains Mono', monospace;
+    text-align: center;
+    transition: all 0.15s ease;
+    background: white;
+    outline: none;
+}
+
+.entry-table td input[type="number"]:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(74, 108, 247, 0.15);
+    background: white;
+    transform: scale(1.02);
+}
+
+.entry-table td input[type="number"].has-value {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+}
+
+.entry-table td input[type="number"].has-value:focus {
+    border-color: #059669;
+    box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15);
+}
+
+.entry-table td input[type="number"]::placeholder {
+    color: #b0b8c4;
+    font-size: 11px;
+    opacity: 0.8;
+}
+
+/* ---- 状态指示标签 ---- */
+.status-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.6;
+}
+.status-badge.complete {
+    background: #dcfce7;
+    color: #166534;
+}
+.status-badge.partial {
+    background: #fef3c7;
+    color: #92400e;
+}
+.status-badge.missing {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+/* ---- 类型标签（微调） ---- */
+.type-tag {
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--color-gray-100);
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+.type-tag.分户出租 {
+    background: #dbeafe;
+    color: #1e40af;
+}
+.type-tag.商铺 {
+    background: #fce7f3;
+    color: #9d174d;
+}
+.type-tag.公共用电 {
+    background: #fef3c7;
+    color: #92400e;
+}
+.type-tag.房东自住 {
+    background: #e0e7ff;
+    color: #3730a3;
+}
+
+/* ---- 统计信息 ---- */
+.entry-stats {
+    display: flex;
+    gap: 20px;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    padding: 4px 0;
+}
+.entry-stats span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.entry-stats .dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+.entry-stats .dot.green { background: #22c55e; }
+.entry-stats .dot.yellow { background: #f59e0b; }
+.entry-stats .dot.red { background: #ef4444; }
+
+/* ---- 响应式微调 ---- */
+@media (max-width: 768px) {
+    .entry-table td input[type="number"] {
+        width: 70px;
+        padding: 4px 2px;
+        font-size: 13px;
+    }
+    .entry-table .col-name {
+        min-width: 80px;
+        left: 50px;
+    }
+    .entry-table .col-type {
+        left: 138px;
+        min-width: 60px;
+    }
+    .entry-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .entry-toolbar .right-group {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
+}
+
+/* 打印优化 */
+@media print {
+    .entry-table-wrapper {
+        max-height: none;
+        overflow: visible;
+    }
+    .entry-table thead th {
+        position: static;
+    }
+    .entry-table .col-floor,
+    .entry-table .col-name,
+    .entry-table .col-type {
+        position: static;
+    }
+}
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <h1>📝 批量抄表录入</h1>
+    <p class="subtitle">快速录入所有房间的7个时间点读数，支持 Tab / Enter 高效导航</p>
 </div>
 
-<div class="entry-controls">
-    <form method="get" class="filter-form">
-        <label>日期：</label>
-        <input type="date" name="date" value="{{ reading_date }}" onchange="this.form.submit()">
-        <label>
-            <input type="checkbox" name="incomplete" value="1" {% if show_incomplete %}checked{% endif %} onchange="this.form.submit()">
-            仅显示未录完
-        </label>
-    </form>
-    <div class="legend">
-        <span>🟢 已录</span>
-        <span>✅ 完整</span>
-        <span>🟡 部分</span>
-        <span>🔴 未录</span>
+<!-- ===== 工具栏 ===== -->
+<div class="entry-toolbar">
+    <div class="left-group">
+        <form method="get" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <label style="font-weight: 500; color: var(--text-secondary);">📅 日期：</label>
+            <input type="date" name="date" value="{{ reading_date }}" onchange="this.form.submit()"
+                   style="padding: 6px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-medium); min-height: 40px;">
+            <label style="display: flex; align-items: center; gap: 4px; font-weight: 400; color: var(--text-secondary);">
+                <input type="checkbox" name="incomplete" value="1" {% if show_incomplete %}checked{% endif %} onchange="this.form.submit()">
+                仅显示未录完
+            </label>
+        </form>
+
+        <div class="entry-stats">
+            <span><span class="dot green"></span> 完整: {{ room_status.values() | select('equalto', 'complete') | list | length }}</span>
+            <span><span class="dot yellow"></span> 部分: {{ room_status.values() | select('equalto', 'partial') | list | length }}</span>
+            <span><span class="dot red"></span> 未录: {{ room_status.values() | select('equalto', 'missing') | list | length }}</span>
+        </div>
+    </div>
+
+    <div class="right-group">
+        <form method="post" action="{{ url_for('entry.copy_prev') }}" onsubmit="return confirm('确定要复制前一天的所有读数到 {{ reading_date }} 吗？已有读数不会被覆盖。');" style="display: inline;">
+            <input type="hidden" name="date" value="{{ reading_date }}">
+            <button type="submit" class="btn btn-secondary" style="min-height: 40px;">📋 复制前一天</button>
+        </form>
+        <span style="font-size: var(--text-xs); color: var(--text-tertiary);">
+            参考: {{ prev_date_str }}
+        </span>
     </div>
 </div>
 
-<form method="post" class="entry-form">
-    <div style="overflow-x: auto;">
-        <table class="entry-table">
+<!-- ===== 录入表单 ===== -->
+<form method="post" action="{{ url_for('entry.save_readings') }}" id="entryForm">
+    <input type="hidden" name="reading_date" value="{{ reading_date }}">
+
+    <div class="entry-table-wrapper">
+        <table class="entry-table" id="entryTable">
             <thead>
                 <tr>
-                    <th>楼层</th>
-                    <th>房间/电表</th>
-                    <th>类型</th>
-                    <th>00:00</th>
-                    <th>10:00</th>
-                    <th>12:00</th>
-                    <th>15:00</th>
-                    <th>18:00</th>
-                    <th>21:00</th>
-                    <th>24:00</th>
-                    <th>状态</th>
+                    <th class="col-floor">楼层</th>
+                    <th class="col-name">房间/电表</th>
+                    <th class="col-type">类型</th>
+                    {% for pt in points %}
+                    <th style="min-width: 85px; font-weight: 500; color: var(--text-primary);">
+                        {{ pt.point_name }}
+                        <span style="display: block; font-weight: 400; font-size: 10px; color: var(--text-tertiary);">参考: {{ prev_map.get((0, pt.id), '—') if prev_map else '—' }}</span>
+                    </th>
+                    {% endfor %}
+                    <th style="min-width: 80px;">状态</th>
                 </tr>
             </thead>
             <tbody>
                 {% for room in rooms %}
                 <tr class="status-{{ room_status.get(room.id, 'missing') }}">
-                    <td>{% if room.floor == 0 %}公共{% else %}{{ room.floor }}层{% endif %}</td>
-                    <td><strong>{{ room.name }}</strong></td>
-                    <td><span class="type-{{ room.room_type }}">{{ room.room_type }}</span></td>
+                    <td class="col-floor">
+                        {% if room.floor == 0 %}公共{% else %}{{ room.floor }}层{% endif %}
+                    </td>
+                    <td class="col-name">
+                        {{ room.name }}
+                        <span style="font-size: 10px; color: var(--text-tertiary); display: block; font-weight: 400;">
+                            ¥{{ room.price_per_kwh }}/度
+                        </span>
+                    </td>
+                    <td class="col-type">
+                        <span class="type-tag {{ room.room_type }}">{{ room.room_type }}</span>
+                    </td>
                     {% for pt in points %}
                     <td>
                         {% set key = (room.id, pt.id) %}
-                        {% if key in existing %}
+                        {% set current_val = existing_map.get(key) %}
+                        {% set prev_val = prev_map.get(key) %}
                         <input type="number"
                                name="reading_{{ room.id }}_{{ pt.id }}"
-                               value="{{ existing[key] }}"
-                               class="has-value"
+                               value="{{ current_val if current_val is not none else '' }}"
+                               placeholder="{% if prev_val is not none %}{{ prev_val }}{% else %}—{% endif %}"
                                step="0.01"
-                               tabindex="{{ loop.index }}">
-                        {% else %}
-                        <input type="number"
-                               name="reading_{{ room.id }}_{{ pt.id }}"
-                               placeholder="—"
-                               step="0.01"
-                               tabindex="{{ loop.index }}">
-                        {% endif %}
+                               class="{% if current_val is not none %}has-value{% endif %}"
+                               data-room="{{ room.id }}"
+                               data-point="{{ pt.id }}"
+                               autocomplete="off">
                     </td>
                     {% endfor %}
                     <td>
-                        {% if room_status.get(room.id) == 'complete' %}✅
-                        {% elif room_status.get(room.id) == 'partial' %}🟡
-                        {% else %}🔴{% endif %}
+                        {% set status = room_status.get(room.id, 'missing') %}
+                        <span class="status-badge {{ status }}">
+                            {% if status == 'complete' %}✅ 完整
+                            {% elif status == 'partial' %}🟡 部分
+                            {% else %}🔴 未录{% endif %}
+                        </span>
                     </td>
                 </tr>
                 {% endfor %}
@@ -78,20 +411,118 @@
         </table>
     </div>
 
-    <div class="form-actions">
-        <button type="submit" class="btn btn-primary">💾 保存并自动计算</button>
-        <span class="hint">💡 空白输入框不会覆盖已有数据；按 Tab 键横向切换，Enter 跳转下一行</span>
+    <!-- ===== 底部操作栏 ===== -->
+    <div class="form-actions" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 20px; gap: 12px;">
+        <div style="display: flex; gap: 12px; align-items: center;">
+            <button type="submit" class="btn btn-primary" style="padding: 10px 32px; font-size: var(--text-base);">💾 保存并自动计算</button>
+            <button type="reset" class="btn btn-secondary" onclick="return confirm('重置将清空当前输入框的内容，确认？');">↺ 重置当前修改</button>
+        </div>
+        <div style="font-size: var(--text-sm); color: var(--text-tertiary);">
+            💡 <kbd>Tab</kbd> 横向移动 · <kbd>Enter</kbd> 下移同列 · 空白不覆盖已有数据
+        </div>
     </div>
 </form>
 
+<!-- ===== 快捷键提示卡片 ===== -->
+<div class="card" style="background: var(--color-info-bg); border-color: var(--color-info); margin-top: 20px;">
+    <div style="display: flex; flex-wrap: wrap; gap: 12px 32px; font-size: var(--text-sm); color: var(--text-secondary);">
+        <div>🟢 <strong>绿色背景</strong> = 已有读数</div>
+        <div>⚪ <strong>白色背景</strong> = 待录入</div>
+        <div>📌 <strong>占位符</strong> = 前一天对应时间点读数（参考）</div>
+        <div>🔄 <strong>复制前一天</strong> = 一键填充所有空值（不会覆盖已有数据）</div>
+    </div>
+</div>
+
 <script>
-document.querySelectorAll('.entry-table input').forEach((input, idx, all) => {
-    input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
+(function() {
+    'use strict';
+
+    const table = document.getElementById('entryTable');
+    if (!table) return;
+
+    // 获取所有输入框（按 DOM 顺序：从左到右，从上到下）
+    const inputs = table.querySelectorAll('tbody input[type="number"]');
+    const rows = table.querySelectorAll('tbody tr');
+    const colsPerRow = rows.length > 0 ? rows[0].querySelectorAll('td input[type="number"]').length : 0;
+
+    // ===== 1. Tab 键：正常横向移动（浏览器默认行为） =====
+    // 但我们额外处理 Enter 键：下移同列
+
+    inputs.forEach((input, index) => {
+        input.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+
+                // 计算当前所在行和列
+                const currentRow = this.closest('tr');
+                const rowIndex = Array.from(rows).indexOf(currentRow);
+                const cells = currentRow.querySelectorAll('td input[type="number"]');
+                const colIndex = Array.from(cells).indexOf(this);
+
+                // 目标：下一行同一列
+                const nextRow = rows[rowIndex + 1];
+                if (nextRow) {
+                    const nextCells = nextRow.querySelectorAll('td input[type="number"]');
+                    if (nextCells[colIndex]) {
+                        nextCells[colIndex].focus();
+                        nextCells[colIndex].select();
+                    } else {
+                        // 如果下一行列数不同（极少情况），移到下一行第一个
+                        const firstInNext = nextRow.querySelector('td input[type="number"]');
+                        if (firstInNext) {
+                            firstInNext.focus();
+                            firstInNext.select();
+                        }
+                    }
+                } else {
+                    // 最后一行：保存？或者跳转到第一个输入框（循环）
+                    // 这里选择自动提交（可选）
+                    // 如果想自动提交，取消注释下面一行：
+                    // document.getElementById('entryForm').submit();
+                }
+            }
+
+            // Ctrl+Enter 快速保存
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                document.getElementById('entryForm').submit();
+            }
+        });
+
+        // 聚焦时自动选中全部内容，方便直接覆盖输入
+        input.addEventListener('focus', function() {
+            this.select();
+        });
+
+        // 当输入框有值变化时，添加标记
+        input.addEventListener('input', function() {
+            if (this.value.trim() !== '') {
+                this.classList.add('has-value');
+            } else {
+                this.classList.remove('has-value');
+            }
+        });
+    });
+
+    // ===== 2. 全局快捷键：Ctrl+S 保存 =====
+    document.addEventListener('keydown', function(e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 's') {
             e.preventDefault();
-            if (idx < all.length - 1) all[idx + 1].focus();
+            const form = document.getElementById('entryForm');
+            if (form) form.submit();
         }
     });
-});
+
+    // ===== 3. 重置确认（浏览器默认 reset 行为，我们加上二次确认） =====
+    const resetBtn = document.querySelector('button[type="reset"]');
+    if (resetBtn) {
+        resetBtn.addEventListener('click', function(e) {
+            if (!confirm('确定要重置当前页面所有未保存的输入吗？')) {
+                e.preventDefault();
+            }
+        });
+    }
+
+})();
 </script>
 {% endblock %}
