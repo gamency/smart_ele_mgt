@@ -521,28 +521,80 @@
 </div>
 {% endif %}
 
-<!-- 分户快捷入口 -->
-<div class="card">
-    <h3>🏠 分户快捷入口</h3>
-    <div class="room-search">
-        <input type="text" id="roomSearch" placeholder="搜索房间名称..." onkeyup="filterRooms()">
+<!-- ===== 分户快捷入口（卡片式设计） ===== -->
+<div class="card" style="padding: 0; overflow: hidden;">
+    <!-- 标题栏 -->
+    <div style="padding: 14px 20px; background: var(--color-gray-50); border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+        <div style="display: flex; align-items: center; gap: 12px;">
+            <span style="font-size: 18px;">🏠</span>
+            <h3 style="margin: 0; font-size: var(--text-base);">分户快捷入口</h3>
+            <span style="font-size: var(--text-xs); color: var(--text-tertiary); background: var(--color-gray-200); padding: 1px 10px; border-radius: 12px;">
+                {{ room_stats|length }} 个房间
+            </span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <input type="text" id="roomSearch" placeholder="🔍 搜索房间..." 
+                   style="padding: 5px 12px; border: 1.5px solid var(--border-light); border-radius: 8px; font-size: var(--text-sm); width: 160px; outline: none; transition: all 0.2s;"
+                   onfocus="this.style.borderColor='var(--color-primary)'" 
+                   onblur="this.style.borderColor='var(--border-light)'"
+                   onkeyup="filterRooms()">
+            <button onclick="toggleAllFloors()" style="background: none; border: 1.5px solid var(--border-light); border-radius: 8px; padding: 4px 14px; font-size: var(--text-xs); color: var(--text-secondary); cursor: pointer; transition: all 0.2s; min-height: 34px;">
+                <span id="toggleAllBtn">收起全部</span>
+            </button>
+        </div>
     </div>
-    <div class="floor-groups">
+
+    <!-- 楼层区域 -->
+    <div style="padding: 16px 20px;">
         {% for floor_data in floors_data %}
-        <div class="floor-group">
-            <div class="floor-header" onclick="toggleFloor(this)">
-                <span>{% if floor_data.floor == 0 %}🔌 公共设备{% else %}{{ floor_data.floor }}层{% endif %}</span>
-                <span style="font-size: var(--text-base); color: var(--text-secondary);">今日 {{ floor_data.total }} 度 ▼</span>
+        <div class="floor-group-card" data-floor="{{ floor_data.floor }}" style="margin-bottom: 16px;">
+
+            <!-- 楼层标题 -->
+            <div class="floor-header-card" onclick="toggleFloorCard(this)" 
+                 style="display: flex; align-items: center; gap: 10px; padding: 8px 0 10px 0; cursor: pointer; user-select: none; border-bottom: 2px solid var(--border-light);">
+                <span class="floor-arrow-card" style="font-size: 12px; color: var(--text-tertiary); transition: transform 0.25s;">▼</span>
+                <span style="font-weight: 600; font-size: var(--text-base); color: var(--text-secondary);">
+                    {% if floor_data.floor == 0 %}🔌 公共设备{% else %}{{ floor_data.floor }} 层{% endif %}
+                </span>
+                <span style="font-size: var(--text-xs); color: var(--text-tertiary); background: var(--color-gray-100); padding: 0 10px; border-radius: 12px; line-height: 20px;">
+                    {{ floor_data.rooms|length }} 个房间
+                </span>
+                <span style="font-size: var(--text-xs); color: var(--text-tertiary); margin-left: auto;">
+                    今日用电 <span style="font-weight: 600; color: var(--color-primary);">{{ floor_data.total }}</span> 度
+                </span>
             </div>
-            <div class="floor-rooms">
+
+            <!-- 房间卡片网格 -->
+            <div class="floor-rooms-card" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; padding-top: 12px; transition: all 0.3s ease;">
                 {% for item in room_stats %}
                 {% if item.room.floor == floor_data.floor %}
-                <a href="{{ url_for('room.detail', room_id=item.room.id) }}" class="room-link">
-                    <span class="room-name">{{ item.room.name }}</span>
-                    <span class="room-meta-inline">
-                        <span class="room-type room-type-{{ item.room.room_type }}">{{ item.room.room_type }}</span>
-                        <span class="room-kwh">{{ item.stat.cross_kwh }}度</span>
-                    </span>
+                <a href="{{ url_for('room.detail', room_id=item.room.id) }}" 
+                   class="room-card" data-room-name="{{ item.room.name }}"
+                   style="display: flex; flex-direction: column; padding: 12px 14px 10px; background: white; border: 1.5px solid var(--border-light); border-radius: 10px; text-decoration: none; color: var(--text-primary); transition: all 0.2s; position: relative; min-height: 100px;">
+                    
+                    <!-- 顶部：房间名 + 类型标签（右上角） -->
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                        <span style="font-weight: 600; font-size: var(--text-base); color: var(--text-primary);">
+                            {{ item.room.name }}
+                        </span>
+                        <span class="type-tag-card {{ item.room.room_type }}" 
+                              style="font-size: 10px; padding: 1px 10px; border-radius: 12px; font-weight: 500; white-space: nowrap; line-height: 20px; flex-shrink: 0; margin-left: 6px;">
+                            {{ item.room.room_type }}
+                        </span>
+                    </div>
+
+                    <!-- 中间：用电度数 -->
+                    <div style="flex: 1; display: flex; align-items: center; justify-content: center; padding: 6px 0 2px;">
+                        <span style="font-size: 24px; font-weight: 700; color: var(--color-primary);">
+                            {{ item.stat.cross_kwh }}
+                        </span>
+                        <span style="font-size: var(--text-xs); color: var(--text-tertiary); margin-left: 2px;">度</span>
+                    </div>
+
+                    <!-- 底部：电价 -->
+                    <div style="text-align: center; font-size: var(--text-xs); color: var(--text-tertiary); border-top: 1px dashed var(--border-light); padding-top: 4px; margin-top: 2px;">
+                        ¥{{ "%.2f"|format(item.room.price_per_kwh) }}/度
+                    </div>
                 </a>
                 {% endif %}
                 {% endfor %}
@@ -551,6 +603,225 @@
         {% endfor %}
     </div>
 </div>
+
+<!-- ===== 配套 CSS ===== -->
+<style>
+/* ===== 卡片样式 ===== */
+.room-card {
+    transition: all 0.2s ease;
+}
+.room-card:hover {
+    border-color: var(--color-primary) !important;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+.room-card:hover .room-card-arrow {
+    opacity: 1 !important;
+}
+
+/* 类型标签颜色（卡片版） */
+.type-tag-card.分户出租 {
+    background: #dbeafe;
+    color: #1e40af;
+}
+.type-tag-card.商铺 {
+    background: #fce7f3;
+    color: #9d174d;
+}
+.type-tag-card.公共用电 {
+    background: #fef3c7;
+    color: #92400e;
+}
+.type-tag-card.房东自住 {
+    background: #e0e7ff;
+    color: #3730a3;
+}
+.type-tag-card.空置 {
+    background: #f3f4f6;
+    color: #6b7280;
+}
+
+/* ===== 楼层折叠动画 ===== */
+.floor-header-card {
+    transition: background 0.15s;
+    border-radius: 6px;
+}
+.floor-header-card:hover {
+    background: var(--color-gray-50);
+    margin: 0 -8px;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+}
+
+.floor-header-card .floor-arrow-card {
+    transition: transform 0.25s ease;
+}
+.floor-header-card.collapsed .floor-arrow-card {
+    transform: rotate(-90deg);
+}
+
+.floor-rooms-card {
+    overflow: hidden;
+    transition: max-height 0.35s ease, opacity 0.3s ease, padding 0.25s ease;
+    max-height: 2000px;
+    opacity: 1;
+    padding-top: 12px;
+}
+.floor-rooms-card.hidden {
+    max-height: 0 !important;
+    opacity: 0;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    overflow: hidden;
+}
+
+/* ===== 响应式：手机端 ===== */
+@media (max-width: 640px) {
+    .floor-rooms-card {
+        grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)) !important;
+        gap: 8px;
+    }
+    .room-card {
+        padding: 10px 10px 8px !important;
+        min-height: 85px !important;
+    }
+    .room-card .type-tag-card {
+        font-size: 9px !important;
+        padding: 0 6px !important;
+        line-height: 18px !important;
+    }
+    .room-card .room-name {
+        font-size: var(--text-sm) !important;
+    }
+    .room-card .room-degree {
+        font-size: 20px !important;
+    }
+    .room-card .room-price {
+        font-size: 10px !important;
+    }
+    .floor-header-card {
+        font-size: var(--text-sm);
+    }
+    #roomSearch {
+        width: 120px !important;
+        font-size: var(--text-xs) !important;
+    }
+}
+
+/* ===== 搜索高亮 ===== */
+.room-card.matched {
+    border-color: var(--color-primary) !important;
+    background: var(--color-primary-bg) !important;
+}
+.room-card.hidden-card {
+    display: none !important;
+}
+</style>
+
+<!-- ===== JavaScript ===== -->
+<script>
+// ===== 房间搜索 =====
+function filterRooms() {
+    const keyword = document.getElementById('roomSearch').value.toLowerCase().trim();
+    const cards = document.querySelectorAll('.room-card');
+    let visibleCount = 0;
+
+    cards.forEach(card => {
+        const name = card.dataset.roomName.toLowerCase();
+        const match = !keyword || name.includes(keyword);
+        if (match) {
+            card.classList.remove('hidden-card');
+            card.classList.add('matched');
+            visibleCount++;
+        } else {
+            card.classList.add('hidden-card');
+            card.classList.remove('matched');
+        }
+    });
+
+    // 有搜索关键词时，自动展开所有楼层
+    if (keyword) {
+        document.querySelectorAll('.floor-rooms-card').forEach(el => {
+            el.classList.remove('hidden');
+        });
+        document.querySelectorAll('.floor-header-card').forEach(el => {
+            el.classList.remove('collapsed');
+        });
+        document.getElementById('toggleAllBtn').textContent = '展开全部';
+    } else {
+        // 移除搜索高亮
+        cards.forEach(card => {
+            card.classList.remove('matched');
+        });
+        // 恢复折叠状态（不自动改变）
+    }
+}
+
+// ===== 楼层折叠 =====
+function toggleFloorCard(header) {
+    const container = header.closest('.floor-group-card');
+    const body = container.querySelector('.floor-rooms-card');
+    const isCollapsed = body.classList.contains('hidden');
+
+    if (isCollapsed) {
+        body.classList.remove('hidden');
+        header.classList.remove('collapsed');
+    } else {
+        body.classList.add('hidden');
+        header.classList.add('collapsed');
+    }
+}
+
+// ===== 全部展开/收起 =====
+let allFloorsExpanded = true;
+
+function toggleAllFloors() {
+    const headers = document.querySelectorAll('.floor-header-card');
+    const bodies = document.querySelectorAll('.floor-rooms-card');
+    const btn = document.getElementById('toggleAllBtn');
+
+    allFloorsExpanded = !allFloorsExpanded;
+
+    bodies.forEach(body => {
+        if (allFloorsExpanded) {
+            body.classList.remove('hidden');
+        } else {
+            body.classList.add('hidden');
+        }
+    });
+
+    headers.forEach(header => {
+        if (allFloorsExpanded) {
+            header.classList.remove('collapsed');
+        } else {
+            header.classList.add('collapsed');
+        }
+    });
+
+    btn.textContent = allFloorsExpanded ? '收起全部' : '展开全部';
+
+    // 清空搜索框
+    const searchInput = document.getElementById('roomSearch');
+    if (!allFloorsExpanded) {
+        searchInput.value = '';
+        document.querySelectorAll('.room-card').forEach(card => {
+            card.classList.remove('hidden-card', 'matched');
+        });
+    }
+}
+
+// ===== 页面加载默认展开 =====
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.floor-rooms-card').forEach(el => {
+        el.classList.remove('hidden');
+    });
+    document.querySelectorAll('.floor-header-card').forEach(el => {
+        el.classList.remove('collapsed');
+    });
+});
+</script>
+<!-- ===== 分户快捷入口（卡片式设计） ===== -->
+
 
 <script>
 // 用电分布图
