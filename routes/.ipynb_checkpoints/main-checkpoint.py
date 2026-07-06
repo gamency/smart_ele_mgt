@@ -3,7 +3,8 @@ from models import db, Room, DailyStat, PowerCompanyBill
 from utils.calc import (
     get_building_stats, get_building_daily_totals_range, 
     get_floor_daily_totals, get_building_daily_total, get_period_stats,
-    get_homepage_reconciliation
+    get_homepage_reconciliation,
+    get_floor_period_stats  # ===== 新增导入 =====
 )
 from datetime import datetime, timedelta
 
@@ -45,18 +46,58 @@ def index():
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
     room_ids = [r.id for r in rooms]
 
-    # ==================== 核心：get_building_stats 现在返回两个不同的值 ====================
     building_data = get_building_stats(start, end)
 
-    # 跨期实际用电（真实抄表走字）
     total_cross = building_data['total_cross']
-    # 周期总用电（日总累计参考，含估算）
     total_system = building_data['total_system']
     total_exact = building_data['total_exact']
     total_estimated = building_data['total_estimated']
 
     room_stats_map = building_data['room_stats']
     room_cross_list = building_data['room_cross_list']
+
+    # ===== 分类统计（完整版） =====
+    rental_total_cross = 0
+    shop_total_cross = 0
+    public_total_cross = 0
+    landlord_total_cross = 0
+
+    for item in room_cross_list:
+        rtype = item['room'].room_type
+        if rtype == '分户出租':
+            rental_total_cross += item['cross_kwh']
+        elif rtype == '商铺':
+            shop_total_cross += item['cross_kwh']
+        elif rtype == '公共用电':
+            public_total_cross += item['cross_kwh']
+        elif rtype == '房东自住':
+            landlord_total_cross += item['cross_kwh']
+
+    rental_total_cross = round(rental_total_cross, 2)
+    shop_total_cross = round(shop_total_cross, 2)
+    public_total_cross = round(public_total_cross, 2)
+    landlord_total_cross = round(landlord_total_cross, 2)
+
+    tenant_total_cross = round(rental_total_cross + shop_total_cross, 2)
+    landlord_all_total = round(public_total_cross + landlord_total_cross, 2)
+
+    # 公共占比（基于租户+公共，不含房东自住，因为房东自住是房东自己的事）
+    total_for_ratio = tenant_total_cross + public_total_cross
+    public_ratio = (public_total_cross / total_for_ratio * 100) if total_for_ratio > 0 else 0
+
+    # 公共用电总电费（用于表格合计）
+    public_total_cost = sum(
+        item['cross_kwh'] * item['room'].price_per_kwh 
+        for item in room_cross_list if item['room'].room_type == '公共用电'
+    )
+    public_total_cost = round(public_total_cost, 2)
+
+    # ===== 新增：公共用电总电费（用于表格合计） =====
+    public_total_cost = sum(
+        item['cross_kwh'] * item['room'].price_per_kwh 
+        for item in room_cross_list if item['room'].room_type == '公共用电'
+    )
+    public_total_cost = round(public_total_cost, 2)
 
     # 组装 room_stats_list（模板需要 room 对象）
     room_stats_list = []
@@ -74,9 +115,9 @@ def index():
     )
     total_cost = round(total_cost, 2)
 
-    # 供电局对账 — 穷尽所有情况
+    # 供电局对账
     recon = get_homepage_reconciliation(start, end)
-    power_kwh = recon['power_kwh']  # 可能为 None
+    power_kwh = recon['power_kwh']
 
     diff = 0
     diff_pct = 0
@@ -89,12 +130,11 @@ def index():
         elif diff_pct > 5:
             diff_status = 'warning'
 
-    # 环比（用跨期实际用电）
+    # 环比
     prev_period_days = (end - start).days + 1
     prev_end = start - timedelta(days=1)
     prev_start = prev_end - timedelta(days=prev_period_days - 1)
 
-    # 环比也用批量查询
     prev_building_data = get_building_stats(prev_start, prev_end)
     prev_cross = prev_building_data['total_cross']
     prev_stats_map = prev_building_data['room_stats']
@@ -103,7 +143,7 @@ def index():
     if prev_cross > 0:
         total_change_pct = round((total_cross - prev_cross) / prev_cross * 100, 1)
 
-    # 异常预警（复用已有数据，不重新查询）
+    # 异常预警
     alerts = []
     for item in room_stats_list:
         r = item['room']
@@ -123,7 +163,7 @@ def index():
                     'prev': prev_cross_room
                 })
 
-    # 楼层数据 - 1次查询获取所有楼层
+    # 楼层数据
     floor_totals = get_floor_daily_totals(today)
     floor_nums = sorted(set(r.floor for r in rooms))
     floors_data = []
@@ -146,7 +186,7 @@ def index():
         daily_labels.append(d.strftime('%m-%d'))
         daily_values.append(daily_totals_map.get(d, 0))
 
-    # 公共用电（复用已有数据）
+    # 公共用电
     public_rooms = [r for r in rooms if r.room_type == '公共用电']
     public_stats = []
     for r in public_rooms:
@@ -200,23 +240,71 @@ def index():
                          usage_distribution=usage_distribution,
                          start=start,
                          end=end,
-                         period=period)
+                         period=period,
+                         # ===== 新增变量 =====
+                         rental_total_cross=rental_total_cross,
+                         public_total_cross=public_total_cross,
+                         public_ratio=public_ratio,
+                         public_total_cost=public_total_cost,
+                         landlord_total_cross=landlord_total_cross,
+                         tenant_total_cross=tenant_total_cross,
+                         shop_total_cross=shop_total_cross)
 
 
 @bp.route('/floor_stats')
 def floor_stats():
-    period = request.args.get('period', 'month')
+    period = request.args.get('period', 'today')
     start, end = get_period_dates(period, request)
     today = datetime.now().date()
+
+    # 获取楼层统计
+    floor_totals = get_floor_period_stats(start, end)
+
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
+    building_data = get_building_stats(start, end)
+    room_stats_map = building_data['room_stats']
+    room_cross_list = building_data['room_cross_list']
 
-    # 1次查询获取所有楼层今日数据
-    floor_totals = get_floor_daily_totals(today)
+    # ===== 重新设计分类统计 =====
+    # 租户承担：分户出租 + 商铺
+    rental_total = 0      # 分户出租
+    shop_total = 0        # 商铺
+    public_total = 0      # 公共用电
+    landlord_total = 0    # 房东自住
 
-    # 1次查询获取所有房间今日统计
-    today_stats = get_building_stats(today, today)
-    room_stats_map = today_stats['room_stats']
+    for item in room_cross_list:
+        rtype = item['room'].room_type
+        if rtype == '分户出租':
+            rental_total += item['cross_kwh']
+        elif rtype == '商铺':
+            shop_total += item['cross_kwh']
+        elif rtype == '公共用电':
+            public_total += item['cross_kwh']
+        elif rtype == '房东自住':
+            landlord_total += item['cross_kwh']
+        # 其他类型（如"其他"）可以归入"其他"或忽略
 
+    rental_total = round(rental_total, 2)
+    shop_total = round(shop_total, 2)
+    public_total = round(public_total, 2)
+    landlord_total = round(landlord_total, 2)
+
+    # 租户承担合计 = 分户出租 + 商铺
+    tenant_total = round(rental_total + shop_total, 2)
+
+    # 房东承担合计 = 公共用电 + 房东自住
+    landlord_all_total = round(public_total + landlord_total, 2)
+
+    # 整栋总用电 = 租户承担 + 房东承担
+    building_total = round(tenant_total + landlord_all_total, 2)
+
+    # 用于饼图：租户承担（细分为出租和商铺）、公共用电、房东自住
+    pie_labels = ['分户出租', '商铺', '公共用电', '房东自住']
+    pie_values = [rental_total, shop_total, public_total, landlord_total]
+    pie_colors = ['rgba(46, 204, 113, 0.8)', 'rgba(52, 152, 219, 0.8)', 
+                  'rgba(243, 156, 18, 0.8)', 'rgba(155, 89, 182, 0.8)']
+
+    # 楼层明细数据（保持不变）
     floor_nums = sorted(set(r.floor for r in rooms))
     floors_data = []
     for floor in floor_nums:
@@ -231,14 +319,20 @@ def floor_stats():
             'rooms': room_details
         })
 
-    total_today = get_building_daily_total(today)
-
     return render_template('floor_stats.html',
                          floors_data=floors_data,
-                         total_today=total_today,
-                         start=start, 
-                         end=end, 
+                         today=today,
+                         start=start,
+                         end=end,
                          period=period,
-                         today=today)
-
-
+                         # 分类统计
+                         building_total=building_total,
+                         tenant_total=tenant_total,
+                         rental_total=rental_total,
+                         shop_total=shop_total,
+                         public_total=public_total,
+                         landlord_total=landlord_total,
+                         landlord_all_total=landlord_all_total,
+                         pie_labels=pie_labels,
+                         pie_values=pie_values,
+                         pie_colors=pie_colors)

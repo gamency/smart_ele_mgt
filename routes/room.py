@@ -37,15 +37,14 @@ def get_period_dates(period, request_obj):
 @bp.route('/<int:room_id>')
 def detail(room_id):
     room = Room.query.get_or_404(room_id)
+    all_rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()  # 新增
 
     period = request.args.get('period', 'month')
     start, end = get_period_dates(period, request)
     today = datetime.now().date()
 
-    # 用优化版获取周期统计
     stats = get_period_stats(room_id, start, end)
 
-    # 环比
     prev_period_days = (end - start).days + 1
     prev_end = start - timedelta(days=1)
     prev_start = prev_end - timedelta(days=prev_period_days - 1)
@@ -55,16 +54,13 @@ def detail(room_id):
     if prev_stats['total_kwh'] > 0:
         change_pct = round((stats['total_kwh'] - prev_stats['total_kwh']) / prev_stats['total_kwh'] * 100, 1)
 
-    # 跨期实际用电 - 用优化版
     cross_kwh, first_info, last_info, days_span = get_cross_period_usage_fast(room_id, start, end)
 
-    # 差异提示
     cross_diff_warning = False
     if stats['cross_kwh'] > 0 and stats['total_kwh'] > 0:
         diff_ratio = abs(stats['cross_kwh'] - stats['total_kwh']) / stats['cross_kwh'] * 100
         cross_diff_warning = diff_ratio > 20
 
-    # ==================== 优化：批量获取日期范围内的所有 DailyStat ====================
     all_stats = DailyStat.query.filter(
         DailyStat.room_id == room_id,
         DailyStat.stat_date >= start,
@@ -72,7 +68,6 @@ def detail(room_id):
     ).all()
     stat_map = {s.stat_date: s for s in all_stats}
 
-    # 批量获取日期范围内的所有读数
     all_readings = MeterReading.query.filter(
         MeterReading.room_id == room_id,
         MeterReading.reading_date >= start,
@@ -95,7 +90,6 @@ def detail(room_id):
         stat = stat_map.get(current)
         readings = readings_map.get(current, {})
 
-        # 漏抄天：total_kwh 传 None，不显示估算值
         day_info = {
             'date': current,
             'readings': readings,
@@ -106,7 +100,6 @@ def detail(room_id):
         }
         daily_data.append(day_info)
 
-        # 累计折线：只添加有真实数据的天（非 missing）
         if stat and stat.status != 'missing':
             cumulative_data.append({
                 'date': current.strftime('%m-%d'),
@@ -131,6 +124,7 @@ def detail(room_id):
 
     return render_template('room_detail.html',
                          room=room,
+                         all_rooms=all_rooms,  # 新增
                          stats=stats,
                          prev_stats=prev_stats,
                          change_pct=change_pct,
@@ -157,7 +151,6 @@ def export_bill(room_id):
 
     stats = get_period_stats(room_id, start, end)
 
-    # 批量获取
     all_stats = DailyStat.query.filter(
         DailyStat.room_id == room_id,
         DailyStat.stat_date >= start,

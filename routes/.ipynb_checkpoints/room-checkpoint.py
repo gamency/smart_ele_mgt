@@ -1,39 +1,50 @@
 from flask import Blueprint, render_template, request, send_file
 from models import db, Room, MeterReading, MeterPoint, DailyStat
-from utils.calc import get_period_stats, get_readings_for_date, get_cross_period_usage
+from utils.calc import get_period_stats, get_readings_for_date, get_cross_period_usage_fast
 from utils.export import export_room_bill
 from datetime import datetime, timedelta
+from sqlalchemy import func
 import io
 
 bp = Blueprint('room', __name__, url_prefix='/room')
 
-@bp.route('/<int:room_id>')
-def detail(room_id):
-    print("*******************room id",room_id)
-    room = Room.query.get_or_404(room_id)
 
-    period = request.args.get('period', 'month')
+def get_period_dates(period, request_obj):
+    """统一处理周期参数"""
     today = datetime.now().date()
 
     if period == 'today':
-        start = end = today
+        return today, today
     elif period == 'week':
-        start = today - timedelta(days=today.weekday())
-        end = today
+        return today - timedelta(days=today.weekday()), today
     elif period == 'month':
-        start = today.replace(day=1)
-        end = today
+        return today.replace(day=1), today
     elif period == 'last_month':
         last_month = today.replace(day=1) - timedelta(days=1)
-        start = last_month.replace(day=1)
-        end = last_month
+        return last_month.replace(day=1), last_month
     else:
-        start = datetime.strptime(request.args.get('start', today.strftime('%Y-%m-%d')), '%Y-%m-%d').date()
-        end = datetime.strptime(request.args.get('end', today.strftime('%Y-%m-%d')), '%Y-%m-%d').date()
+        start = datetime.strptime(
+            request_obj.args.get('start', today.strftime('%Y-%m-%d')), 
+            '%Y-%m-%d'
+        ).date()
+        end = datetime.strptime(
+            request_obj.args.get('end', today.strftime('%Y-%m-%d')), 
+            '%Y-%m-%d'
+        ).date()
+        return start, end
+
+
+@bp.route('/<int:room_id>')
+def detail(room_id):
+    room = Room.query.get_or_404(room_id)
+    all_rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()  # 新增
+
+    period = request.args.get('period', 'month')
+    start, end = get_period_dates(period, request)
+    today = datetime.now().date()
 
     stats = get_period_stats(room_id, start, end)
 
-    # 环比
     prev_period_days = (end - start).days + 1
     prev_end = start - timedelta(days=1)
     prev_start = prev_end - timedelta(days=prev_period_days - 1)
@@ -43,14 +54,30 @@ def detail(room_id):
     if prev_stats['total_kwh'] > 0:
         change_pct = round((stats['total_kwh'] - prev_stats['total_kwh']) / prev_stats['total_kwh'] * 100, 1)
 
-    # 跨期实际用电
-    cross_kwh, first_info, last_info, days_span = get_cross_period_usage(room_id, start, end)
+    cross_kwh, first_info, last_info, days_span = get_cross_period_usage_fast(room_id, start, end)
 
-    # 差异提示
     cross_diff_warning = False
     if stats['cross_kwh'] > 0 and stats['total_kwh'] > 0:
         diff_ratio = abs(stats['cross_kwh'] - stats['total_kwh']) / stats['cross_kwh'] * 100
         cross_diff_warning = diff_ratio > 20
+
+    all_stats = DailyStat.query.filter(
+        DailyStat.room_id == room_id,
+        DailyStat.stat_date >= start,
+        DailyStat.stat_date <= end
+    ).all()
+    stat_map = {s.stat_date: s for s in all_stats}
+
+    all_readings = MeterReading.query.filter(
+        MeterReading.room_id == room_id,
+        MeterReading.reading_date >= start,
+        MeterReading.reading_date <= end
+    ).all()
+    readings_map = {}
+    for r in all_readings:
+        if r.reading_date not in readings_map:
+            readings_map[r.reading_date] = {}
+        readings_map[r.reading_date][r.point_id] = r.reading_value
 
     daily_data = []
     cumulative_data = []
@@ -60,20 +87,20 @@ def detail(room_id):
     points = MeterPoint.query.order_by(MeterPoint.sort_order).all()
 
     while current <= end:
-        stat = DailyStat.query.filter_by(room_id=room_id, stat_date=current).first()
-        readings = get_readings_for_date(room_id, current)
+        stat = stat_map.get(current)
+        readings = readings_map.get(current, {})
 
         day_info = {
             'date': current,
             'readings': readings,
-            'total_kwh': stat.total_kwh if stat else 0,
-            'total_cost': stat.total_cost if stat else 0,
+            'total_kwh': stat.total_kwh if stat and stat.status != 'missing' else None,
+            'total_cost': stat.total_cost if stat and stat.status != 'missing' else None,
             'status': stat.status if stat else 'missing',
             'estimation_note': stat.estimation_note if stat else ''
         }
         daily_data.append(day_info)
 
-        if stat:
+        if stat and stat.status != 'missing':
             cumulative_data.append({
                 'date': current.strftime('%m-%d'),
                 'cumulative': stat.cumulative_kwh,
@@ -97,6 +124,7 @@ def detail(room_id):
 
     return render_template('room_detail.html',
                          room=room,
+                         all_rooms=all_rooms,  # 新增
                          stats=stats,
                          prev_stats=prev_stats,
                          change_pct=change_pct,
@@ -114,6 +142,7 @@ def detail(room_id):
                          points=points,
                          view=view)
 
+
 @bp.route('/<int:room_id>/export')
 def export_bill(room_id):
     room = Room.query.get_or_404(room_id)
@@ -122,11 +151,29 @@ def export_bill(room_id):
 
     stats = get_period_stats(room_id, start, end)
 
+    all_stats = DailyStat.query.filter(
+        DailyStat.room_id == room_id,
+        DailyStat.stat_date >= start,
+        DailyStat.stat_date <= end
+    ).all()
+    stat_map = {s.stat_date: s for s in all_stats}
+
+    all_readings = MeterReading.query.filter(
+        MeterReading.room_id == room_id,
+        MeterReading.reading_date >= start,
+        MeterReading.reading_date <= end
+    ).all()
+    readings_map = {}
+    for r in all_readings:
+        if r.reading_date not in readings_map:
+            readings_map[r.reading_date] = {}
+        readings_map[r.reading_date][r.point_id] = r.reading_value
+
     readings_data = []
     current = start
     while current <= end:
-        stat = DailyStat.query.filter_by(room_id=room_id, stat_date=current).first()
-        readings = get_readings_for_date(room_id, current)
+        stat = stat_map.get(current)
+        readings = readings_map.get(current, {})
         readings_data.append({
             'date': current,
             'readings': readings,
@@ -149,8 +196,10 @@ def export_bill(room_id):
         download_name=f'{room.name}_{start}_至_{end}_用电账单.xlsx'
     )
 
+
 @bp.route('/api/recalculate/<int:room_id>', methods=['POST'])
 def recalculate(room_id):
+    from utils.calc import recalculate_from_date
     from_date = request.json.get('from_date')
     recalculate_from_date(room_id, datetime.strptime(from_date, '%Y-%m-%d').date())
     return {'status': 'ok'}

@@ -882,3 +882,15 @@ def get_homepage_reconciliation(start_date, end_date):
             'status': 'no_data',
             'bill_match_type': None
         }
+
+def get_floor_period_stats(start_date, end_date):
+    """按楼层统计时间段内的总用电（日累计总和）"""
+    results = db.session.query(
+        Room.floor,
+        func.coalesce(func.sum(DailyStat.total_kwh), 0).label('total')
+    ).outerjoin(DailyStat, Room.id == DailyStat.room_id) \
+     .filter(Room.status == 'active',
+             DailyStat.stat_date >= start_date,
+             DailyStat.stat_date <= end_date) \
+     .group_by(Room.floor).all()
+    return {r.floor: round(float(r.total), 2) for r in results}

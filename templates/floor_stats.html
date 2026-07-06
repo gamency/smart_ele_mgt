@@ -4,27 +4,101 @@
 
 {% block content %}
 <div class="page-header">
-    <h1>🏢 楼层统计 - {{ today }}</h1>
+    <h1>🏢 楼层用电统计</h1>
+    <p class="subtitle">查看各楼层在选定时间段内的用电情况</p>
 </div>
 
-<div class="stats-grid">
-    <div class="stat-card">
-        <div class="stat-label">今日整栋总用电</div>
-        <div class="stat-value">{{ total_today }} <small>度</small></div>
+<!-- 时间筛选 -->
+<div class="filter-bar" style="margin-bottom: var(--space-5);">
+    <form method="get" action="{{ url_for('main.floor_stats') }}" class="filter-form">
+        <select name="period" onchange="this.form.submit()" style="min-width: 120px;">
+            <option value="today" {% if period == 'today' %}selected{% endif %}>今日</option>
+            <option value="week" {% if period == 'week' %}selected{% endif %}>本周</option>
+            <option value="month" {% if period == 'month' %}selected{% endif %}>本月</option>
+            <option value="last_month" {% if period == 'last_month' %}selected{% endif %}>上月</option>
+            <option value="custom" {% if period == 'custom' %}selected{% endif %}>自定义</option>
+        </select>
+        {% if period == 'custom' %}
+        <input type="date" name="start" value="{{ start }}" required>
+        <span style="color: var(--text-tertiary);">至</span>
+        <input type="date" name="end" value="{{ end }}" required>
+        <button type="submit" class="btn btn-primary">查询</button>
+        {% endif %}
+        <span class="period-label">{{ start }} 至 {{ end }}</span>
+    </form>
+</div>
+
+<!-- ===== 重新设计的统计卡片（4卡片 + 明细说明） ===== -->
+<div class="stats-grid" style="grid-template-columns: repeat(4, 1fr); gap: 16px;">
+    <!-- 卡片1：整栋总用电 -->
+    <div class="stat-card card-primary">
+        <div class="card-header">
+            <span class="card-title">📊 整栋总用电</span>
+        </div>
+        <div class="card-value">{{ building_total }} <small>度</small></div>
+        <div class="card-desc">{{ start }} ~ {{ end }}</div>
+    </div>
+
+    <!-- 卡片2：租户承担（合并显示） -->
+    <div class="stat-card card-success">
+        <div class="card-header">
+            <span class="card-title">🏠 租户承担</span>
+        </div>
+        <div class="card-value">{{ tenant_total }} <small>度</small></div>
+        <div class="card-desc">
+            分户出租 {{ rental_total }} 度 | 商铺 {{ shop_total }} 度
+        </div>
+    </div>
+
+    <!-- 卡片3：公共用电（房东承担） -->
+    <div class="stat-card card-warning">
+        <div class="card-header">
+            <span class="card-title">🔌 公共用电</span>
+        </div>
+        <div class="card-value">{{ public_total }} <small>度</small></div>
+        <div class="card-desc">电梯、楼道灯、充电桩等</div>
+    </div>
+
+    <!-- 卡片4：房东自住 -->
+    <div class="stat-card card-purple">
+        <div class="card-header">
+            <span class="card-title">🏡 房东自住</span>
+        </div>
+        <div class="card-value">{{ landlord_total }} <small>度</small></div>
+        <div class="card-desc">房东自家用电</div>
     </div>
 </div>
 
+<!-- 统计说明 -->
+<div class="card" style="background: var(--color-info-bg); border-color: var(--color-info); margin: var(--space-4) 0;">
+    <div style="display: flex; gap: 2rem; flex-wrap: wrap; font-size: var(--text-sm);">
+        <div><span style="font-weight: 600;">✅ 租户承担</span> = 分户出租 + 商铺（应向租户收取）</div>
+        <div><span style="font-weight: 600;">📌 房东承担</span> = 公共用电 + 房东自住</div>
+        <div><span style="font-weight: 600;">📊 校验</span> 整栋 {{ building_total }} = 租户 {{ tenant_total }} + 房东 {{ landlord_all_total }}</div>
+    </div>
+</div>
+
+<!-- 楼层柱状图 -->
 <div class="card">
-    <h3>楼层用电对比</h3>
+    <h3>📊 各楼层用电对比</h3>
     <canvas id="floorChart" height="80"></canvas>
 </div>
 
+<!-- 类型饼图（4分类） -->
+<div class="card">
+    <h3>🍩 用电类型分布</h3>
+    <div style="max-width: 400px; margin: 0 auto;">
+        <canvas id="typePieChart" height="200"></canvas>
+    </div>
+</div>
+
+<!-- 各楼层明细（保持不变） -->
 {% for floor_data in floors_data %}
 <div class="card">
-    <h3>{% if floor_data.floor == '公共' %}🔌 公共设备{% else %}{{ floor_data.floor }}层{% endif %} - 今日 {{ floor_data.total }} 度</h3>
+    <h3>{% if floor_data.floor == 0 %}🔌 公共设备{% else %}{{ floor_data.floor }}层{% endif %} - 总计 {{ floor_data.total }} 度</h3>
     <table class="data-table">
         <thead>
-            <tr><th>电表名称</th><th>类型</th><th>今日用电</th><th>操作</th></tr>
+            <tr><th>电表名称</th><th>类型</th><th>用电量（度）</th><th>操作</th></tr>
         </thead>
         <tbody>
             {% for item in floor_data.rooms %}
@@ -41,29 +115,70 @@
 {% endfor %}
 
 <script>
+// 楼层柱状图
 const floorCtx = document.getElementById('floorChart');
 if (floorCtx) {
+    const labels = {{ floors_data | map(attribute='floor') | list | tojson }};
+    const values = {{ floors_data | map(attribute='total') | list | tojson }};
+    const colors = [
+        'rgba(156, 39, 176, 0.7)',
+        'rgba(231, 76, 60, 0.7)',
+        'rgba(52, 152, 219, 0.7)',
+        'rgba(46, 204, 113, 0.7)',
+        'rgba(243, 156, 18, 0.7)',
+        'rgba(26, 188, 156, 0.7)'
+    ];
     new Chart(floorCtx, {
         type: 'bar',
         data: {
-            labels: {{ floors_data | map(attribute='floor') | list | tojson }},
+            labels: labels.map(l => l === 0 ? '公共' : l + '层'),
             datasets: [{
-                label: '今日用电（度）',
-                data: {{ floors_data | map(attribute='total') | list | tojson }},
-                backgroundColor: [
-                    'rgba(231, 76, 60, 0.7)',
-                    'rgba(52, 152, 219, 0.7)',
-                    'rgba(46, 204, 113, 0.7)',
-                    'rgba(243, 156, 18, 0.7)',
-                    'rgba(155, 89, 182, 0.7)',
-                    'rgba(26, 188, 156, 0.7)'
-                ]
+                label: '用电量（度）',
+                data: values,
+                backgroundColor: colors.slice(0, labels.length),
+                borderColor: colors.slice(0, labels.length).map(c => c.replace('0.7', '1')),
+                borderWidth: 1
             }]
         },
         options: {
             responsive: true,
             plugins: { legend: { display: false } },
             scales: { y: { beginAtZero: true } }
+        }
+    });
+}
+
+// 类型饼图
+const pieCtx = document.getElementById('typePieChart');
+if (pieCtx) {
+    const labels = {{ pie_labels | tojson }};
+    const values = {{ pie_values | tojson }};
+    const colors = {{ pie_colors | tojson }};
+    new Chart(pieCtx, {
+        type: 'doughnut',
+        data: {
+            labels: labels,
+            datasets: [{
+                data: values,
+                backgroundColor: colors,
+                borderColor: colors.map(c => c.replace('0.8', '1')),
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: { position: 'bottom', labels: { font: { size: 14 } } },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            let total = context.dataset.data.reduce((a, b) => a + b, 0);
+                            let percentage = ((context.parsed / total) * 100).toFixed(1);
+                            return context.label + ': ' + context.parsed + ' 度 (' + percentage + '%)';
+                        }
+                    }
+                }
+            }
         }
     });
 }

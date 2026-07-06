@@ -101,9 +101,19 @@
 {% endblock %}
 
 {% block content %}
-<div class="page-header">
-    <h1>🏠 {{ room.name }} 用电详情</h1>
-    <div class="room-meta">
+<div class="page-header" style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+    <h1 style="margin: 0;">🏠 {{ room.name }} 用电详情</h1>
+    <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <label style="font-size: var(--text-sm); color: var(--text-secondary);">切换房间：</label>
+        <select onchange="location.href='/room/' + this.value" style="padding: 0.4rem 0.8rem; border-radius: var(--radius-sm); border: 1px solid var(--border-medium);">
+            {% for r in all_rooms %}
+                <option value="{{ r.id }}" {% if r.id == room.id %}selected{% endif %}>
+                    {{ r.name }} ({{ '公共' if r.floor == 0 else r.floor ~ '层' }})
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="room-meta" style="margin-left: auto;">
         <span>{% if room.floor == 0 %}公共设备{% else %}{{ room.floor }}层{% endif %}</span>
         <span class="type-{{ room.room_type }}">{{ room.room_type }}</span>
         <span>电价：¥{{ room.price_per_kwh }}/度</span>
