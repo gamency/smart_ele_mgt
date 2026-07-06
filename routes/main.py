@@ -42,13 +42,13 @@ def index():
     start, end = get_period_dates(period)
     today = datetime.now().date()
 
-    # 获取所有房间（1次查询）
+    # 获取所有房间
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
     room_ids = [r.id for r in rooms]
 
     building_data = get_building_stats(start, end)
 
-    total_cross = building_data['total_cross']
+    total_cross = building_data['total_cross']  # 可能是 None
     total_system = building_data['total_system']
     total_exact = building_data['total_exact']
     total_estimated = building_data['total_estimated']
@@ -56,20 +56,24 @@ def index():
     room_stats_map = building_data['room_stats']
     room_cross_list = building_data['room_cross_list']
 
-    # ===== 分类统计（本期） =====
+    # ===== 分类统计（本期）- 处理 None =====
     rental_total_cross = 0
     shop_total_cross = 0
     public_total_cross = 0
     landlord_total_cross = 0
-
-    # ===== 电费统计（基于实际电价） =====
     public_total_cost = 0
     landlord_total_cost = 0
     landlord_all_cost = 0
+    has_valid_cross = False
 
     for item in room_cross_list:
-        rtype = item['room'].room_type
         cross_kwh = item['cross_kwh']
+        # 跳过 None 值
+        if cross_kwh is None:
+            continue
+        
+        has_valid_cross = True
+        rtype = item['room'].room_type
         price = item['room'].price_per_kwh
         
         if rtype == '分户出租':
@@ -112,15 +116,18 @@ def index():
     prev_landlord_total = 0
 
     for item in prev_room_cross_list:
+        cross_kwh = item['cross_kwh']
+        if cross_kwh is None:
+            continue
         rtype = item['room'].room_type
         if rtype == '分户出租':
-            prev_rental_total += item['cross_kwh']
+            prev_rental_total += cross_kwh
         elif rtype == '商铺':
-            prev_shop_total += item['cross_kwh']
+            prev_shop_total += cross_kwh
         elif rtype == '公共用电':
-            prev_public_total += item['cross_kwh']
+            prev_public_total += cross_kwh
         elif rtype == '房东自住':
-            prev_landlord_total += item['cross_kwh']
+            prev_landlord_total += cross_kwh
 
     prev_rental_total = round(prev_rental_total, 2)
     prev_shop_total = round(prev_shop_total, 2)
@@ -151,7 +158,7 @@ def index():
     elif public_status == 'down' and public_pct > 10:
         public_alert = f'公共用电环比下降 {abs(public_pct)}%，可能是部分公共设备停用或节能措施见效。'
 
-    # 组装 room_stats_list（模板需要 room 对象）
+    # 组装 room_stats_list
     room_stats_list = []
     for r in rooms:
         stat = room_stats_map.get(r.id, {
@@ -160,11 +167,11 @@ def index():
         })
         room_stats_list.append({'room': r, 'stat': stat})
 
-    # 周期总电费（所有房间）
-    total_cost = sum(
-        item['cross_kwh'] * item['room'].price_per_kwh 
-        for item in room_cross_list
-    )
+    # 周期总电费（所有房间）- 跳过 None
+    total_cost = 0
+    for item in room_cross_list:
+        if item['cross_kwh'] is not None:
+            total_cost += item['cross_kwh'] * item['room'].price_per_kwh
     total_cost = round(total_cost, 2)
 
     # 供电局对账
@@ -174,18 +181,24 @@ def index():
     diff = 0
     diff_pct = 0
     diff_status = 'normal'
-    if power_kwh:
-        diff = round(total_cross - power_kwh, 2)
-        diff_pct = round(diff / power_kwh * 100, 2) if power_kwh else 0
-        if diff < 0:
-            diff_status = 'danger'
-        elif diff_pct > 5:
-            diff_status = 'warning'
 
-    # 环比（整栋跨期）
+    if power_kwh is not None:
+        if total_cross is None:
+            diff = None
+            diff_pct = None
+            diff_status = 'no_data'
+        else:
+            diff = round(total_cross - power_kwh, 2)
+            diff_pct = round(diff / power_kwh * 100, 2) if power_kwh else 0
+            if diff < 0:
+                diff_status = 'danger'
+            elif diff_pct > 5:
+                diff_status = 'warning'
+
+    # 环比（整栋跨期）- 处理 None
     prev_cross = prev_building_data['total_cross']
     total_change_pct = 0
-    if prev_cross > 0:
+    if prev_cross is not None and prev_cross > 0 and total_cross is not None:
         total_change_pct = round((total_cross - prev_cross) / prev_cross * 100, 1)
 
     # 异常预警
@@ -195,8 +208,12 @@ def index():
         if r.room_type in ('公共用电', '房东自住'):
             continue
 
-        curr_cross = item['stat']['cross_kwh']
+        curr_cross = item['stat'].get('cross_kwh', 0)
+        if curr_cross is None:
+            continue
         prev_cross_room = prev_building_data['room_stats'].get(r.id, {}).get('cross_kwh', 0)
+        if prev_cross_room is None:
+            prev_cross_room = 0
 
         if prev_cross_room > 0 and curr_cross > 0:
             change = (curr_cross - prev_cross_room) / prev_cross_room * 100
@@ -238,6 +255,9 @@ def index():
         stat = room_stats_map.get(r.id, {
             'cross_kwh': 0, 'total_cost': 0
         })
+        # 将 None 转换为 0
+        if stat.get('cross_kwh') is None:
+            stat['cross_kwh'] = 0
         public_stats.append({'room': r, 'stat': stat})
 
     # 用电分布数据
@@ -252,14 +272,18 @@ def index():
     }
 
     usage_distribution = []
+    print("daily_values:", daily_values)
     for item in room_stats_list:
         r = item['room']
+        cross_kwh = item['stat'].get('cross_kwh', 0)
+        if cross_kwh is None:
+            cross_kwh = 0
         usage_distribution.append({
             'name': r.name,
             'floor': r.floor,
             'floor_label': '公共' if r.floor == 0 else f'{r.floor}层',
             'type': r.room_type,
-            'cross_kwh': item['stat']['cross_kwh'],
+            'cross_kwh': cross_kwh,
             'color': floor_colors.get(r.floor, 'rgba(150, 150, 150, 0.7)')
         })
 
@@ -286,7 +310,7 @@ def index():
                          start=start,
                          end=end,
                          period=period,
-                         # ===== 分类统计（本期） =====
+                         # 分类统计
                          tenant_total_cross=tenant_total_cross,
                          rental_total_cross=rental_total_cross,
                          shop_total_cross=shop_total_cross,
@@ -294,18 +318,17 @@ def index():
                          landlord_total_cross=landlord_total_cross,
                          landlord_all_total=landlord_all_total,
                          public_ratio=public_ratio,
-                         # ===== 电费统计（真实电价） =====
                          public_total_cost=public_total_cost,
                          landlord_total_cost=landlord_total_cost,
                          landlord_all_cost=landlord_all_cost,
-                         # ===== 上期数据 =====
+                         # 上期数据
                          prev_tenant_total=prev_tenant_total,
                          prev_public_total=prev_public_total,
                          prev_landlord_total=prev_landlord_total,
                          prev_landlord_all=prev_landlord_all,
                          prev_start=prev_start,
                          prev_end=prev_end,
-                         # ===== 环比变化 =====
+                         # 环比变化
                          tenant_diff=tenant_diff,
                          tenant_pct=tenant_pct,
                          tenant_status=tenant_status,
@@ -334,22 +357,25 @@ def floor_stats():
     room_stats_map = building_data['room_stats']
     room_cross_list = building_data['room_cross_list']
 
-    # 分类统计（用于饼图）
+    # 分类统计（用于饼图）- 处理 None
     rental_total = 0
     shop_total = 0
     public_total = 0
     landlord_total = 0
 
     for item in room_cross_list:
+        cross_kwh = item['cross_kwh']
+        if cross_kwh is None:
+            continue
         rtype = item['room'].room_type
         if rtype == '分户出租':
-            rental_total += item['cross_kwh']
+            rental_total += cross_kwh
         elif rtype == '商铺':
-            shop_total += item['cross_kwh']
+            shop_total += cross_kwh
         elif rtype == '公共用电':
-            public_total += item['cross_kwh']
+            public_total += cross_kwh
         elif rtype == '房东自住':
-            landlord_total += item['cross_kwh']
+            landlord_total += cross_kwh
 
     rental_total = round(rental_total, 2)
     shop_total = round(shop_total, 2)
