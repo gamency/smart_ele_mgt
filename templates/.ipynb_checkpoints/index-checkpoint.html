@@ -3,32 +3,114 @@
 {% block title %}首页 - 整栋管控{% endblock %}
 
 {% block content %}
-<!-- 页面标题 + 日期筛选 -->
-<div class="page-header">
-    <h1>🏢 整栋用电管控台</h1>
-    <p class="subtitle">查看整栋用电情况，与供电局数据对账</p>
+<!-- ===== 页面标题 ===== -->
+<div class="page-header" style="margin-bottom: 12px;">
+    <h1 style="margin: 0;">🏢 整栋用电管控台</h1>
+    <p class="subtitle" style="margin: 2px 0 0;">查看整栋用电情况，与供电局数据对账</p>
+</div>
 
-    <div class="filter-bar" style="margin-top: 20px; margin-bottom: 0;">
-        <form method="get" action="{{ url_for('main.index') }}" class="filter-form">
-            <select name="period" onchange="this.form.submit()" style="min-width: 120px;">
-                <option value="today" {% if period == 'today' %}selected{% endif %}>今日</option>
-                <option value="week" {% if period == 'week' %}selected{% endif %}>本周</option>
-                <option value="month" {% if period == 'month' %}selected{% endif %}>本月</option>
-                <option value="last_month" {% if period == 'last_month' %}selected{% endif %}>上月</option>
-                <option value="custom" {% if period == 'custom' %}selected{% endif %}>自定义</option>
-            </select>
-            {% if period == 'custom' %}
-            <input type="date" name="start" value="{{ start }}" required>
-            <span style="color: var(--text-tertiary);">至</span>
-            <input type="date" name="end" value="{{ end }}" required>
-            <button type="submit" class="btn btn-primary">查询</button>
-            {% endif %}
-        </form>
-        <span class="period-label">{{ start }} 至 {{ end }}</span>
+<!-- ===== 独立的时间筛选栏（方案一） ===== -->
+<div class="filter-section" style="background: white; border-radius: var(--radius-md); padding: 16px 20px; margin-bottom: 20px; border: 1px solid var(--border-light); box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+        <!-- 左侧：当前查询时间 -->
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: var(--text-base);">📅</span>
+            <span style="font-weight: 500; color: var(--text-secondary);">查询时间：</span>
+            <span style="font-weight: 600; color: var(--text-primary); background: var(--color-gray-50); padding: 2px 12px; border-radius: 12px; border: 1px solid var(--border-light);">
+                {{ start }} 至 {{ end }}
+            </span>
+        </div>
+
+        <!-- 右侧：快速选择按钮 -->
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <form method="get" action="{{ url_for('main.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="today">
+                <button type="submit" class="btn-filter {% if period == 'today' %}active{% endif %}" 
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'today' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'today' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    今日
+                </button>
+            </form>
+            <form method="get" action="{{ url_for('main.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="week">
+                <button type="submit" class="btn-filter {% if period == 'week' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'week' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'week' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    本周
+                </button>
+            </form>
+            <form method="get" action="{{ url_for('main.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="month">
+                <button type="submit" class="btn-filter {% if period == 'month' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'month' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'month' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    本月
+                </button>
+            </form>
+            <form method="get" action="{{ url_for('main.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="last_month">
+                <button type="submit" class="btn-filter {% if period == 'last_month' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'last_month' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'last_month' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    上月
+                </button>
+            </form>
+            <span style="color: var(--text-tertiary); font-size: var(--text-xs); padding: 0 2px;">|</span>
+            <form method="get" action="{{ url_for('main.index') }}" id="customForm" style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                <input type="hidden" name="period" value="custom">
+                <input type="date" name="start" value="{{ start if period == 'custom' else '' }}" 
+                       style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 130px; {% if period != 'custom' %}display: none;{% endif %}" 
+                       id="customStart">
+                <span style="color: var(--text-tertiary); font-size: var(--text-sm); {% if period != 'custom' %}display: none;{% endif %}" id="customDash">—</span>
+                <input type="date" name="end" value="{{ end if period == 'custom' else '' }}" 
+                       style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 130px; {% if period != 'custom' %}display: none;{% endif %}" 
+                       id="customEnd">
+                <button type="submit" class="btn btn-primary" style="padding: 4px 16px; font-size: var(--text-sm); {% if period != 'custom' %}display: none;{% endif %}" id="customQueryBtn">查询</button>
+                <button type="button" onclick="toggleCustom()" class="btn-filter {% if period == 'custom' %}active{% endif %}" 
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'custom' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'custom' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    自定义
+                </button>
+            </form>
+        </div>
     </div>
 </div>
 
-<!-- 核心统计卡片 — 3卡片对称 -->
+<script>
+// 自定义日期切换显示
+function toggleCustom() {
+    const start = document.getElementById('customStart');
+    const end = document.getElementById('customEnd');
+    const dash = document.getElementById('customDash');
+    const btn = document.getElementById('customQueryBtn');
+    const isHidden = start.style.display === 'none';
+    start.style.display = isHidden ? 'inline-block' : 'none';
+    end.style.display = isHidden ? 'inline-block' : 'none';
+    dash.style.display = isHidden ? 'inline' : 'none';
+    btn.style.display = isHidden ? 'inline-block' : 'none';
+    // 如果切换到自定义，给输入框设当前值
+    if (isHidden) {
+        const today = new Date().toISOString().split('T')[0];
+        if (!start.value) start.value = today;
+        if (!end.value) end.value = today;
+    }
+}
+// 如果当前是自定义，初始显示输入框
+document.addEventListener('DOMContentLoaded', function() {
+    {% if period == 'custom' %}
+        document.getElementById('customStart').style.display = 'inline-block';
+        document.getElementById('customEnd').style.display = 'inline-block';
+        document.getElementById('customDash').style.display = 'inline';
+        document.getElementById('customQueryBtn').style.display = 'inline-block';
+    {% endif %}
+});
+</script>
+
+<style>
+.btn-filter:hover {
+    background: var(--color-gray-100);
+}
+.btn-filter.active:hover {
+    background: var(--color-primary-dark, #2563eb);
+}
+</style>
+
+<!-- ===== 核心统计卡片 — 3卡片对称 ===== -->
 <div class="stats-grid stats-grid-3">
     <!-- 卡片1：跨期实际用电（显示时间段） -->
     <div class="stat-card card-primary">
@@ -253,22 +335,14 @@
     </div>
 </div>
 
-<!-- 对账摘要条 -->
-{% if recon.status == 'bill_complete' %}
-    <!-- 这里保留原有的所有对账状态显示 -->
-    <div class="recon-summary-bar success">
-        <span class="recon-icon">✅</span>
-        <span class="recon-text">对账正常。</span>
-    </div>
-{% else %}
-    <div class="recon-summary-bar hint">
-        <span class="recon-icon">💡</span>
-        <span class="recon-text">请录入供电局数据以进行对账。</span>
-        <a href="{{ url_for('reconciliation.bill_input') }}" class="recon-link">录入总账单 →</a>
-    </div>
-{% endif %}
+<!-- ===== 对账摘要条（简化版） ===== -->
+<div class="recon-summary-bar hint">
+    <span class="recon-icon">💡</span>
+    <span class="recon-text">请录入供电局数据以进行对账。</span>
+    <a href="{{ url_for('reconciliation.bill_input') }}" class="recon-link">录入总账单 →</a>
+</div>
 
-<!-- 用电分布图 -->
+<!-- ===== 用电分布图 ===== -->
 {% if usage_distribution %}
 <div class="card">
     <h3>📊 用电分布（{{ start }} 至 {{ end }}）</h3>
@@ -289,7 +363,7 @@
 </div>
 {% endif %}
 
-<!-- 异常预警 -->
+<!-- ===== 异常预警 ===== -->
 {% if alerts %}
 <div class="card" style="border-color: var(--color-danger);">
     <h3 style="color: var(--color-danger);">⚠️ 用电异常预警（环比突增>30%）</h3>
@@ -307,7 +381,7 @@
 </div>
 {% endif %}
 
-<!-- 每日总量图表 -->
+<!-- ===== 每日总量图表 ===== -->
 <div class="card">
     <h3>📈 近30天整栋日总用电</h3>
     <div style="position: relative; height: 300px;">
@@ -315,7 +389,7 @@
     </div>
 </div>
 
-<!-- 楼层柱状图 -->
+<!-- ===== 楼层柱状图 ===== -->
 <div class="card">
     <h3>🏢 今日楼层用电分布</h3>
     <div style="position: relative; height: 250px;">
@@ -323,7 +397,7 @@
     </div>
 </div>
 
-<!-- 公共用电汇总 -->
+<!-- ===== 公共用电汇总 ===== -->
 {% if public_stats %}
 <div class="card">
     <h3>🔌 公共用电汇总（{{ start }} 至 {{ end }}）</h3>

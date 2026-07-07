@@ -8,7 +8,7 @@
     <p class="subtitle">查看各楼层在选定时间段内的用电情况</p>
 </div>
 
-<!-- 时间筛选 -->
+<!-- ===== 时间筛选 ===== -->
 <div class="filter-bar" style="margin-bottom: var(--space-5);">
     <form method="get" action="{{ url_for('main.floor_stats') }}" class="filter-form">
         <select name="period" onchange="this.form.submit()" style="min-width: 120px;">
@@ -28,9 +28,8 @@
     </form>
 </div>
 
-<!-- ===== 重新设计的统计卡片（4卡片 + 明细说明） ===== -->
-<div class="stats-grid" style="grid-template-columns: repeat(4, 1fr); gap: 16px;">
-    <!-- 卡片1：整栋总用电 -->
+<!-- ===== 统计卡片 ===== -->
+<div class="stats-grid stats-grid-4" style="grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: var(--space-5);">
     <div class="stat-card card-primary">
         <div class="card-header">
             <span class="card-title">📊 整栋总用电</span>
@@ -38,19 +37,13 @@
         <div class="card-value">{{ building_total }} <small>度</small></div>
         <div class="card-desc">{{ start }} ~ {{ end }}</div>
     </div>
-
-    <!-- 卡片2：租户承担（合并显示） -->
     <div class="stat-card card-success">
         <div class="card-header">
             <span class="card-title">🏠 租户承担</span>
         </div>
         <div class="card-value">{{ tenant_total }} <small>度</small></div>
-        <div class="card-desc">
-            分户出租 {{ rental_total }} 度 | 商铺 {{ shop_total }} 度
-        </div>
+        <div class="card-desc">分户出租 {{ rental_total }} 度 | 商铺 {{ shop_total }} 度</div>
     </div>
-
-    <!-- 卡片3：公共用电（房东承担） -->
     <div class="stat-card card-warning">
         <div class="card-header">
             <span class="card-title">🔌 公共用电</span>
@@ -58,8 +51,6 @@
         <div class="card-value">{{ public_total }} <small>度</small></div>
         <div class="card-desc">电梯、楼道灯、充电桩等</div>
     </div>
-
-    <!-- 卡片4：房东自住 -->
     <div class="stat-card card-purple">
         <div class="card-header">
             <span class="card-title">🏡 房东自住</span>
@@ -69,8 +60,8 @@
     </div>
 </div>
 
-<!-- 统计说明 -->
-<div class="card" style="background: var(--color-info-bg); border-color: var(--color-info); margin: var(--space-4) 0;">
+<!-- ===== 统计说明 ===== -->
+<div class="card" style="background: var(--color-info-bg); border-color: var(--color-info); margin-bottom: var(--space-5);">
     <div style="display: flex; gap: 2rem; flex-wrap: wrap; font-size: var(--text-sm);">
         <div><span style="font-weight: 600;">✅ 租户承担</span> = 分户出租 + 商铺（应向租户收取）</div>
         <div><span style="font-weight: 600;">📌 房东承担</span> = 公共用电 + 房东自住</div>
@@ -78,13 +69,15 @@
     </div>
 </div>
 
-<!-- 楼层柱状图 -->
+<!-- ===== 图表 ===== -->
 <div class="card">
     <h3>📊 各楼层用电对比</h3>
-    <canvas id="floorChart" height="80"></canvas>
+    <div style="position: relative; height: 250px;">
+        <canvas id="floorChart"></canvas>
+    </div>
 </div>
 
-<!-- 类型饼图（4分类） -->
+<!-- ===== 类型饼图 ===== -->
 <div class="card">
     <h3>🍩 用电类型分布</h3>
     <div style="max-width: 400px; margin: 0 auto;">
@@ -92,34 +85,175 @@
     </div>
 </div>
 
-<!-- 各楼层明细（保持不变） -->
-{% for floor_data in floors_data %}
+<!-- ===== 楼层明细：卡片/表格切换 ===== -->
 <div class="card">
-    <h3>{% if floor_data.floor == 0 %}🔌 公共设备{% else %}{{ floor_data.floor }}层{% endif %} - 总计 {{ floor_data.total }} 度</h3>
-    <table class="data-table">
-        <thead>
-            <tr><th>电表名称</th><th>类型</th><th>用电量（度）</th><th>操作</th></tr>
-        </thead>
-        <tbody>
-            {% for item in floor_data.rooms %}
-            <tr>
-                <td>{{ item.room.name }}</td>
-                <td><span class="type-{{ item.room.room_type }}">{{ item.room.room_type }}</span></td>
-                <td>{{ item.stat.total_kwh }} 度</td>
-                <td><a href="{{ url_for('room.detail', room_id=item.room.id) }}">详情</a></td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
-{% endfor %}
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); flex-wrap: wrap; gap: 8px;">
+        <h3 style="margin: 0;">📋 各楼层房间明细</h3>
+        <div style="display: flex; gap: 6px; background: var(--color-gray-100); padding: 3px; border-radius: 8px;">
+            <button onclick="setView('card')" id="viewCardBtn" 
+                    style="padding: 4px 16px; border: none; border-radius: 6px; font-size: var(--text-sm); font-weight: 500; cursor: pointer; transition: all 0.2s; background: var(--color-primary); color: white;">
+                🃏 卡片
+            </button>
+            <button onclick="setView('table')" id="viewTableBtn" 
+                    style="padding: 4px 16px; border: none; border-radius: 6px; font-size: var(--text-sm); font-weight: 500; cursor: pointer; transition: all 0.2s; background: transparent; color: var(--text-secondary);">
+                📋 表格
+            </button>
+        </div>
+    </div>
 
+    <!-- ===== 卡片视图（默认） ===== -->
+    <div id="cardView">
+        {% for floor_data in floors_data %}
+        <div style="margin-bottom: 20px;">
+            <div style="display: flex; align-items: center; gap: 12px; padding: 6px 0 8px 0; border-bottom: 2px solid var(--border-light); margin-bottom: 10px;">
+                <span style="font-weight: 600; font-size: var(--text-base); color: var(--text-secondary);">
+                    {% if floor_data.floor == 0 %}🔌 公共设备{% else %}{{ floor_data.floor }} 层{% endif %}
+                </span>
+                <span style="font-size: var(--text-xs); color: var(--text-tertiary); background: var(--color-gray-100); padding: 0 10px; border-radius: 12px; line-height: 20px;">
+                    {{ floor_data.rooms|length }} 个房间
+                </span>
+                <span style="font-size: var(--text-xs); color: var(--text-tertiary); margin-left: auto;">
+                    用电 <span style="font-weight: 600; color: var(--color-primary);">{{ floor_data.total }}</span> 度
+                </span>
+            </div>
+
+            <!-- 房间卡片网格 -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;">
+                {% for item in floor_data.rooms %}
+                {% set cross_kwh = item.stat.cross_kwh if item.stat.cross_kwh is not none else 0 %}
+                {% set room = item.room %}
+
+                {# 按用电量分级颜色 #}
+                {% if room.status == '空置' or room.status == 'suspended' %}
+                    {% set card_color = '#f3f4f6' %}
+                    {% set text_color = '#9ca3af' %}
+                    {% set border_color = '#e5e7eb' %}
+                    {% set level_label = '空置' %}
+                {% elif cross_kwh == 0 %}
+                    {% set card_color = '#f8fafc' %}
+                    {% set text_color = '#94a3b8' %}
+                    {% set border_color = '#e2e8f0' %}
+                    {% set level_label = '0 度' %}
+                {% elif cross_kwh < 10 %}
+                    {% set card_color = '#ecfdf5' %}
+                    {% set text_color = '#065f46' %}
+                    {% set border_color = '#6ee7b7' %}
+                    {% set level_label = '低' %}
+                {% elif cross_kwh < 30 %}
+                    {% set card_color = '#dbeafe' %}
+                    {% set text_color = '#1e40af' %}
+                    {% set border_color = '#93c5fd' %}
+                    {% set level_label = '中低' %}
+                {% elif cross_kwh < 60 %}
+                    {% set card_color = '#fef3c7' %}
+                    {% set text_color = '#92400e' %}
+                    {% set border_color = '#fcd34d' %}
+                    {% set level_label = '中等' %}
+                {% elif cross_kwh < 100 %}
+                    {% set card_color = '#fee2e2' %}
+                    {% set text_color = '#991b1b' %}
+                    {% set border_color = '#fca5a5' %}
+                    {% set level_label = '中高' %}
+                {% else %}
+                    {% set card_color = '#fce7f3' %}
+                    {% set text_color = '#831843' %}
+                    {% set border_color = '#f9a8d4' %}
+                    {% set level_label = '高' %}
+                {% endif %}
+
+                <a href="{{ url_for('room.detail', room_id=room.id) }}" 
+                   style="display: flex; flex-direction: column; padding: 12px 14px 10px; background: {{ card_color }}; border: 1.5px solid {{ border_color }}; border-radius: 10px; text-decoration: none; color: var(--text-primary); transition: all 0.2s; min-height: 100px;"
+                   onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 4px 16px rgba(0,0,0,0.08)';"
+                   onmouseout="this.style.transform=''; this.style.boxShadow='';">
+                    
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                        <span style="font-weight: 600; font-size: var(--text-base); color: var(--text-primary);">
+                            {{ room.name }}
+                        </span>
+                        <span style="font-size: 10px; padding: 1px 10px; border-radius: 12px; font-weight: 500; white-space: nowrap; line-height: 20px; flex-shrink: 0; margin-left: 6px; background: rgba(0,0,0,0.05); color: var(--text-secondary);">
+                            {{ room.room_type }}
+                        </span>
+                    </div>
+
+                    <div style="flex: 1; display: flex; align-items: center; justify-content: center; padding: 6px 0 2px;">
+                        <span style="font-size: 24px; font-weight: 700; color: {{ text_color }};">
+                            {{ cross_kwh }}
+                        </span>
+                        <span style="font-size: var(--text-xs); color: var(--text-tertiary); margin-left: 2px;">度</span>
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed var(--border-light); padding-top: 4px; margin-top: 2px;">
+                        <span style="font-size: var(--text-xs); color: var(--text-tertiary);">¥{{ "%.2f"|format(room.price_per_kwh) }}/度</span>
+                        <span style="font-size: 9px; padding: 1px 8px; border-radius: 10px; background: rgba(0,0,0,0.06); color: var(--text-tertiary);">
+                            {{ level_label }}
+                        </span>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- ===== 表格视图（备选） ===== -->
+    <div id="tableView" style="display: none;">
+        {% for floor_data in floors_data %}
+        <div style="margin-bottom: 16px;">
+            <div style="display: flex; align-items: center; gap: 12px; padding: 6px 0 8px 0; border-bottom: 2px solid var(--border-light); margin-bottom: 8px;">
+                <span style="font-weight: 600; font-size: var(--text-base); color: var(--text-secondary);">
+                    {% if floor_data.floor == 0 %}🔌 公共设备{% else %}{{ floor_data.floor }} 层{% endif %}
+                </span>
+                <span style="font-size: var(--text-xs); color: var(--text-tertiary); background: var(--color-gray-100); padding: 0 10px; border-radius: 12px; line-height: 20px;">
+                    {{ floor_data.rooms|length }} 个房间
+                </span>
+                <span style="font-size: var(--text-xs); color: var(--text-tertiary); margin-left: auto;">
+                    用电 <span style="font-weight: 600; color: var(--color-primary);">{{ floor_data.total }}</span> 度
+                </span>
+            </div>
+            <table class="data-table" style="margin-bottom: 8px;">
+                <thead>
+                    <tr><th>房间</th><th>类型</th><th>用电量（度）</th><th>电价</th><th>操作</th></tr>
+                </thead>
+                <tbody>
+                    {% for item in floor_data.rooms %}
+                    <tr>
+                        <td><strong>{{ item.room.name }}</strong></td>
+                        <td><span style="font-size: 12px; padding: 2px 10px; border-radius: 12px; background: var(--color-gray-100);">{{ item.room.room_type }}</span></td>
+                        <td>{{ item.stat.cross_kwh if item.stat.cross_kwh is not none else 0 }} 度</td>
+                        <td>¥{{ "%.2f"|format(item.room.price_per_kwh) }}/度</td>
+                        <td><a href="{{ url_for('room.detail', room_id=item.room.id) }}" style="color: var(--color-primary);">详情</a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- ==================== JavaScript ==================== -->
 <script>
-// 楼层柱状图
-const floorCtx = document.getElementById('floorChart');
-if (floorCtx) {
-    const labels = {{ floors_data | map(attribute='floor') | list | tojson }};
-    const values = {{ floors_data | map(attribute='total') | list | tojson }};
+// ===== 1. 楼层柱状图 =====
+(function() {
+    const ctx = document.getElementById('floorChart');
+    if (!ctx) return;
+    const floorLabels = {{ floors_data | map(attribute='floor') | list | tojson }};
+    const floorValues = {{ floors_data | map(attribute='total') | list | tojson }};
+    
+    const hasData = floorLabels.length > 0 && floorValues.some(v => v > 0);
+    if (!hasData) {
+        ctx.parentElement.innerHTML = `
+            <div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);">
+                <p>🏢 暂无楼层数据</p>
+                <p style="font-size: 14px;">请先录入抄表数据</p>
+            </div>
+        `;
+        return;
+    }
+
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
+
     const colors = [
         'rgba(156, 39, 176, 0.7)',
         'rgba(231, 76, 60, 0.7)',
@@ -128,33 +262,48 @@ if (floorCtx) {
         'rgba(243, 156, 18, 0.7)',
         'rgba(26, 188, 156, 0.7)'
     ];
-    new Chart(floorCtx, {
+
+    new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: labels.map(l => l === 0 ? '公共' : l + '层'),
+            labels: floorLabels.map(l => l === 0 ? '公共' : l + '层'),
             datasets: [{
                 label: '用电量（度）',
-                data: values,
-                backgroundColor: colors.slice(0, labels.length),
-                borderColor: colors.slice(0, labels.length).map(c => c.replace('0.7', '1')),
+                data: floorValues,
+                backgroundColor: colors.slice(0, floorLabels.length),
+                borderColor: colors.slice(0, floorLabels.length).map(c => c.replace('0.7', '1')),
                 borderWidth: 1
             }]
         },
         options: {
             responsive: true,
+            maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: { y: { beginAtZero: true } }
         }
     });
-}
+})();
 
-// 类型饼图
-const pieCtx = document.getElementById('typePieChart');
-if (pieCtx) {
+// ===== 2. 类型饼图 =====
+(function() {
+    const ctx = document.getElementById('typePieChart');
+    if (!ctx) return;
     const labels = {{ pie_labels | tojson }};
     const values = {{ pie_values | tojson }};
     const colors = {{ pie_colors | tojson }};
-    new Chart(pieCtx, {
+    
+    const hasData = values.some(v => v > 0);
+    if (!hasData) {
+        ctx.parentElement.innerHTML = `
+            <div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);">
+                <p>🍩 暂无分类数据</p>
+                <p style="font-size: 14px;">请录入抄表数据</p>
+            </div>
+        `;
+        return;
+    }
+
+    new Chart(ctx, {
         type: 'doughnut',
         data: {
             labels: labels,
@@ -181,6 +330,38 @@ if (pieCtx) {
             }
         }
     });
+})();
+
+// ===== 3. 卡片/表格视图切换 =====
+let currentView = 'card';
+
+function setView(view) {
+    currentView = view;
+    const cardView = document.getElementById('cardView');
+    const tableView = document.getElementById('tableView');
+    const cardBtn = document.getElementById('viewCardBtn');
+    const tableBtn = document.getElementById('viewTableBtn');
+
+    if (view === 'card') {
+        cardView.style.display = 'block';
+        tableView.style.display = 'none';
+        cardBtn.style.background = 'var(--color-primary)';
+        cardBtn.style.color = 'white';
+        tableBtn.style.background = 'transparent';
+        tableBtn.style.color = 'var(--text-secondary)';
+    } else {
+        cardView.style.display = 'none';
+        tableView.style.display = 'block';
+        tableBtn.style.background = 'var(--color-primary)';
+        tableBtn.style.color = 'white';
+        cardBtn.style.background = 'transparent';
+        cardBtn.style.color = 'var(--text-secondary)';
+    }
 }
+
+// ===== 初始化：默认卡片 =====
+document.addEventListener('DOMContentLoaded', function() {
+    setView('card');
+});
 </script>
 {% endblock %}
