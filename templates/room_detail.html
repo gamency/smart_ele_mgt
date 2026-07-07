@@ -55,6 +55,11 @@
     opacity: 0.7;
     margin-left: 2px;
 }
+.card-value .no-data {
+    font-size: var(--text-base);
+    color: var(--text-tertiary);
+    font-weight: 400;
+}
 .card-desc {
     font-size: 12px;
     opacity: 0.75;
@@ -97,11 +102,26 @@
     border-top: 2px solid #e74c3c;
     padding: 16px 12px;
 }
+.cross-row-no-data {
+    background: #fef2f2;
+}
+.cross-row-no-data td {
+    border-top: 2px solid #dc2626;
+    padding: 16px 12px;
+    color: #dc2626;
+}
+.btn-filter:hover {
+    background: var(--color-gray-100);
+}
+.btn-filter.active:hover {
+    background: var(--color-primary-dark, #2563eb);
+}
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="page-header" style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+<!-- ===== 页面标题 + 房间切换 + 导出/打印 ===== -->
+<div class="page-header" style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 12px;">
     <h1 style="margin: 0;">🏠 {{ room.name }} 用电详情</h1>
     <div style="display: flex; align-items: center; gap: 0.5rem;">
         <label style="font-size: var(--text-sm); color: var(--text-secondary);">切换房间：</label>
@@ -113,7 +133,7 @@
             {% endfor %}
         </select>
     </div>
-    <div class="room-meta" style="margin-left: auto;">
+    <div class="room-meta" style="margin-left: auto; display: flex; align-items: center; gap: 12px;">
         <span>{% if room.floor == 0 %}公共设备{% else %}{{ room.floor }}层{% endif %}</span>
         <span class="type-{{ room.room_type }}">{{ room.room_type }}</span>
         <span>电价：¥{{ room.price_per_kwh }}/度</span>
@@ -122,52 +142,125 @@
     </div>
 </div>
 
-<div class="date-filter">
-    <form method="get" class="filter-form">
-        <input type="hidden" name="view" value="{{ view }}">
-        <select name="period" onchange="this.form.submit()">
-            <option value="today" {% if period == 'today' %}selected{% endif %}>今日</option>
-            <option value="week" {% if period == 'week' %}selected{% endif %}>本周</option>
-            <option value="month" {% if period == 'month' %}selected{% endif %}>本月</option>
-            <option value="last_month" {% if period == 'last_month' %}selected{% endif %}>上月</option>
-            <option value="custom" {% if period == 'custom' %}selected{% endif %}>自定义</option>
-        </select>
-        {% if period == 'custom' %}
-        <input type="date" name="start" value="{{ start }}" required>
-        <input type="date" name="end" value="{{ end }}" required>
-        <button type="submit">查询</button>
-        {% endif %}
-    </form>
-    <!-- <div class="export-btns">
-        <a href="{{ url_for('room.export_bill', room_id=room.id, start=start, end=end) }}" class="btn btn-export">📥 导出Excel账单</a>
-        <button onclick="window.print()" class="btn btn-print">🖨️ 打印</button> -->
-    <!-- </div> -->
+<!-- ===== 独立的时间筛选栏（与首页一致） ===== -->
+<div class="filter-section" style="background: white; border-radius: var(--radius-md); padding: 16px 20px; margin-bottom: 20px; border: 1px solid var(--border-light); box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+        <!-- 左侧：当前查询时间 -->
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: var(--text-base);">📅</span>
+            <span style="font-weight: 500; color: var(--text-secondary);">查询时间：</span>
+            <span style="font-weight: 600; color: var(--text-primary); background: var(--color-gray-50); padding: 2px 12px; border-radius: 12px; border: 1px solid var(--border-light);">
+                {{ start }} 至 {{ end }}
+            </span>
+        </div>
+
+        <!-- 右侧：快速选择按钮 -->
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <form method="get" action="{{ url_for('room.detail', room_id=room.id) }}" style="display: contents;">
+                <input type="hidden" name="period" value="today">
+                <input type="hidden" name="view" value="{{ view }}">
+                <button type="submit" class="btn-filter {% if period == 'today' %}active{% endif %}" 
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'today' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'today' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    今日
+                </button>
+            </form>
+            <form method="get" action="{{ url_for('room.detail', room_id=room.id) }}" style="display: contents;">
+                <input type="hidden" name="period" value="week">
+                <input type="hidden" name="view" value="{{ view }}">
+                <button type="submit" class="btn-filter {% if period == 'week' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'week' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'week' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    本周
+                </button>
+            </form>
+            <form method="get" action="{{ url_for('room.detail', room_id=room.id) }}" style="display: contents;">
+                <input type="hidden" name="period" value="month">
+                <input type="hidden" name="view" value="{{ view }}">
+                <button type="submit" class="btn-filter {% if period == 'month' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'month' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'month' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    本月
+                </button>
+            </form>
+            <form method="get" action="{{ url_for('room.detail', room_id=room.id) }}" style="display: contents;">
+                <input type="hidden" name="period" value="last_month">
+                <input type="hidden" name="view" value="{{ view }}">
+                <button type="submit" class="btn-filter {% if period == 'last_month' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'last_month' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'last_month' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    上月
+                </button>
+            </form>
+            <span style="color: var(--text-tertiary); font-size: var(--text-xs); padding: 0 2px;">|</span>
+            <form method="get" action="{{ url_for('room.detail', room_id=room.id) }}" id="customForm" style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                <input type="hidden" name="period" value="custom">
+                <input type="hidden" name="view" value="{{ view }}">
+                <input type="date" name="start" value="{{ start if period == 'custom' else '' }}" 
+                       style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 130px; {% if period != 'custom' %}display: none;{% endif %}" 
+                       id="customStart">
+                <span style="color: var(--text-tertiary); font-size: var(--text-sm); {% if period != 'custom' %}display: none;{% endif %}" id="customDash">—</span>
+                <input type="date" name="end" value="{{ end if period == 'custom' else '' }}" 
+                       style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 130px; {% if period != 'custom' %}display: none;{% endif %}" 
+                       id="customEnd">
+                <button type="submit" class="btn btn-primary" style="padding: 4px 16px; font-size: var(--text-sm); {% if period != 'custom' %}display: none;{% endif %}" id="customQueryBtn">查询</button>
+                <button type="button" onclick="toggleCustom()" class="btn-filter {% if period == 'custom' %}active{% endif %}" 
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'custom' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'custom' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    自定义
+                </button>
+            </form>
+        </div>
+    </div>
 </div>
 
-<!-- 统计卡片：三卡片对称布局 -->
+<script>
+// 自定义日期切换显示
+function toggleCustom() {
+    const start = document.getElementById('customStart');
+    const end = document.getElementById('customEnd');
+    const dash = document.getElementById('customDash');
+    const btn = document.getElementById('customQueryBtn');
+    const isHidden = start.style.display === 'none';
+    start.style.display = isHidden ? 'inline-block' : 'none';
+    end.style.display = isHidden ? 'inline-block' : 'none';
+    dash.style.display = isHidden ? 'inline' : 'none';
+    btn.style.display = isHidden ? 'inline-block' : 'none';
+    if (isHidden) {
+        const today = new Date().toISOString().split('T')[0];
+        if (!start.value) start.value = today;
+        if (!end.value) end.value = today;
+    }
+}
+// 如果当前是自定义，初始显示输入框
+document.addEventListener('DOMContentLoaded', function() {
+    {% if period == 'custom' %}
+        document.getElementById('customStart').style.display = 'inline-block';
+        document.getElementById('customEnd').style.display = 'inline-block';
+        document.getElementById('customDash').style.display = 'inline';
+        document.getElementById('customQueryBtn').style.display = 'inline-block';
+    {% endif %}
+});
+</script>
+
+<!-- ===== 统计卡片：三卡片对称布局 ===== -->
 <div class="stats-grid stats-grid-3">
-    <!-- 卡片1：跨期实际用电（核心数据） -->
-<!-- 卡片1：跨期实际用电（核心数据） -->
-<div class="stat-card card-blue">
-    <div class="card-header">
-        <span class="card-title">📊 跨期实际用电</span>
+    <!-- 卡片1：跨期实际用电 -->
+    <div class="stat-card card-blue">
+        <div class="card-header">
+            <span class="card-title">📊 跨期实际用电</span>
+        </div>
+        <div class="card-body">
+            {% if cross_kwh is not none and cross_kwh >= 0 %}
+                <div class="card-value">{{ cross_kwh }} <small>度</small></div>
+                <div class="card-desc">
+                    {% if first_info and last_info %}
+                    {{ first_info.date }} {{ first_info.point }} → {{ last_info.date }} {{ last_info.point }}
+                    {% endif %}
+                </div>
+            {% else %}
+                <div class="card-value" style="font-size: var(--text-base);">
+                    <span style="color: rgba(255,255,255,0.7);">— 无有效抄表数据</span>
+                </div>
+                <div class="card-desc">请在查询区间内补录首尾读数</div>
+            {% endif %}
+        </div>
     </div>
-    <div class="card-body">
-        {% if cross_kwh is not none and cross_kwh >= 0 %}
-            <div class="card-value">{{ cross_kwh }} <small>度</small></div>
-            <div class="card-desc">
-                {% if first_info and last_info %}
-                {{ first_info.date }} {{ first_info.point }} → {{ last_info.date }} {{ last_info.point }}
-                {% endif %}
-            </div>
-        {% else %}
-            <div class="card-value" style="font-size: var(--text-base); color: var(--text-tertiary);">
-                — <small>无有效抄表数据</small>
-            </div>
-            <div class="card-desc">请在查询区间内补录首尾读数</div>
-        {% endif %}
-    </div>
-</div>
 
     <!-- 卡片2：周期总电费 -->
     <div class="stat-card card-green">
@@ -175,8 +268,15 @@
             <span class="card-title">💰 周期总电费</span>
         </div>
         <div class="card-body">
-            <div class="card-value">¥{{ "%.2f"|format(cross_kwh * room.price_per_kwh) }}</div>
-            <div class="card-desc">= {{ cross_kwh }}度 × ¥{{ room.price_per_kwh }}/度</div>
+            {% if cross_kwh is not none and cross_kwh >= 0 %}
+                <div class="card-value">¥{{ "%.2f"|format(cross_kwh * room.price_per_kwh) }}</div>
+                <div class="card-desc">= {{ cross_kwh }}度 × ¥{{ room.price_per_kwh }}/度</div>
+            {% else %}
+                <div class="card-value" style="font-size: var(--text-base);">
+                    <span style="color: rgba(255,255,255,0.7);">— 无法计算</span>
+                </div>
+                <div class="card-desc">请先录入抄表数据</div>
+            {% endif %}
         </div>
     </div>
 
@@ -186,23 +286,37 @@
             <span class="card-title">📈 环比变化</span>
         </div>
         <div class="card-body">
-            <div class="card-value {% if change_pct > 0 %}text-danger{% elif change_pct < 0 %}text-success{% endif %}">
-                {% if change_pct > 0 %}↑{% elif change_pct < 0 %}↓{% endif %}{{ change_pct|abs }}%
-            </div>
-            <div class="card-desc">与上期对比</div>
+            {% if cross_kwh is not none and cross_kwh >= 0 and change_pct is not none %}
+                <div class="card-value {% if change_pct > 0 %}text-danger{% elif change_pct < 0 %}text-success{% endif %}">
+                    {% if change_pct > 0 %}↑{% elif change_pct < 0 %}↓{% endif %}{{ change_pct|abs }}%
+                </div>
+                <div class="card-desc">与上期对比</div>
+            {% else %}
+                <div class="card-value" style="font-size: var(--text-base);">
+                    <span style="color: rgba(255,255,255,0.7);">— 无数据</span>
+                </div>
+                <div class="card-desc">需要至少两期数据</div>
+            {% endif %}
         </div>
     </div>
 </div>
 
 <!-- 差异警告 -->
-{% if cross_diff_warning %}
+{% if cross_diff_warning and cross_kwh is not none and cross_kwh >= 0 %}
 <div class="alert alert-warning">
     ⚠️ <strong>注意：</strong>本期部分日期无完整抄表数据，日总合计可能不完整。
     建议以<strong>跨期实际用电（{{ cross_kwh }}度）</strong>为准进行计费。
 </div>
 {% endif %}
 
-<!-- 视图切换 -->
+{% if cross_kwh is none or cross_kwh < 0 %}
+<div class="alert alert-danger">
+    ⚠️ <strong>无法计算跨期用电：</strong>查询区间（{{ start }} 至 {{ end }}）内没有完整的首尾抄表数据。
+    请先录入该区间内的电表读数。
+</div>
+{% endif %}
+
+<!-- ===== 视图切换 ===== -->
 <div class="view-tabs">
     <a href="?view=daily&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'daily' %}active{% endif %}">📈 每日趋势</a>
     <a href="?view=cumulative&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'cumulative' %}active{% endif %}">累计增量折线</a>
@@ -210,6 +324,7 @@
     <a href="?view=table&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'table' %}active{% endif %}">明细表格</a>
 </div>
 
+<!-- ===== 视图内容 ===== -->
 {% if view == 'cumulative' %}
 <div class="card chart-card">
     <h3>📈 当日累计用电量折线</h3>
@@ -272,12 +387,16 @@ if (ctx && intervalData.length > 0) {
 {% if view == 'daily' %}
 <div class="card chart-card">
     <h3>📈 每日总用电量趋势</h3>
-    <canvas id="dailyTrendChart" height="80"></canvas>
+    <div style="position: relative; height: 300px;">
+        <canvas id="dailyTrendChart"></canvas>
+    </div>
 </div>
 <script>
 const dailyData = {{ daily_data | default([]) | tojson }};
 const ctx = document.getElementById('dailyTrendChart');
 if (ctx && dailyData.length > 0) {
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
     new Chart(ctx, {
         type: 'line',
         data: {
@@ -294,6 +413,7 @@ if (ctx && dailyData.length > 0) {
         },
         options: {
             responsive: true,
+            maintainAspectRatio: false,
             scales: { y: { beginAtZero: true } },
             plugins: {
                 tooltip: {
@@ -365,7 +485,7 @@ if (ctx && dailyData.length > 0) {
             {% endfor %}
         </tbody>
         <tfoot>
-            {% if cross_kwh > 0 %}
+            {% if cross_kwh is not none and cross_kwh >= 0 %}
             <tr class="cross-row">
                 <td colspan="8">
                     <strong>📊 跨期实际用电（推荐计费依据）</strong><br>
@@ -380,10 +500,21 @@ if (ctx && dailyData.length > 0) {
                 <td><strong style="color: #e74c3c; font-size: 16px;">¥{{ "%.2f"|format(cross_kwh * room.price_per_kwh) }}</strong></td>
                 <td></td>
             </tr>
+            {% else %}
+            <tr class="cross-row-no-data">
+                <td colspan="8">
+                    <strong>📊 跨期实际用电</strong><br>
+                    <small>⚠️ 查询区间内无有效抄表数据，无法计算跨期用电</small>
+                </td>
+                <td><span style="color: var(--text-tertiary);">—</span></td>
+                <td><span style="color: var(--text-tertiary);">—</span></td>
+                <td></td>
+            </tr>
             {% endif %}
         </tfoot>
     </table>
     <p class="note">— 表示该日无完整抄表数据；跨期实际用电 = 周期内最早读数 → 最晚读数差值，不受漏抄影响</p>
 </div>
 {% endif %}
+
 {% endblock %}

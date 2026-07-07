@@ -3,45 +3,117 @@
 {% block title %}供电局逐日对账中心{% endblock %}
 
 {% block content %}
-<div class="page-header">
-    <h1>🔌 供电局逐日对账中心</h1>
-    <p class="subtitle">以供电局真实数据为基准，逐日验证系统统计准确性</p>
+<!-- ===== 页面标题 ===== -->
+<div class="page-header" style="margin-bottom: 12px;">
+    <h1 style="margin: 0;">🔌 供电局逐日对账中心</h1>
+    <p class="subtitle" style="margin: 2px 0 0;">以供电局真实数据为基准，逐日验证系统统计准确性</p>
 </div>
 
-<!-- 筛选栏 -->
-<div class="filter-bar">
-    <form method="get" action="{{ url_for('reconciliation.index') }}" class="filter-form">
-        <select name="period" onchange="this.form.submit()" style="min-width: 100px;">
-            <option value="today" {% if period == 'today' %}selected{% endif %}>今日</option>
-            <option value="week" {% if period == 'week' %}selected{% endif %}>本周</option>
-            <option value="month" {% if period == 'month' %}selected{% endif %}>本月</option>
-            <option value="last_month" {% if period == 'last_month' %}selected{% endif %}>上月</option>
-            <option value="custom" {% if period == 'custom' %}selected{% endif %}>自定义</option>
-        </select>
-        {% if period == 'custom' %}
-        <input type="date" name="start" value="{{ start }}" required>
-        <span style="color: var(--text-tertiary);">至</span>
-        <input type="date" name="end" value="{{ end }}" required>
-        <button type="submit" class="btn btn-primary">查询</button>
-        {% endif %}
-        <span class="period-label">{{ start }} 至 {{ end }}</span>
-    </form>
+<!-- ===== 独立的时间筛选栏（与首页一致） ===== -->
+<div class="filter-section" style="background: white; border-radius: var(--radius-md); padding: 16px 20px; margin-bottom: 20px; border: 1px solid var(--border-light); box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+        <!-- 左侧：当前查询时间 -->
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: var(--text-base);">📅</span>
+            <span style="font-weight: 500; color: var(--text-secondary);">查询时间：</span>
+            <span style="font-weight: 600; color: var(--text-primary); background: var(--color-gray-50); padding: 2px 12px; border-radius: 12px; border: 1px solid var(--border-light);">
+                {{ start }} 至 {{ end }}
+            </span>
+        </div>
 
-    <div style="display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); background: var(--color-gray-100); border-radius: var(--radius-md); border: 2px solid var(--border-medium);">
-        <label style="margin: 0; font-size: var(--text-sm);">偏差阈值：</label>
-        <input type="number" id="thresholdInput" value="{{ threshold_pct }}" step="0.1" min="0" max="100" style="width: 70px; min-height: 40px; text-align: center;">
-        <span style="font-size: var(--text-sm);">%</span>
-        <button onclick="applyThreshold()" class="btn btn-sm" style="min-height: 40px;">应用</button>
-    </div>
-
-    <div style="margin-left: auto; display: flex; gap: var(--space-3); flex-wrap: wrap;">
-        <a href="{{ url_for('reconciliation.bill_input') }}" class="btn btn-primary">📋 录入区间账单</a>
-        <a href="{{ url_for('reconciliation.input_daily') }}" class="btn btn-secondary">➕ 单日录入</a>
-        <a href="{{ url_for('reconciliation.batch_input', start=start, end=end) }}" class="btn btn-secondary">📊 批量录入</a>
+        <!-- 右侧：快速选择按钮 + 操作按钮 -->
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <form method="get" action="{{ url_for('reconciliation.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="today">
+                <button type="submit" class="btn-filter {% if period == 'today' %}active{% endif %}" 
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'today' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'today' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    今日
+                </button>
+            </form>
+            <form method="get" action="{{ url_for('reconciliation.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="week">
+                <button type="submit" class="btn-filter {% if period == 'week' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'week' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'week' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    本周
+                </button>
+            </form>
+            <form method="get" action="{{ url_for('reconciliation.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="month">
+                <button type="submit" class="btn-filter {% if period == 'month' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'month' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'month' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    本月
+                </button>
+            </form>
+            <form method="get" action="{{ url_for('reconciliation.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="last_month">
+                <button type="submit" class="btn-filter {% if period == 'last_month' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'last_month' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'last_month' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    上月
+                </button>
+            </form>
+            <span style="color: var(--text-tertiary); font-size: var(--text-xs); padding: 0 2px;">|</span>
+            <form method="get" action="{{ url_for('reconciliation.index') }}" id="customForm" style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                <input type="hidden" name="period" value="custom">
+                <input type="date" name="start" value="{{ start if period == 'custom' else '' }}" 
+                       style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 130px; {% if period != 'custom' %}display: none;{% endif %}" 
+                       id="customStart">
+                <span style="color: var(--text-tertiary); font-size: var(--text-sm); {% if period != 'custom' %}display: none;{% endif %}" id="customDash">—</span>
+                <input type="date" name="end" value="{{ end if period == 'custom' else '' }}" 
+                       style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 130px; {% if period != 'custom' %}display: none;{% endif %}" 
+                       id="customEnd">
+                <button type="submit" class="btn btn-primary" style="padding: 4px 16px; font-size: var(--text-sm); {% if period != 'custom' %}display: none;{% endif %}" id="customQueryBtn">查询</button>
+                <button type="button" onclick="toggleCustom()" class="btn-filter {% if period == 'custom' %}active{% endif %}" 
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'custom' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'custom' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    自定义
+                </button>
+            </form>
+            <span style="color: var(--text-tertiary); font-size: var(--text-xs); padding: 0 4px;">|</span>
+            <a href="{{ url_for('reconciliation.bill_input') }}" class="btn btn-primary" style="padding: 4px 14px; font-size: var(--text-sm);">📋 录入区间账单</a>
+            <a href="{{ url_for('reconciliation.input_daily') }}" class="btn btn-secondary" style="padding: 4px 14px; font-size: var(--text-sm);">➕ 单日录入</a>
+            <a href="{{ url_for('reconciliation.batch_input', start=start, end=end) }}" class="btn btn-secondary" style="padding: 4px 14px; font-size: var(--text-sm);">📊 批量录入</a>
+        </div>
     </div>
 </div>
 
-<!-- 汇总卡片 — 4卡片，新增 bill vs daily 校验 -->
+<script>
+// 自定义日期切换显示
+function toggleCustom() {
+    const start = document.getElementById('customStart');
+    const end = document.getElementById('customEnd');
+    const dash = document.getElementById('customDash');
+    const btn = document.getElementById('customQueryBtn');
+    const isHidden = start.style.display === 'none';
+    start.style.display = isHidden ? 'inline-block' : 'none';
+    end.style.display = isHidden ? 'inline-block' : 'none';
+    dash.style.display = isHidden ? 'inline' : 'none';
+    btn.style.display = isHidden ? 'inline-block' : 'none';
+    if (isHidden) {
+        const today = new Date().toISOString().split('T')[0];
+        if (!start.value) start.value = today;
+        if (!end.value) end.value = today;
+    }
+}
+// 如果当前是自定义，初始显示输入框
+document.addEventListener('DOMContentLoaded', function() {
+    {% if period == 'custom' %}
+        document.getElementById('customStart').style.display = 'inline-block';
+        document.getElementById('customEnd').style.display = 'inline-block';
+        document.getElementById('customDash').style.display = 'inline';
+        document.getElementById('customQueryBtn').style.display = 'inline-block';
+    {% endif %}
+});
+</script>
+
+<style>
+.btn-filter:hover {
+    background: var(--color-gray-100);
+}
+.btn-filter.active:hover {
+    background: var(--color-primary-dark, #2563eb);
+}
+</style>
+
+<!-- ===== 汇总卡片 ===== -->
 <div class="stats-grid stats-grid-4">
     <div class="stat-card card-primary">
         <div class="card-header">
@@ -116,7 +188,7 @@
     {% endif %}
 {% endif %}
 
-<!-- 双曲线对比图 -->
+<!-- ===== 双曲线对比图 ===== -->
 <div class="card">
     <h3>📈 供电局 vs 系统统计 逐日对比</h3>
     <div class="chart-legend">
@@ -124,16 +196,20 @@
         <span class="legend-item"><span class="dot" style="background:#1a5f3f"></span> 系统精确读数</span>
         <span class="legend-item"><span class="dot" style="background:#a3a3a3;border:2px dashed #737373"></span> 系统含估算</span>
     </div>
-    <canvas id="compareChart" height="100"></canvas>
+    <div style="position: relative; height: 300px;">
+        <canvas id="compareChart"></canvas>
+    </div>
 </div>
 
-<!-- 偏差柱状图 -->
+<!-- ===== 偏差柱状图 ===== -->
 <div class="card">
     <h3>📊 逐日偏差分布</h3>
-    <canvas id="diffChart" height="60"></canvas>
+    <div style="position: relative; height: 250px;">
+        <canvas id="diffChart"></canvas>
+    </div>
 </div>
 
-<!-- 逐日明细表格 -->
+<!-- ===== 逐日明细表格 ===== -->
 <div class="card">
     <h3>📋 逐日对账明细</h3>
     <div style="overflow-x: auto;">
@@ -245,19 +321,37 @@
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
-// 双曲线对比图
-const ctx1 = document.getElementById('compareChart');
-if (ctx1) {
-    new Chart(ctx1, {
+// ===== 双曲线对比图 =====
+(function() {
+    const ctx = document.getElementById('compareChart');
+    if (!ctx) return;
+    
+    const labels = {{ labels | tojson }};
+    const pcValues = {{ pc_values | tojson }};
+    const exactValues = {{ exact_values | tojson }};
+    const totalValues = {{ total_values | tojson }};
+
+    if (!labels || labels.length === 0) {
+        ctx.parentElement.innerHTML = `
+            <div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);">
+                <p>📊 暂无对比数据</p>
+            </div>
+        `;
+        return;
+    }
+
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
+
+    new Chart(ctx, {
         type: 'line',
         data: {
-            labels: {{ labels | tojson }},
+            labels: labels,
             datasets: [
                 {
                     label: '供电局数据',
-                    data: {{ pc_values | tojson }},
+                    data: pcValues,
                     borderColor: 'rgb(52, 152, 219)',
                     backgroundColor: 'rgba(52, 152, 219, 0.1)',
                     borderWidth: 3,
@@ -269,7 +363,7 @@ if (ctx1) {
                 },
                 {
                     label: '系统精确读数',
-                    data: {{ exact_values | tojson }},
+                    data: exactValues,
                     borderColor: 'rgb(26, 95, 63)',
                     backgroundColor: 'rgba(26, 95, 63, 0.1)',
                     borderWidth: 3,
@@ -281,7 +375,7 @@ if (ctx1) {
                 },
                 {
                     label: '系统含估算',
-                    data: {{ total_values | tojson }},
+                    data: totalValues,
                     borderColor: 'rgb(163, 163, 163)',
                     backgroundColor: 'rgba(163, 163, 163, 0.05)',
                     borderWidth: 2,
@@ -296,26 +390,15 @@ if (ctx1) {
         },
         options: {
             responsive: true,
+            maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
             plugins: {
                 legend: { 
-                    labels: { font: { size: 14 }, padding: 20 }
+                    labels: { font: { size: 14 }, padding: 20 } 
                 },
                 tooltip: {
                     titleFont: { size: 16 },
-                    bodyFont: { size: 14 },
-                    callbacks: {
-                        afterBody: function(context) {
-                            const idx = context[0].dataIndex;
-                            const status = {{ daily_data | map(attribute='status') | list | tojson }}[idx];
-                            const diff = {{ diff_values | tojson }}[idx];
-                            if (status === 'normal') return '状态: 正常';
-                            if (status === 'warning') return '状态: 偏高 +' + diff + '度';
-                            if (status === 'danger') return '状态: 偏低 ' + diff + '度';
-                            if (status === 'missing') return '状态: 未录入供电局数据';
-                            return '';
-                        }
-                    }
+                    bodyFont: { size: 14 }
                 }
             },
             scales: {
@@ -331,18 +414,33 @@ if (ctx1) {
             }
         }
     });
-}
+})();
 
-// 偏差柱状图
-const ctx2 = document.getElementById('diffChart');
-if (ctx2) {
+// ===== 偏差柱状图 =====
+(function() {
+    const ctx = document.getElementById('diffChart');
+    if (!ctx) return;
+    
+    const labels = {{ labels | tojson }};
     const diffData = {{ diff_values | tojson }};
     const statusColors = {{ status_colors | tojson }};
 
-    new Chart(ctx2, {
+    if (!labels || labels.length === 0) {
+        ctx.parentElement.innerHTML = `
+            <div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);">
+                <p>📊 暂无偏差数据</p>
+            </div>
+        `;
+        return;
+    }
+
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
+
+    new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: {{ labels | tojson }},
+            labels: labels,
             datasets: [{
                 label: '偏差 (度)',
                 data: diffData,
@@ -353,6 +451,7 @@ if (ctx2) {
         },
         options: {
             responsive: true,
+            maintainAspectRatio: false,
             plugins: {
                 legend: { display: false },
                 tooltip: {
@@ -380,17 +479,9 @@ if (ctx2) {
             }
         }
     });
-}
+})();
 
-// 应用阈值
-function applyThreshold() {
-    const val = document.getElementById('thresholdInput').value;
-    const url = new URL(window.location.href);
-    url.searchParams.set('threshold', val);
-    window.location.href = url.toString();
-}
-
-// 显示某天详情
+// ===== 天详情弹窗 =====
 function showDayDetail(dateStr) {
     document.getElementById('dayDetailModal').style.display = 'block';
     document.getElementById('modalDate').textContent = dateStr + ' 详细对账数据';
