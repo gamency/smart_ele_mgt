@@ -21,16 +21,13 @@ def index():
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
     points = MeterPoint.query.order_by(MeterPoint.sort_order).all()
 
-    # 当前日期的已有读数
     existing_readings = MeterReading.query.filter_by(reading_date=reading_date).all()
     existing_map = {(r.room_id, r.point_id): r.reading_value for r in existing_readings}
 
-    # 前一天的读数（参考）
     prev_date = reading_date - timedelta(days=1)
     prev_readings = MeterReading.query.filter_by(reading_date=prev_date).all()
     prev_map = {(r.room_id, r.point_id): r.reading_value for r in prev_readings}
 
-    # 计算每个房间的状态
     room_status = {}
     for room in rooms:
         has_any = False
@@ -51,9 +48,6 @@ def index():
     if show_incomplete:
         rooms = [r for r in rooms if room_status.get(r.id) != 'complete']
 
-    # 计算前一天日期用于显示（避免模板中使用 timedelta）
-    prev_date_display = prev_date.strftime('%m-%d')
-
     return render_template('entry.html',
                          rooms=rooms,
                          points=points,
@@ -61,62 +55,100 @@ def index():
                          existing_map=existing_map,
                          prev_map=prev_map,
                          room_status=room_status,
-                         show_incomplete=show_incomplete,
-                         prev_date_display=prev_date_display)  # 新增
+                         show_incomplete=show_incomplete)
 
 
 @bp.route('/save', methods=['POST'])
 def save_readings():
-    """保存抄表数据"""
+    """保存抄表数据 + 自动复制 24:00 到次日 00:00"""
     reading_date = datetime.strptime(request.form.get('reading_date'), '%Y-%m-%d').date()
     user = session.get('username', 'system')
 
     # 收集所有提交的读数
+    submitted_readings = []
     for key, value in request.form.items():
-        if key.startswith('reading_'):
-            # 格式必须是 reading_{room_id}_{point_id}
-            parts = key.split('_')
-            if len(parts) != 3:
-                continue  # 忽略格式不对的字段（如 reading_date）
-            try:
-                room_id = int(parts[1])
-                point_id = int(parts[2])
-            except ValueError:
-                continue  # 忽略非数字ID
+        if not key.startswith('reading_'):
+            continue
 
-            value_str = value.strip()
-            if not value_str:
-                continue
+        # 严格检查格式：reading_{room_id}_{point_id}
+        parts = key.split('_')
+        if len(parts) != 3:
+            continue
 
-            try:
-                reading_value = float(value_str)
-            except ValueError:
-                continue
+        try:
+            room_id = int(parts[1])
+            point_id = int(parts[2])
+        except ValueError:
+            continue
 
-            # 查找或创建记录
-            existing = MeterReading.query.filter_by(
+        value_str = value.strip()
+        if not value_str:
+            continue
+
+        try:
+            reading_value = float(value_str)
+        except ValueError:
+            continue
+
+        submitted_readings.append({
+            'room_id': room_id,
+            'point_id': point_id,
+            'value': reading_value
+        })
+
+        # 保存或更新当前读数
+        existing = MeterReading.query.filter_by(
+            room_id=room_id,
+            point_id=point_id,
+            reading_date=reading_date
+        ).first()
+
+        if existing:
+            existing.reading_value = reading_value
+            existing.updated_at = datetime.now()
+            existing.updated_by = user
+        else:
+            new_reading = MeterReading(
                 room_id=room_id,
                 point_id=point_id,
-                reading_date=reading_date
+                reading_date=reading_date,
+                reading_value=reading_value,
+                updated_by=user
+            )
+            db.session.add(new_reading)
+
+    # ===== 自动复制：24:00 → 次日 00:00 =====
+    POINT_24 = 7  # 24:00
+    POINT_00 = 1  # 00:00
+    next_date = reading_date + timedelta(days=1)
+
+    for item in submitted_readings:
+        if item['point_id'] == POINT_24:
+            existing_next = MeterReading.query.filter_by(
+                room_id=item['room_id'],
+                point_id=POINT_00,
+                reading_date=next_date
             ).first()
 
-            if existing:
-                existing.reading_value = reading_value
-                existing.updated_at = datetime.now()
-                existing.updated_by = user
+            if existing_next:
+                # 如果已有数据且为空（0），则更新；否则跳过
+                if existing_next.reading_value == 0 or existing_next.reading_value is None:
+                    existing_next.reading_value = item['value']
+                    existing_next.updated_at = datetime.now()
+                    existing_next.updated_by = user + '(自动复制)'
             else:
                 new_reading = MeterReading(
-                    room_id=room_id,
-                    point_id=point_id,
-                    reading_date=reading_date,
-                    reading_value=reading_value,
-                    updated_by=user
+                    room_id=item['room_id'],
+                    point_id=POINT_00,
+                    reading_date=next_date,
+                    reading_value=item['value'],
+                    updated_by=user + '(自动复制)'
                 )
                 db.session.add(new_reading)
 
     db.session.commit()
 
-    # 重新计算该日所有房间的 DailyStat
+    # 重新计算所有房间的 DailyStat
     rooms = Room.query.filter_by(status='active').all()
     for room in rooms:
         recalculate_from_date(room.id, reading_date)
@@ -128,11 +160,7 @@ def save_readings():
 @bp.route('/copy_prev', methods=['POST'])
 def copy_prev():
     """一键复制前一天的读数到当天"""
-    date_str = request.form.get('date')
-    if not date_str:
-        flash('缺少日期参数', 'danger')
-        return redirect(url_for('entry.index'))
-    reading_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+    reading_date = datetime.strptime(request.form.get('date'), '%Y-%m-%d').date()
     prev_date = reading_date - timedelta(days=1)
     user = session.get('username', 'system')
 
@@ -161,7 +189,6 @@ def copy_prev():
 
     db.session.commit()
 
-    # 重新计算
     rooms = Room.query.filter_by(status='active').all()
     for room in rooms:
         recalculate_from_date(room.id, reading_date)

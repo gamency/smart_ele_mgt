@@ -9,10 +9,9 @@
     <p class="subtitle" style="margin: 2px 0 0;">查看各楼层在选定时间段内的用电情况</p>
 </div>
 
-<!-- ===== 独立的时间筛选栏（与首页一致） ===== -->
+<!-- ===== 独立的时间筛选栏 ===== -->
 <div class="filter-section" style="background: white; border-radius: var(--radius-md); padding: 16px 20px; margin-bottom: 20px; border: 1px solid var(--border-light); box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
     <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
-        <!-- 左侧：当前查询时间 -->
         <div style="display: flex; align-items: center; gap: 8px;">
             <span style="font-size: var(--text-base);">📅</span>
             <span style="font-weight: 500; color: var(--text-secondary);">查询时间：</span>
@@ -20,8 +19,6 @@
                 {{ start }} 至 {{ end }}
             </span>
         </div>
-
-        <!-- 右侧：快速选择按钮 -->
         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
             <form method="get" action="{{ url_for('main.floor_stats') }}" style="display: contents;">
                 <input type="hidden" name="period" value="today">
@@ -72,7 +69,6 @@
 </div>
 
 <script>
-// 自定义日期切换显示（与首页一致）
 function toggleCustom() {
     const start = document.getElementById('customStart');
     const end = document.getElementById('customEnd');
@@ -89,7 +85,6 @@ function toggleCustom() {
         if (!end.value) end.value = today;
     }
 }
-// 如果当前是自定义，初始显示输入框
 document.addEventListener('DOMContentLoaded', function() {
     {% if period == 'custom' %}
         document.getElementById('customStart').style.display = 'inline-block';
@@ -182,7 +177,7 @@ document.addEventListener('DOMContentLoaded', function() {
         </div>
     </div>
 
-    <!-- ===== 卡片视图（默认） ===== -->
+    <!-- ===== 卡片视图 ===== -->
     <div id="cardView">
         {% for floor_data in floors_data %}
         <div style="margin-bottom: 20px;">
@@ -198,7 +193,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 </span>
             </div>
 
-            <!-- 房间卡片网格 -->
+            <!-- 房间卡片网格（带时间参数传递） -->
             <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;">
                 {% for item in floor_data.rooms %}
                 {% set cross_kwh = item.stat.cross_kwh if item.stat.cross_kwh is not none else 0 %}
@@ -242,7 +237,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     {% set level_label = '高' %}
                 {% endif %}
 
-                <a href="{{ url_for('room.detail', room_id=room.id) }}" 
+                <!-- ===== 链接携带时间参数 ===== -->
+                <a href="{{ url_for('room.detail', room_id=room.id) }}?period={{ period }}&start={{ start }}&end={{ end }}" 
                    style="display: flex; flex-direction: column; padding: 12px 14px 10px; background: {{ card_color }}; border: 1.5px solid {{ border_color }}; border-radius: 10px; text-decoration: none; color: var(--text-primary); transition: all 0.2s; min-height: 100px;"
                    onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 4px 16px rgba(0,0,0,0.08)';"
                    onmouseout="this.style.transform=''; this.style.boxShadow='';">
@@ -276,7 +272,7 @@ document.addEventListener('DOMContentLoaded', function() {
         {% endfor %}
     </div>
 
-    <!-- ===== 表格视图（备选） ===== -->
+    <!-- ===== 表格视图 ===== -->
     <div id="tableView" style="display: none;">
         {% for floor_data in floors_data %}
         <div style="margin-bottom: 16px;">
@@ -302,7 +298,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <td><span style="font-size: 12px; padding: 2px 10px; border-radius: 12px; background: var(--color-gray-100);">{{ item.room.room_type }}</span></td>
                         <td>{{ item.stat.cross_kwh if item.stat.cross_kwh is not none else 0 }} 度</td>
                         <td>¥{{ "%.2f"|format(item.room.price_per_kwh) }}/度</td>
-                        <td><a href="{{ url_for('room.detail', room_id=item.room.id) }}" style="color: var(--color-primary);">详情</a></td>
+                        <td><a href="{{ url_for('room.detail', room_id=item.room.id) }}?period={{ period }}&start={{ start }}&end={{ end }}" style="color: var(--color-primary);">详情</a></td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -312,15 +308,13 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
 </div>
 
-<!-- ==================== JavaScript ==================== -->
 <script>
-// ===== 1. 楼层柱状图 =====
+// 楼层柱状图
 (function() {
     const ctx = document.getElementById('floorChart');
     if (!ctx) return;
     const floorLabels = {{ floors_data | map(attribute='floor') | list | tojson }};
     const floorValues = {{ floors_data | map(attribute='total') | list | tojson }};
-    
     const hasData = floorLabels.length > 0 && floorValues.some(v => v > 0);
     if (!hasData) {
         ctx.parentElement.innerHTML = `
@@ -331,10 +325,8 @@ document.addEventListener('DOMContentLoaded', function() {
         `;
         return;
     }
-
     ctx.style.width = '100%';
     ctx.style.height = '100%';
-
     const colors = [
         'rgba(156, 39, 176, 0.7)',
         'rgba(231, 76, 60, 0.7)',
@@ -343,7 +335,6 @@ document.addEventListener('DOMContentLoaded', function() {
         'rgba(243, 156, 18, 0.7)',
         'rgba(26, 188, 156, 0.7)'
     ];
-
     new Chart(ctx, {
         type: 'bar',
         data: {
@@ -365,14 +356,13 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 })();
 
-// ===== 2. 类型饼图 =====
+// 类型饼图
 (function() {
     const ctx = document.getElementById('typePieChart');
     if (!ctx) return;
     const labels = {{ pie_labels | tojson }};
     const values = {{ pie_values | tojson }};
     const colors = {{ pie_colors | tojson }};
-    
     const hasData = values.some(v => v > 0);
     if (!hasData) {
         ctx.parentElement.innerHTML = `
@@ -383,7 +373,6 @@ document.addEventListener('DOMContentLoaded', function() {
         `;
         return;
     }
-
     new Chart(ctx, {
         type: 'doughnut',
         data: {
@@ -413,16 +402,14 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 })();
 
-// ===== 3. 卡片/表格视图切换 =====
+// 卡片/表格视图切换
 let currentView = 'card';
-
 function setView(view) {
     currentView = view;
     const cardView = document.getElementById('cardView');
     const tableView = document.getElementById('tableView');
     const cardBtn = document.getElementById('viewCardBtn');
     const tableBtn = document.getElementById('viewTableBtn');
-
     if (view === 'card') {
         cardView.style.display = 'block';
         tableView.style.display = 'none';
@@ -439,8 +426,6 @@ function setView(view) {
         cardBtn.style.color = 'var(--text-secondary)';
     }
 }
-
-// ===== 初始化：默认卡片 =====
 document.addEventListener('DOMContentLoaded', function() {
     setView('card');
 });
