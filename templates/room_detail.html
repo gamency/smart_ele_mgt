@@ -117,6 +117,8 @@
         <span>{% if room.floor == 0 %}公共设备{% else %}{{ room.floor }}层{% endif %}</span>
         <span class="type-{{ room.room_type }}">{{ room.room_type }}</span>
         <span>电价：¥{{ room.price_per_kwh }}/度</span>
+        <a href="{{ url_for('room.export_bill', room_id=room.id, start=start, end=end) }}" class="btn btn-export" style="padding: 4px 12px; font-size: var(--text-sm);">📥 导出</a>
+        <button onclick="window.print()" class="btn btn-print" style="padding: 4px 12px; font-size: var(--text-sm);">🖨️ 打印</button>
     </div>
 </div>
 
@@ -136,10 +138,10 @@
         <button type="submit">查询</button>
         {% endif %}
     </form>
-    <div class="export-btns">
+    <!-- <div class="export-btns">
         <a href="{{ url_for('room.export_bill', room_id=room.id, start=start, end=end) }}" class="btn btn-export">📥 导出Excel账单</a>
-        <button onclick="window.print()" class="btn btn-print">🖨️ 打印</button>
-    </div>
+        <button onclick="window.print()" class="btn btn-print">🖨️ 打印</button> -->
+    <!-- </div> -->
 </div>
 
 <!-- 统计卡片：三卡片对称布局 -->
@@ -202,9 +204,9 @@
 
 <!-- 视图切换 -->
 <div class="view-tabs">
+    <a href="?view=daily&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'daily' %}active{% endif %}">📈 每日趋势</a>
     <a href="?view=cumulative&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'cumulative' %}active{% endif %}">累计增量折线</a>
     <a href="?view=interval&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'interval' %}active{% endif %}">时段柱状图</a>
-    <a href="?view=daily&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'daily' %}active{% endif %}">每日趋势</a>
     <a href="?view=table&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'table' %}active{% endif %}">明细表格</a>
 </div>
 

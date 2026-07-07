@@ -30,6 +30,7 @@
 
 <!-- 核心统计卡片 — 3卡片对称 -->
 <div class="stats-grid stats-grid-3">
+    <!-- 卡片1：跨期实际用电（显示时间段） -->
     <div class="stat-card card-primary">
         <div class="card-header">
             <span class="card-title">📊 跨期实际用电</span>
@@ -42,14 +43,14 @@
             {% endif %}
         </div>
         <div class="card-desc">
-            {% if total_cross is not none %}
-                不受漏抄影响，最准确
-            {% else %}
-                请录入抄表数据
+            {{ start }} ~ {{ end }}
+            {% if total_cross is none %}
+                <span style="display: block; font-size: 11px; opacity: 0.8;">请录入抄表数据</span>
             {% endif %}
         </div>
     </div>
 
+    <!-- 卡片2：周期总电费 -->
     <div class="stat-card card-success">
         <div class="card-header">
             <span class="card-title">💰 周期总电费</span>
@@ -64,6 +65,7 @@
         <div class="card-desc">基于跨期用电 × 各户电价</div>
     </div>
 
+    <!-- 卡片3：与供电局差额 -->
     <div class="stat-card 
         {% if not recon.power_kwh %}card-gray
         {% elif diff_status == 'danger' %}card-danger
@@ -251,14 +253,23 @@
     </div>
 </div>
 
-<!-- 对账摘要条（简化版，实际可保留完整逻辑） -->
-<div class="recon-summary-bar hint">
-    <span class="recon-icon">💡</span>
-    <span class="recon-text">请录入供电局数据以进行对账。</span>
-    <a href="{{ url_for('reconciliation.bill_input') }}" class="recon-link">录入总账单 →</a>
-</div>
+<!-- 对账摘要条 -->
+{% if recon.status == 'bill_complete' %}
+    <!-- 这里保留原有的所有对账状态显示 -->
+    <div class="recon-summary-bar success">
+        <span class="recon-icon">✅</span>
+        <span class="recon-text">对账正常。</span>
+    </div>
+{% else %}
+    <div class="recon-summary-bar hint">
+        <span class="recon-icon">💡</span>
+        <span class="recon-text">请录入供电局数据以进行对账。</span>
+        <a href="{{ url_for('reconciliation.bill_input') }}" class="recon-link">录入总账单 →</a>
+    </div>
+{% endif %}
 
 <!-- 用电分布图 -->
+{% if usage_distribution %}
 <div class="card">
     <h3>📊 用电分布（{{ start }} 至 {{ end }}）</h3>
     <p style="font-size: var(--text-sm); color: var(--text-tertiary); margin-bottom: var(--space-4);">
@@ -276,6 +287,7 @@
         <canvas id="usageDistChart"></canvas>
     </div>
 </div>
+{% endif %}
 
 <!-- 异常预警 -->
 {% if alerts %}
@@ -340,7 +352,7 @@
 </div>
 {% endif %}
 
-<!-- 分户快捷入口（卡片式） -->
+<!-- ===== 分户快捷入口（卡片式 + 按用电量着色） ===== -->
 <div class="card" style="padding: 0; overflow: hidden;">
     <div style="padding: 14px 20px; background: var(--color-gray-50); border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
         <div style="display: flex; align-items: center; gap: 12px;">
@@ -365,6 +377,7 @@
     <div style="padding: 16px 20px;">
         {% for floor_data in floors_data %}
         <div class="floor-group-card" data-floor="{{ floor_data.floor }}" style="margin-bottom: 16px;">
+            <!-- 楼层标题 -->
             <div class="floor-header-card" onclick="toggleFloorCard(this)" 
                  style="display: flex; align-items: center; gap: 10px; padding: 8px 0 10px 0; cursor: pointer; user-select: none; border-bottom: 2px solid var(--border-light);">
                 <span class="floor-arrow-card" style="font-size: 12px; color: var(--text-tertiary); transition: transform 0.25s;">▼</span>
@@ -379,13 +392,55 @@
                 </span>
             </div>
 
+            <!-- 房间卡片网格（按用电量着色） -->
             <div class="floor-rooms-card" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; padding-top: 12px; transition: all 0.3s ease;">
                 {% for item in room_stats %}
                 {% if item.room.floor == floor_data.floor %}
+                {% set cross_kwh = item.stat.cross_kwh if item.stat.cross_kwh is not none else 0 %}
+
+                {# 按用电量分级颜色 #}
+                {% if item.room.status == '空置' or item.room.status == 'suspended' %}
+                    {% set card_color = '#f3f4f6' %}
+                    {% set text_color = '#9ca3af' %}
+                    {% set border_color = '#e5e7eb' %}
+                    {% set level_label = '空置' %}
+                {% elif cross_kwh == 0 %}
+                    {% set card_color = '#f8fafc' %}
+                    {% set text_color = '#94a3b8' %}
+                    {% set border_color = '#e2e8f0' %}
+                    {% set level_label = '0 度' %}
+                {% elif cross_kwh < 10 %}
+                    {% set card_color = '#ecfdf5' %}
+                    {% set text_color = '#065f46' %}
+                    {% set border_color = '#6ee7b7' %}
+                    {% set level_label = '低' %}
+                {% elif cross_kwh < 30 %}
+                    {% set card_color = '#dbeafe' %}
+                    {% set text_color = '#1e40af' %}
+                    {% set border_color = '#93c5fd' %}
+                    {% set level_label = '中低' %}
+                {% elif cross_kwh < 60 %}
+                    {% set card_color = '#fef3c7' %}
+                    {% set text_color = '#92400e' %}
+                    {% set border_color = '#fcd34d' %}
+                    {% set level_label = '中等' %}
+                {% elif cross_kwh < 100 %}
+                    {% set card_color = '#fee2e2' %}
+                    {% set text_color = '#991b1b' %}
+                    {% set border_color = '#fca5a5' %}
+                    {% set level_label = '中高' %}
+                {% else %}
+                    {% set card_color = '#fce7f3' %}
+                    {% set text_color = '#831843' %}
+                    {% set border_color = '#f9a8d4' %}
+                    {% set level_label = '高' %}
+                {% endif %}
+
                 <a href="{{ url_for('room.detail', room_id=item.room.id) }}" 
                    class="room-card" data-room-name="{{ item.room.name }}"
-                   style="display: flex; flex-direction: column; padding: 12px 14px 10px; background: white; border: 1.5px solid var(--border-light); border-radius: 10px; text-decoration: none; color: var(--text-primary); transition: all 0.2s; position: relative; min-height: 100px;">
+                   style="display: flex; flex-direction: column; padding: 12px 14px 10px; background: {{ card_color }}; border: 1.5px solid {{ border_color }}; border-radius: 10px; text-decoration: none; color: var(--text-primary); transition: all 0.2s; position: relative; min-height: 100px;">
                     
+                    <!-- 顶部：房间名 + 类型标签 -->
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                         <span style="font-weight: 600; font-size: var(--text-base); color: var(--text-primary);">
                             {{ item.room.name }}
@@ -396,15 +451,20 @@
                         </span>
                     </div>
 
+                    <!-- 中间：用电度数 -->
                     <div style="flex: 1; display: flex; align-items: center; justify-content: center; padding: 6px 0 2px;">
-                        <span style="font-size: 24px; font-weight: 700; color: var(--color-primary);">
-                            {{ item.stat.cross_kwh }}
+                        <span style="font-size: 24px; font-weight: 700; color: {{ text_color }};">
+                            {{ cross_kwh }}
                         </span>
                         <span style="font-size: var(--text-xs); color: var(--text-tertiary); margin-left: 2px;">度</span>
                     </div>
 
-                    <div style="text-align: center; font-size: var(--text-xs); color: var(--text-tertiary); border-top: 1px dashed var(--border-light); padding-top: 4px; margin-top: 2px;">
-                        ¥{{ "%.2f"|format(item.room.price_per_kwh) }}/度
+                    <!-- 底部：电价 + 等级标签 -->
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed var(--border-light); padding-top: 4px; margin-top: 2px;">
+                        <span style="font-size: var(--text-xs); color: var(--text-tertiary);">¥{{ "%.2f"|format(item.room.price_per_kwh) }}/度</span>
+                        <span style="font-size: 9px; padding: 1px 8px; border-radius: 10px; background: rgba(0,0,0,0.06); color: var(--text-tertiary);">
+                            {{ level_label }}
+                        </span>
                     </div>
                 </a>
                 {% endif %}
@@ -423,7 +483,6 @@
     if (!ctx) return;
     const distData = {{ usage_distribution | default([]) | tojson }};
     
-    // 检查是否有有效数据
     const hasData = distData.length > 0 && distData.some(d => d.cross_kwh > 0);
     if (!hasData) {
         ctx.parentElement.innerHTML = `
@@ -435,7 +494,6 @@
         return;
     }
 
-    // 确保 canvas 填充容器
     ctx.style.width = '100%';
     ctx.style.height = '100%';
     
