@@ -24,6 +24,10 @@ def create_app():
     from routes.entry import bp as entry_bp
     from routes.admin import bp as admin_bp
     from routes.reconciliation import bp as recon_bp  # 新增对账路由
+    from routes.smart_meter import bp as smart_bp
+    
+    app.register_blueprint(smart_bp)
+    app.config['UPLOAD_FOLDER'] = os.path.join(os.path.dirname(__file__), 'uploads')
 
     app.register_blueprint(main_bp)
     app.register_blueprint(room_bp)

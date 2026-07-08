@@ -1,0 +1,149 @@
+好的，你给的这三个信息非常关键，特别是“**目前没有**”和“**不是必须**”，这直接改变了之前设计的复杂度——我们不需要去兼容复杂的旧表结构，反而可以轻装上阵。
+
+基于你的全部反馈，下面是最终整合版的**《系统集成设计补充文档》**，它衔接之前的两份文档，并已全部消除了 `[待确认]` 项。
+
+---
+
+## 《智能抄表助手 · 系统集成设计补充文档》 终版
+
+> **前提条件确认**
+> - `meter_points` 和 `meter_readings` 表**目前不存在**，无需兼容，可直接按最优结构设计。
+> - 每日7个时间点抄表**不是强制要求**，系统允许漏抄，因此新流程可设计为**任意时间点灵活采集**。
+> - OCR调用频率在真实场景（月初/月末集中，每日2个关键点）下，每月1000次免费额度够用，成本风险低。
+
+---
+
+### 1. 集成策略总览
+
+| 模块 | 处理方式 |
+| :--- | :--- |
+| **房间管理** | 原有 `rooms` 表复用，增加 `meter_type`、`last_reading` 字段。原有房间管理页面新增“电表类型”设置项。 |
+| **抄表录入** | 原手工录入入口保留。新增“智能抄表”独立入口，两者共存。 |
+| **时间点管理** | 无需复杂的时间点预定义表。抄表时直接记录**抄表日期+时段标签**（如“早/晚”），用于后续统计。 |
+| **电费计算** | 原有 `calc.py` 可基于读数日期和值做差值计算，不受影响。 |
+| **供电局对账** | 原有 `power_company_daily` 表及逻辑完全不动。 |
+| **数据库** | `meter_readings` 表全新设计，无历史包袱。 |
+
+---
+
+### 2. 数据库设计 (全新)
+
+基于“无现成表”的前提，直接给出最优设计。
+
+#### 2.1 房间表 `rooms` (扩展)
+在原有基础上增加以下字段：
+```sql
+ALTER TABLE rooms ADD COLUMN meter_type TEXT DEFAULT 'mechanical';
+ALTER TABLE rooms ADD COLUMN last_reading REAL;
+ALTER TABLE rooms ADD COLUMN last_reading_date TEXT;
+```
+- `meter_type`: `'mechanical'` (机械表) 或 `'digital'` (数码表)，房东在房间管理页设置。
+- `last_reading`: 该房间最新一次确认的读数，用于抄表现场比对和历史异常校验。
+- `last_reading_date`: 最新读数的日期。
+
+#### 2.2 抄表读数表 `meter_readings` (全新)
+```sql
+CREATE TABLE IF NOT EXISTS meter_readings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL,
+    reading REAL NOT NULL,              -- 最终确认的读数
+    read_date TEXT NOT NULL,            -- 抄表日期 YYYY-MM-DD
+    read_time TEXT,                     -- 抄表时间 HH:MM
+    time_label TEXT,                    -- 时段标签 如 'morning'/'evening'
+    source TEXT NOT NULL DEFAULT 'manual',  -- 'manual' 人工 / 'ai' AI识别
+    photo_path TEXT,                    -- 照片在服务器的存储路径(可选)
+    confidence REAL,                    -- OCR置信度 (仅AI来源)
+    batch_id TEXT,                      -- 同步批次UUID，用于追溯
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (room_id) REFERENCES rooms (id)
+);
+```
+**设计要点**：
+- 无 `point_id` 外键，用 `read_date` + `time_label` 自然标记时段，灵活适配漏抄场景。
+- `source` 字段永痕记录数据来源，人工录入数据不可被AI覆盖。
+- `batch_id` 关联同一次离线同步的所有记录，便于问题追溯。
+
+#### 2.3 其他表
+- `power_company_daily`、`meter_changes`、`change_logs` 等现有表**结构不动**。
+
+---
+
+### 3. 抄表流程与电费计算适配
+
+#### 3.1 抄表时段简化
+原系统有“7个固定时间点”，但允许漏抄。新流程将其简化为：
+- 抄表时，用户在拍照页面选择一个**时段标签**（如“早/晚”），而不是强制7选1。
+- `time_label` 字段存储此标签，用于后续分时段统计（如需要）。
+- 如果不需要分时段，此字段可留空，仅用 `read_date` 区分每天读数。
+
+#### 3.2 电费计算兼容性
+原有 `calc.py` 大概率是基于日期差和读数差计算用电量。只要新的 `meter_readings` 表正确记录了 `read_date` 和 `reading`，原有计算逻辑无需修改，直接可用。
+
+---
+
+### 4. OCR成本控制方案
+
+根据你反馈的真实抄表频率，成本风险已大幅降低。但为了长期健康，仍内置**手动优先策略**：
+
+| 场景 | OCR调用？ | 说明 |
+| :--- | :---: | :--- |
+| 拍照后用户当场输入读数 | 否 | 用户手动填写的读数不调用OCR，直接标记 `source='manual'` |
+| 拍照后用户点“稍后识别”，回屋同步时 | 是 | 仅对照片调用OCR，结果标记 `source='ai'` |
+| 同步后用户在复核页发现AI错误，手动修正 | 否 | 修正后的值覆盖，但 `source` 仍保留 `'ai'` 以便审计 |
+
+**预估用量**：假设每户每月抄2次（月初月末），26户×2=52次。即使全量OCR，也远低于1000次/月免费额度。剩余额度可用于重试和偶尔的每日加抄。
+
+---
+
+### 5. 关键接口定义（终版）
+
+接口设计与前版一致，仅调整请求/响应中与时间点相关的字段。
+
+#### `POST /api/meter/batch_sync`
+请求体记录中，`point_id` 替换为 `read_date` + `time_label`：
+```json
+{
+  "records": [
+    {
+      "local_id": "uuid",
+      "room_id": 201,
+      "read_date": "2026-07-08",
+      "time_label": "morning",
+      "photo_base64": "...",
+      "manual_reading": null,
+      "status": "pending_ocr"
+    }
+  ]
+}
+```
+
+#### `POST /api/meter/confirm_batch`
+确认提交时，同样包含 `read_date` 和 `time_label`。
+
+---
+
+### 6. 开发实施清单（可直接排期）
+
+基于以上所有设计，V1.0的开发步骤可直接拆解为：
+
+| 序号 | 任务 | 依赖 |
+| :---: | :--- | :--- |
+| 1 | `rooms` 表新增 `meter_type`, `last_reading` 字段；迁移脚本备份 | - |
+| 2 | 房间管理页面增加“电表类型”下拉设置，及后端保存逻辑 | 1 |
+| 3 | 新建 `meter_readings` 表 | - |
+| 4 | 开发 `utils/meter_processor.py`（OCR规整、异常校验） | 腾讯云SDK |
+| 5 | 开发 `POST /api/meter/batch_sync` 和 `confirm_batch` 接口 | 3,4 |
+| 6 | 开发前端离线拍照页（房间切换、时段选择、拍照压缩存储） | - |
+| 7 | 开发前端同步与卡片流复核页 | 5,6 |
+| 8 | 端到端联调：离线拍 → 回屋同步 → 复核入库 → 对账统计 | 全部 |
+| 9 | 保留原手工录入入口并验证其独立性 | 8 |
+
+---
+
+至此，三份文档构成完整的开发基线：
+1. **《系统设计方案》**：产品逻辑、交互流程、核心策略。
+2. **《系统集成设计补充文档》**（即本文档）：与现有系统的对接、数据库、接口、非功能指标。
+3. 你已有的**现有系统信息**作为上下文参考。
+
+你现在完全可以照着这个清单，从第1项开始写代码了。如果有哪一步的具体实现想展开聊，随时说。

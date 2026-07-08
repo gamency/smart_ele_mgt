@@ -43,6 +43,28 @@ def get_cross_period_usage(room_id, start_date, end_date, strict=True):
     :param strict: True=区间内无有效读数则返回 (None,None,None,0)；
                    False=允许向前向后扩展查找（兼容旧逻辑，但建议不使用）
     """
+    # 优先使用智能抄表数据（已确认）
+    first = SmartReading.query.filter(
+        SmartReading.room_id == room_id,
+        SmartReading.read_date >= start_date,
+        SmartReading.read_date <= end_date,
+        SmartReading.confirmed == True
+    ).order_by(SmartReading.read_date.asc(), SmartReading.read_time.asc()).first()
+
+    last = SmartReading.query.filter(
+        SmartReading.room_id == room_id,
+        SmartReading.read_date >= start_date,
+        SmartReading.read_date <= end_date,
+        SmartReading.confirmed == True
+    ).order_by(SmartReading.read_date.desc(), SmartReading.read_time.desc()).first()
+
+    if first and last:
+        cross_kwh = last.reading - first.reading
+        first_info = {'date': first.read_date, 'point': '智能抄表', 'value': first.reading}
+        last_info = {'date': last.read_date, 'point': '智能抄表', 'value': last.reading}
+        days_span = (last.read_date - first.read_date).days + 1
+        return round(cross_kwh, 2), first_info, last_info, days_span
+
     # 1. 区间内最早有效读数
     first = MeterReading.query.filter(
         MeterReading.room_id == room_id,

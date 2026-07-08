@@ -19,6 +19,11 @@ class Room(db.Model):
     readings = db.relationship('MeterReading', backref='room', lazy=True, cascade='all, delete-orphan')
     daily_stats = db.relationship('DailyStat', backref='room', lazy=True, cascade='all, delete-orphan')
     changes = db.relationship('MeterChange', backref='room', lazy=True, cascade='all, delete-orphan')
+    
+    # 在 Room 模型中增加
+    meter_type = db.Column(db.String(20), default='mechanical')  # mechanical / digital
+    last_reading = db.Column(db.Float, nullable=True)
+    last_reading_date = db.Column(db.Date, nullable=True)
 
 class MeterPoint(db.Model):
     __tablename__ = 'meter_points'
@@ -62,16 +67,20 @@ class MeterChange(db.Model):
     reason = db.Column(db.String(200))
     created_at = db.Column(db.DateTime, default=datetime.now)
 
+# ==================== 供电局区间总账单表（增强版）====================
 class PowerCompanyBill(db.Model):
     __tablename__ = 'power_company_bills'
     id = db.Column(db.Integer, primary_key=True)
     period_start = db.Column(db.Date, nullable=False)
     period_end = db.Column(db.Date, nullable=False)
     total_kwh = db.Column(db.Float, nullable=False)
-    input_date = db.Column(db.Date, default=datetime.now)
+    input_date = db.Column(db.DateTime, default=datetime.now)  # 改为 DateTime 精确到秒
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+    updated_by = db.Column(db.String(50), default='system')  # 操作人
+    edit_count = db.Column(db.Integer, default=0)  # 修改次数
     note = db.Column(db.String(200))
 
-# ==================== 新增：供电局每日度数表 ====================
+# ==================== 供电局每日度数表（逐日明细）====================
 class PowerCompanyDaily(db.Model):
     __tablename__ = 'power_company_daily'
     id = db.Column(db.Integer, primary_key=True)
@@ -93,3 +102,22 @@ class ChangeLog(db.Model):
     changed_by = db.Column(db.String(50))
     changed_at = db.Column(db.DateTime, default=datetime.now)
     reason = db.Column(db.String(200))
+
+# 新建 SmartReading 模型
+class SmartReading(db.Model):
+    __tablename__ = 'smart_readings'
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
+    reading = db.Column(db.Float, nullable=False)          # 最终确认的读数
+    read_date = db.Column(db.Date, nullable=False)
+    read_time = db.Column(db.String(10))                  # HH:MM
+    time_label = db.Column(db.String(20))                 # 'morning' / 'evening'
+    source = db.Column(db.String(20), default='ai')      # 'ai' / 'manual'
+    photo_path = db.Column(db.String(200))               # 服务器端存储路径
+    confidence = db.Column(db.Float)                     # OCR置信度
+    batch_id = db.Column(db.String(36))                  # 同步批次UUID
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+    confirmed = db.Column(db.Boolean, default=True)      # 是否已复核确认
+
+    room = db.relationship('Room', backref='smart_readings')

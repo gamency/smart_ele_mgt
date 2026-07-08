@@ -27,4 +27,11 @@
         <a href="{{ url_for('admin.room_list') }}" class="btn">取消</a>
     </form>
 </div>
+<div class="form-group">
+    <label>电表类型</label>
+    <select name="meter_type">
+        <option value="mechanical" {% if room.meter_type=='mechanical' %}selected{% endif %}>机械滚轮表</option>
+        <option value="digital" {% if room.meter_type=='digital' %}selected{% endif %}>液晶数码表</option>
+    </select>
+</div>
 {% endblock %}
