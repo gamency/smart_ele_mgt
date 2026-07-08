@@ -1,0 +1,362 @@
+{% extends "base.html" %}
+
+{% block title %}智能抄表记录{% endblock %}
+
+{% block extra_head %}
+<style>
+    .filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        padding: 16px 20px;
+        background: var(--color-gray-50);
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-light);
+        margin-bottom: 20px;
+    }
+    .filter-bar .form-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .filter-bar .form-group label {
+        font-size: var(--text-sm);
+        color: var(--text-secondary);
+        font-weight: 500;
+        white-space: nowrap;
+    }
+    .filter-bar .form-group input,
+    .filter-bar .form-group select {
+        padding: 6px 10px;
+        border: 1px solid var(--border-medium);
+        border-radius: var(--radius-sm);
+        font-size: var(--text-sm);
+    }
+    .badge-source-ai {
+        background: #fef3c7;
+        color: #92400e;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+    }
+    .badge-source-manual {
+        background: #dbeafe;
+        color: #1e40af;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+    }
+    .badge-status-success {
+        background: #dcfce7;
+        color: #166534;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+    }
+    .badge-status-error {
+        background: #fee2e2;
+        color: #991b1b;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+    }
+    .record-detail {
+        font-size: var(--text-sm);
+        color: var(--text-secondary);
+        line-height: 1.8;
+    }
+    .record-detail .label {
+        font-weight: 600;
+        color: var(--text-primary);
+    }
+    .photo-thumb-sm {
+        width: 60px;
+        height: 60px;
+        object-fit: cover;
+        border-radius: 4px;
+        background: #f0f0f0;
+        border: 1px solid var(--border-light);
+        cursor: pointer;
+    }
+    .photo-thumb-sm:hover {
+        opacity: 0.8;
+    }
+    .modal-photo {
+        max-width: 100%;
+        max-height: 400px;
+        border-radius: var(--radius-sm);
+    }
+    .pagination-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 20px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border-light);
+    }
+    .pagination-bar .page-info {
+        font-size: var(--text-sm);
+        color: var(--text-tertiary);
+    }
+    .pagination-bar .page-links {
+        display: flex;
+        gap: 4px;
+    }
+    .pagination-bar .page-links a,
+    .pagination-bar .page-links span {
+        padding: 4px 10px;
+        border: 1px solid var(--border-light);
+        border-radius: var(--radius-sm);
+        font-size: var(--text-sm);
+        text-decoration: none;
+        color: var(--text-secondary);
+    }
+    .pagination-bar .page-links a:hover {
+        background: var(--color-primary);
+        color: white;
+        border-color: var(--color-primary);
+    }
+    .pagination-bar .page-links .active {
+        background: var(--color-primary);
+        color: white;
+        border-color: var(--color-primary);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📋 智能抄表记录</h1>
+    <p class="subtitle">查看所有AI识别和手动输入的抄表历史</p>
+</div>
+
+<!-- 筛选栏 -->
+<div class="filter-bar">
+    <form method="get" style="display: contents;">
+        <div class="form-group">
+            <label>房间：</label>
+            <select name="room_id">
+                <option value="">全部房间</option>
+                {% for room in rooms %}
+                <option value="{{ room.id }}" {% if room_id == room.id %}selected{% endif %}>
+                    {{ room.name }} ({{ '公共' if room.floor == 0 else room.floor ~ '层' }})
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>从：</label>
+            <input type="date" name="start_date" value="{{ start_date }}">
+        </div>
+        <div class="form-group">
+            <label>到：</label>
+            <input type="date" name="end_date" value="{{ end_date }}">
+        </div>
+        <div class="form-group">
+            <label>状态：</label>
+            <select name="status">
+                <option value="all" {% if status_filter == 'all' %}selected{% endif %}>全部</option>
+                <option value="success" {% if status_filter == 'success' %}selected{% endif %}>✅ 成功</option>
+                <option value="error" {% if status_filter == 'error' %}selected{% endif %}>⚠️ 异常</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">🔍 筛选</button>
+        <a href="{{ url_for('smart_meter.admin_records') }}" class="btn btn-secondary">↺ 重置</a>
+    </form>
+</div>
+
+<!-- 记录列表 -->
+<div class="card">
+    <div style="overflow-x: auto;">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>房间</th>
+                    <th>日期</th>
+                    <th>时间点</th>
+                    <th>读数</th>
+                    <th>来源</th>
+                    <th>状态</th>
+                    <th>照片</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for record in records %}
+                <tr>
+                    <td>{{ loop.index + (pagination.page - 1) * pagination.per_page }}</td>
+                    <td>
+                        <strong>{{ record.room.name }}</strong>
+                        <span style="font-size:11px;color:var(--text-tertiary);display:block;">
+                            {{ '公共' if record.room.floor == 0 else record.room.floor ~ '层' }}
+                        </span>
+                    </td>
+                    <td>{{ record.reading_date.strftime('%Y-%m-%d') }}</td>
+                    <td>
+                        {% set point_names = {0:'00:00', 10:'10:00', 12:'12:00', 15:'15:00', 18:'18:00', 21:'21:00', 24:'24:00'} %}
+                        {{ point_names.get(record.point_id, record.point_id) }}
+                        {% if record.time_label %}
+                        <br><span style="font-size:10px;color:var(--text-tertiary);">{{ record.time_label }}</span>
+                        {% endif %}
+                    </td>
+                    <td style="font-weight:600;font-size:var(--text-base);">
+                        {{ record.reading_value }}
+                        <span style="font-size:11px;color:var(--text-tertiary);font-weight:400;">度</span>
+                    </td>
+                    <td>
+                        <span class="badge-source-{{ record.source }}">
+                            {{ 'AI识别' if record.source == 'ai' else '手动输入' }}
+                        </span>
+                    </td>
+                    <td>
+                        {% if record.confidence is not none and record.confidence < 0.5 %}
+                            <span class="badge-status-error">⚠️ 置信度低 ({{ (record.confidence * 100)|int }}%)</span>
+                        {% else %}
+                            <span class="badge-status-success">✅ 正常</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if record.photo_path %}
+                        <img src="{{ url_for('static', filename='../' + record.photo_path) if record.photo_path else '' }}"
+                             class="photo-thumb-sm"
+                             onclick="showPhoto(this.src)"
+                             alt="照片"
+                             onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2260%22 height=%2260%22%3E%3Crect width=%2260%22 height=%2260%22 fill=%22%23f0f0f0%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22%23999%22 font-size=%2212%22%3E无%3C/text%3E%3C/svg%3E'">
+                        {% else %}
+                            <span style="color:var(--text-tertiary);font-size:12px;">无照片</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-primary" onclick="showDetail({{ record.id }})">详情</button>
+                        <button class="btn btn-sm btn-secondary" onclick="editReading({{ record.id }}, {{ record.reading_value }})">✏️</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 分页 -->
+    <div class="pagination-bar">
+        <span class="page-info">共 {{ pagination.total }} 条记录，第 {{ pagination.page }}/{{ pagination.pages }} 页</span>
+        <div class="page-links">
+            {% if pagination.has_prev %}
+            <a href="{{ url_for('smart_meter.admin_records', page=pagination.prev_num, room_id=room_id, start_date=start_date, end_date=end_date, status=status_filter) }}">‹</a>
+            {% endif %}
+            {% for p in pagination.iter_pages() %}
+                {% if p %}
+                    {% if p == pagination.page %}
+                        <span class="active">{{ p }}</span>
+                    {% else %}
+                        <a href="{{ url_for('smart_meter.admin_records', page=p, room_id=room_id, start_date=start_date, end_date=end_date, status=status_filter) }}">{{ p }}</a>
+                    {% endif %}
+                {% else %}
+                    <span>…</span>
+                {% endif %}
+            {% endfor %}
+            {% if pagination.has_next %}
+            <a href="{{ url_for('smart_meter.admin_records', page=pagination.next_num, room_id=room_id, start_date=start_date, end_date=end_date, status=status_filter) }}">›</a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- 详情弹窗 -->
+<div id="detailModal" class="modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;">
+    <div class="modal-content" style="background:white;border-radius:var(--radius-md);max-width:500px;width:90%;padding:24px;max-height:90vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+            <h3 style="margin:0;">📋 记录详情</h3>
+            <button onclick="closeModal()" style="background:none;border:none;font-size:24px;cursor:pointer;">&times;</button>
+        </div>
+        <div id="detailContent"></div>
+    </div>
+</div>
+
+<!-- 照片查看弹窗 -->
+<div id="photoModal" class="modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:9999;align-items:center;justify-content:center;">
+    <div style="background:white;border-radius:var(--radius-md);padding:16px;max-width:90%;max-height:90%;">
+        <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+            <button onclick="closePhotoModal()" style="background:none;border:none;font-size:24px;cursor:pointer;color:white;background:rgba(0,0,0,0.5);border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;">&times;</button>
+        </div>
+        <img id="photoViewer" src="" alt="照片" style="max-width:100%;max-height:80vh;border-radius:var(--radius-sm);">
+    </div>
+</div>
+
+<script>
+function showDetail(recordId) {
+    fetch('/api/smart/record_detail/' + recordId)
+        .then(r => r.json())
+        .then(data => {
+            const content = document.getElementById('detailContent');
+            content.innerHTML = `
+                <div class="record-detail">
+                    <p><span class="label">房间：</span>${data.room_name}</p>
+                    <p><span class="label">日期：</span>${data.reading_date}</p>
+                    <p><span class="label">时间点：</span>${data.point_name}</p>
+                    <p><span class="label">时段标签：</span>${data.time_label || '未标注'}</p>
+                    <p><span class="label">读数：</span><strong style="font-size:20px;">${data.reading_value}</strong> 度</p>
+                    <p><span class="label">来源：</span>${data.source === 'ai' ? 'AI识别' : '手动输入'}</p>
+                    <p><span class="label">置信度：</span>${data.confidence !== null ? (data.confidence * 100).toFixed(0) + '%' : '无'}</p>
+                    <p><span class="label">批次号：</span>${data.batch_id || '无'}</p>
+                    <p><span class="label">创建时间：</span>${data.created_at}</p>
+                    <p><span class="label">更新时间：</span>${data.updated_at}</p>
+                    <p><span class="label">更新人：</span>${data.updated_by}</p>
+                    ${data.photo_path ? `<p><span class="label">照片：</span><br><img src="${data.photo_url}" style="max-width:100%;max-height:200px;border-radius:var(--radius-sm);margin-top:8px;"></p>` : ''}
+                </div>
+            `;
+            document.getElementById('detailModal').style.display = 'flex';
+        })
+        .catch(err => {
+            alert('加载详情失败：' + err.message);
+        });
+}
+
+function closeModal() {
+    document.getElementById('detailModal').style.display = 'none';
+}
+
+function showPhoto(src) {
+    document.getElementById('photoViewer').src = src;
+    document.getElementById('photoModal').style.display = 'flex';
+}
+
+function closePhotoModal() {
+    document.getElementById('photoModal').style.display = 'none';
+}
+
+function editReading(recordId, currentValue) {
+    const newVal = prompt('请输入修正后的读数：', currentValue);
+    if (newVal === null) return;
+    const num = parseFloat(newVal);
+    if (isNaN(num)) {
+        alert('请输入有效数字');
+        return;
+    }
+    fetch('/api/smart/update_reading', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ record_id: recordId, reading: num })
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (res.status === 'ok') {
+            alert('✅ 更新成功');
+            location.reload();
+        } else {
+            alert('更新失败：' + (res.error || '未知错误'));
+        }
+    })
+    .catch(err => alert('网络错误：' + err.message));
+}
+
+// 点击外部关闭弹窗
+document.getElementById('detailModal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+});
+document.getElementById('photoModal').addEventListener('click', function(e) {
+    if (e.target === this) closePhotoModal();
+});
+</script>
+{% endblock %}

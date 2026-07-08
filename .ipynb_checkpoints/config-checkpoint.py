@@ -3,6 +3,7 @@ from sqlalchemy.pool import NullPool  # ← 加这一行
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, 'electric_meter.db')
+UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), 'uploads')
 
 class Config:
     SQLALCHEMY_DATABASE_URI = f'sqlite:///{DB_PATH}'
