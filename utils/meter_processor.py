@@ -1,3 +1,4 @@
+# utils/meter_processor.py
 import re
 from models import Room
 
@@ -11,29 +12,42 @@ def normalize_reading(raw_text, meter_type):
     if not digits:
         return None, "未识别到数字"
 
-    # 处理小数点
-    if '.' in digits:
+    # 处理多个小数点：只保留第一个小数点，移除其他
+    dot_count = digits.count('.')
+    if dot_count > 1:
+        # 保留第一个小数点，移除后续的小数点
         parts = digits.split('.')
-        if len(parts) == 2:
-            integer = parts[0] or '0'
-            decimal = (parts[1] + '00')[:2]  # 保留两位小数
-            reading = float(f"{integer}.{decimal}")
-        else:
-            # 多个小数点，取前7位
-            reading = float(digits[:7])
+        digits = parts[0] + '.' + ''.join(parts[1:])
+    # 如果只有一个小数点，保留
+    # 如果没有小数点，根据表型处理
+
+    # 检查是否包含小数点
+    if '.' in digits:
+        # 确保只有一个小数点，并且小数部分不超过两位（电表通常两位小数）
+        integer_part, decimal_part = digits.split('.')
+        # 如果小数部分太长，截取前两位
+        decimal_part = (decimal_part + '00')[:2]
+        # 如果整数部分为空，补0
+        if not integer_part:
+            integer_part = '0'
+        reading = float(f"{integer_part}.{decimal_part}")
     else:
         # 无小数点
         if meter_type == 'mechanical':
             # 机械表：最后一位为小数
             if len(digits) >= 2:
-                reading = float(digits[:-1] + '.' + digits[-1])
+                integer_part = digits[:-1]
+                decimal_part = digits[-1]
+                reading = float(f"{integer_part}.{decimal_part}")
             else:
+                # 只有一位数字，当作整数
                 reading = float(digits)
         else:
-            # 数码表：直接转为整数
+            # 数码表：直接转为整数（可能含小数，但如果没有小数点，视为整数）
             reading = float(digits)
 
     return reading, None
+
 
 def validate_reading(reading, room_id, read_date):
     """
@@ -45,6 +59,7 @@ def validate_reading(reading, room_id, read_date):
         return None, "房间不存在"
 
     # 位数校验（机械表5~6位含小数，数码表6~7位含小数）
+    # 注意：这里以整数部分+小数部分总位数（不含小数点）为准
     str_val = f"{reading:.2f}"
     digit_len = len(str_val.replace('.', ''))
     if room.meter_type == 'mechanical':
