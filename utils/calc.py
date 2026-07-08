@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
-from models import db, MeterReading, DailyStat, MeterPoint, MeterChange, Room, PowerCompanyDaily
+from models import db, MeterReading, DailyStat, MeterPoint, MeterChange, Room, PowerCompanyDaily,SmartReading
+
 from sqlalchemy import func, and_
 
 POINT_SEQUENCE = [(1,2,'00:00~10:00'), (2,3,'10:00~12:00'), 

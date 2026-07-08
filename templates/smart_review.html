@@ -1,6 +1,281 @@
 {% extends "base.html" %}
-{% block title %}智能抄表 - 拍照{% endblock %}
+
+{% block title %}智能抄表 - 复核{% endblock %}
+
+{% block extra_head %}
+<style>
+    .review-container {
+        max-width: 700px;
+        margin: 0 auto;
+    }
+    .card-item {
+        background: white;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-light);
+        padding: 20px;
+        margin-bottom: 16px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+        transition: all 0.2s;
+    }
+    .card-item.error {
+        border-left: 6px solid #ef4444;
+        background: #fef2f2;
+    }
+    .card-item.warning {
+        border-left: 6px solid #f59e0b;
+        background: #fffbeb;
+    }
+    .card-item.success {
+        border-left: 6px solid #22c55e;
+        background: #f0fdf4;
+    }
+    .card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+    .card-header .room-name {
+        font-weight: 700;
+        font-size: var(--text-lg);
+    }
+    .card-body {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+    .card-body .photo-thumb {
+        width: 120px;
+        height: 120px;
+        object-fit: cover;
+        border-radius: var(--radius-sm);
+        background: #f0f0f0;
+        border: 1px solid var(--border-light);
+    }
+    .card-body .info {
+        flex: 1;
+    }
+    .reading-display {
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--text-primary);
+        margin: 4px 0;
+    }
+    .reading-display .unit {
+        font-size: 16px;
+        font-weight: 400;
+        color: var(--text-tertiary);
+    }
+    .last-reading {
+        font-size: var(--text-sm);
+        color: var(--text-secondary);
+    }
+    .error-msg {
+        color: #dc2626;
+        font-size: var(--text-sm);
+        font-weight: 500;
+        margin: 4px 0;
+    }
+    .actions {
+        display: flex;
+        gap: 10px;
+        margin-top: 12px;
+        flex-wrap: wrap;
+    }
+    .actions .btn {
+        min-width: 80px;
+    }
+    .modified {
+        background: #fef9c3;
+        border: 1px solid #facc15;
+    }
+    .progress-bar {
+        background: var(--color-gray-200);
+        height: 6px;
+        border-radius: 3px;
+        margin: 10px 0 20px;
+        overflow: hidden;
+    }
+    .progress-bar .fill {
+        height: 100%;
+        background: var(--color-primary);
+        transition: width 0.3s;
+    }
+    .summary {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+        padding: 12px 16px;
+        background: var(--color-gray-50);
+        border-radius: var(--radius-md);
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .hidden { display: none; }
+</style>
+{% endblock %}
+
 {% block content %}
-<h1>📷 智能抄表拍照页</h1>
-<p>功能开发中...</p>
+<div class="review-container">
+    <h1>📋 复核确认</h1>
+    <p class="subtitle">逐条核对AI识别结果，无误后提交</p>
+
+    <div class="summary">
+        <span id="progressText">0 / 0 已确认</span>
+        <div style="display: flex; gap: 10px;">
+            <button class="btn btn-success" id="submitAllBtn" onclick="submitAll()">✅ 全部提交</button>
+            <button class="btn btn-secondary" onclick="location.reload()">🔄 刷新</button>
+        </div>
+    </div>
+    <div class="progress-bar"><div class="fill" id="progressFill" style="width:0%"></div></div>
+
+    <div id="reviewList"></div>
+</div>
+
+<script src="{{ url_for('static', filename='js/smart.js') }}"></script>
+<script>
+    const urlParams = new URLSearchParams(window.location.search);
+    const batchId = urlParams.get('batch_id');
+
+    let cards = [];
+    let confirmedCount = 0;
+
+    document.addEventListener('DOMContentLoaded', function() {
+        if (!batchId) {
+            document.getElementById('reviewList').innerHTML = '<p style="color: var(--text-tertiary);">没有同步批次，请先同步数据。</p>';
+            return;
+        }
+        const batchData = JSON.parse(localStorage.getItem('sync_batch_' + batchId) || 'null');
+        if (!batchData) {
+            document.getElementById('reviewList').innerHTML = '<p style="color: var(--text-tertiary);">未找到该批次数据，请重新同步。</p>';
+            return;
+        }
+        cards = batchData.results.filter(r => !r.error);
+        if (cards.length === 0) {
+            document.getElementById('reviewList').innerHTML = '<p style="color: var(--text-tertiary);">该批次无有效记录。</p>';
+            return;
+        }
+        renderCards();
+    });
+
+    function renderCards() {
+        const container = document.getElementById('reviewList');
+        let html = '';
+        cards.forEach((card, index) => {
+            const room = getRoomById(card.room_id);
+            const roomName = room ? room.name : '未知';
+            const lastReading = room ? room.last_reading : null;
+            const error = card.error || '';
+            const level = error ? (error.includes('突增') || error.includes('突降') ? 'warning' : 'error') : 'success';
+            const reading = card.reading !== undefined ? card.reading : '?';
+            const source = card.source || 'ai';
+
+            html += `
+                <div class="card-item ${level}" data-index="${index}" id="card-${index}">
+                    <div class="card-header">
+                        <span class="room-name">${roomName}</span>
+                        <span style="font-size:var(--text-xs);color:var(--text-tertiary);">${source === 'manual' ? '手动输入' : 'AI识别'}</span>
+                    </div>
+                    <div class="card-body">
+                        <img class="photo-thumb" src="${card.photo_base64 || ''}" alt="照片" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22120%22 height=%22120%22%3E%3Crect width=%22120%22 height=%22120%22 fill=%22%23f0f0f0%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22%23999%22 font-size=%2214%22%3E无照片%3C/text%3E%3C/svg%3E'">
+                        <div class="info">
+                            <div class="reading-display">
+                                ${reading} <span class="unit">度</span>
+                            </div>
+                            <div class="last-reading">上月读数：${lastReading !== null ? lastReading : '无'}</div>
+                            ${error ? `<div class="error-msg">⚠️ ${error}</div>` : ''}
+                            <div class="actions">
+                                <button class="btn btn-success" onclick="confirmCard(${index})">✅ 正确</button>
+                                <button class="btn btn-primary" onclick="editCard(${index})">✏️ 修改</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+        updateProgress();
+    }
+
+    function confirmCard(index) {
+        const card = cards[index];
+        if (!card) return;
+        card.confirmed = true;
+        document.getElementById('card-' + index).classList.add('modified');
+        document.getElementById('card-' + index).querySelector('.actions').innerHTML = '<span style="color:var(--color-success);font-weight:600;">✅ 已确认</span>';
+        updateProgress();
+    }
+
+    function editCard(index) {
+        const card = cards[index];
+        if (!card) return;
+        const newVal = prompt('请输入修正后的读数：', card.reading);
+        if (newVal === null) return;
+        const num = parseFloat(newVal);
+        if (isNaN(num)) {
+            alert('请输入有效数字');
+            return;
+        }
+        card.reading = num;
+        card.modified = true;
+        const cardEl = document.getElementById('card-' + index);
+        cardEl.querySelector('.reading-display').innerHTML = num + ' <span class="unit">度</span>';
+        cardEl.classList.add('modified');
+        card.confirmed = true;
+        cardEl.querySelector('.actions').innerHTML = '<span style="color:var(--color-success);font-weight:600;">✅ 已确认（已修改）</span>';
+        updateProgress();
+    }
+
+    function updateProgress() {
+        const total = cards.length;
+        const done = cards.filter(c => c.confirmed).length;
+        confirmedCount = done;
+        document.getElementById('progressText').textContent = `${done} / ${total} 已确认`;
+        document.getElementById('progressFill').style.width = (done/total*100) + '%';
+        const btn = document.getElementById('submitAllBtn');
+        if (done === total) {
+            btn.disabled = false;
+            btn.innerHTML = '✅ 全部提交（可提交）';
+        } else {
+            btn.disabled = true;
+            btn.innerHTML = '⏳ 请先确认所有卡片';
+        }
+    }
+
+    function submitAll() {
+        if (confirmedCount !== cards.length) {
+            alert('还有卡片未确认');
+            return;
+        }
+        const confirmData = cards.map(c => ({ id: c.id, reading: c.reading }));
+        if (!batchId) {
+            alert('批次ID丢失');
+            return;
+        }
+        fetch('/api/smart/confirm_batch', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ batch_id: batchId, confirmations: confirmData })
+        })
+        .then(r => r.json())
+        .then(res => {
+            if (res.status === 'ok') {
+                alert('✅ 提交成功！数据已入库。');
+                localStorage.removeItem('sync_batch_' + batchId);
+                window.location.href = '/';
+            } else {
+                alert('提交失败：' + (res.error || '未知错误'));
+            }
+        })
+        .catch(err => alert('网络错误：' + err.message));
+    }
+
+    window.confirmCard = confirmCard;
+    window.editCard = editCard;
+    window.submitAll = submitAll;
+</script>
 {% endblock %}

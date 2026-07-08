@@ -142,6 +142,7 @@ def room_list():
 @bp.route('/room/<int:room_id>/edit', methods=['GET', 'POST'])
 def edit_room(room_id):
     room = Room.query.get_or_404(room_id)
+    room.meter_type = request.form.get('meter_type', 'mechanical')
     if request.method == 'POST':
         room.name = request.form.get('name', room.name)
         room.room_type = request.form.get('room_type', room.room_type)

@@ -31,14 +31,14 @@ DEFAULT_TEMPLATE = [
 @bp.route('/setup', methods=['GET', 'POST'])
 def setup():
     step = request.args.get('step', '1')
-    
+
     if step == '1':
         if request.method == 'POST':
             session['building_name'] = request.form.get('building_name', '我的楼栋')
             session['total_floors'] = request.form.get('total_floors', '5')
             return redirect(url_for('admin.setup', step='2'))
         return render_template('setup_step1.html')
-    
+
     elif step == '2':
         if request.method == 'POST':
             mode = request.form.get('mode', 'template')
@@ -48,14 +48,14 @@ def setup():
             else:
                 return redirect(url_for('admin.setup', step='custom'))
         return render_template('setup_step2.html')
-    
+
     elif step == 'template':
         if request.method == 'POST':
             apply_default_template()
             flash('默认模板已应用！', 'success')
             return redirect(url_for('admin.setup', step='price'))
         return render_template('setup_template.html', template=DEFAULT_TEMPLATE)
-    
+
     elif step == 'custom':
         total_floors = int(session.get('total_floors', 5))
         if request.method == 'POST':
@@ -63,37 +63,37 @@ def setup():
             flash('自定义配置已保存！', 'success')
             return redirect(url_for('admin.setup', step='price'))
         return render_template('setup_custom.html', floors=range(1, total_floors + 1))
-    
+
     elif step == 'price':
         rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
         if request.method == 'POST':
-            # 处理默认电价（可能为空）
+            # 修复：处理空字符串，使用默认值
             default_price_str = request.form.get('default_price', '1.0')
             try:
                 default_price = float(default_price_str) if default_price_str.strip() else 1.0
             except ValueError:
                 default_price = 1.0
-            
+
             for room in rooms:
-                # 处理初始底数（可能为空）
+                # 处理初始底数
                 initial_str = request.form.get(f'initial_{room.id}', '0')
                 try:
                     room.initial_reading = float(initial_str) if initial_str.strip() else 0.0
                 except ValueError:
                     room.initial_reading = 0.0
-                
+
                 # 处理单独电价（可能为空，用默认）
                 price_str = request.form.get(f'price_{room.id}', '')
                 try:
                     room.price_per_kwh = float(price_str) if price_str.strip() else default_price
                 except ValueError:
                     room.price_per_kwh = default_price
-            
+
             db.session.commit()
             flash('初始化完成！系统已就绪。', 'success')
             return redirect(url_for('main.index'))
         return render_template('setup_price.html', rooms=rooms)
-    
+
     return redirect(url_for('admin.setup', step='1'))
 
 def apply_default_template():
@@ -142,17 +142,17 @@ def room_list():
 @bp.route('/room/<int:room_id>/edit', methods=['GET', 'POST'])
 def edit_room(room_id):
     room = Room.query.get_or_404(room_id)
+    room.meter_type = request.form.get('meter_type', 'mechanical')
     if request.method == 'POST':
         room.name = request.form.get('name', room.name)
         room.room_type = request.form.get('room_type', room.room_type)
-        
-        # 处理电价（可能为空）
+
         price_str = request.form.get('price_per_kwh', str(room.price_per_kwh))
         try:
             room.price_per_kwh = float(price_str) if price_str.strip() else room.price_per_kwh
         except ValueError:
             pass
-        
+
         room.status = request.form.get('status', room.status)
         db.session.commit()
         flash('电表信息已更新', 'success')
@@ -164,23 +164,22 @@ def change_meter(room_id):
     from models import MeterChange
     room = Room.query.get_or_404(room_id)
     if request.method == 'POST':
-        # 处理旧表最后读数（可能为空）
         old_final_str = request.form.get('old_final_reading', '0')
+        new_initial_str = request.form.get('new_initial_reading', '0')
+
         try:
             old_final = float(old_final_str) if old_final_str.strip() else 0.0
         except ValueError:
             old_final = 0.0
-        
-        # 处理新表初始底数（可能为空）
-        new_initial_str = request.form.get('new_initial_reading', '0')
+
         try:
             new_initial = float(new_initial_str) if new_initial_str.strip() else 0.0
         except ValueError:
             new_initial = 0.0
-        
+
         change_date = datetime.strptime(request.form.get('change_date'), '%Y-%m-%d').date()
         reason = request.form.get('reason', '')
-        
+
         change = MeterChange(
             room_id=room_id,
             old_final_reading=old_final,
@@ -190,10 +189,10 @@ def change_meter(room_id):
         )
         db.session.add(change)
         db.session.commit()
-        
+
         from utils.calc import recalculate_from_date
         recalculate_from_date(room_id, change_date)
-        
+
         flash('换表记录已保存，数据已重新计算', 'success')
         return redirect(url_for('room.detail', room_id=room_id))
     return render_template('change_meter.html', room=room)
