@@ -45,26 +45,26 @@ def get_cross_period_usage(room_id, start_date, end_date, strict=True):
                    False=允许向前向后扩展查找（兼容旧逻辑，但建议不使用）
     """
     # 优先使用智能抄表数据（已确认）
-    first = SmartReading.query.filter(
-        SmartReading.room_id == room_id,
-        SmartReading.read_date >= start_date,
-        SmartReading.read_date <= end_date,
-        SmartReading.confirmed == True
-    ).order_by(SmartReading.read_date.asc(), SmartReading.read_time.asc()).first()
+    # first = SmartReading.query.filter(
+    #     SmartReading.room_id == room_id,
+    #     SmartReading.read_date >= start_date,
+    #     SmartReading.read_date <= end_date,
+    #     SmartReading.confirmed == True
+    # ).order_by(SmartReading.read_date.asc(), SmartReading.read_time.asc()).first()
 
-    last = SmartReading.query.filter(
-        SmartReading.room_id == room_id,
-        SmartReading.read_date >= start_date,
-        SmartReading.read_date <= end_date,
-        SmartReading.confirmed == True
-    ).order_by(SmartReading.read_date.desc(), SmartReading.read_time.desc()).first()
+    # last = SmartReading.query.filter(
+    #     SmartReading.room_id == room_id,
+    #     SmartReading.read_date >= start_date,
+    #     SmartReading.read_date <= end_date,
+    #     SmartReading.confirmed == True
+    # ).order_by(SmartReading.read_date.desc(), SmartReading.read_time.desc()).first()
 
-    if first and last:
-        cross_kwh = last.reading - first.reading
-        first_info = {'date': first.read_date, 'point': '智能抄表', 'value': first.reading}
-        last_info = {'date': last.read_date, 'point': '智能抄表', 'value': last.reading}
-        days_span = (last.read_date - first.read_date).days + 1
-        return round(cross_kwh, 2), first_info, last_info, days_span
+    # if first and last:
+    #     cross_kwh = last.reading - first.reading
+    #     first_info = {'date': first.read_date, 'point': '智能抄表', 'value': first.reading}
+    #     last_info = {'date': last.read_date, 'point': '智能抄表', 'value': last.reading}
+    #     days_span = (last.read_date - first.read_date).days + 1
+    #     return round(cross_kwh, 2), first_info, last_info, days_span
 
     # 1. 区间内最早有效读数
     first = MeterReading.query.filter(
@@ -122,16 +122,29 @@ def get_cross_period_usage(room_id, start_date, end_date, strict=True):
     cross_kwh = last.reading_value - first.reading_value
     days_span = (last.reading_date - first.reading_date).days + 1
 
+    # first_info = {
+    #     'date': first.reading_date,
+    #     'point': MeterPoint.query.get(first.point_id).point_name if first.point_id else '',
+    #     'value': first.reading_value
+    # }
+    # last_info = {
+    #     'date': last.reading_date,
+    #     'point': MeterPoint.query.get(last.point_id).point_name if last.point_id else '',
+    #     'value': last.reading_value
+    # }
+    first_point = MeterPoint.query.get(first.point_id)
+    last_point = MeterPoint.query.get(last.point_id)
     first_info = {
         'date': first.reading_date,
-        'point': MeterPoint.query.get(first.point_id).point_name if first.point_id else '',
+        'point': first_point.point_name if first_point else str(first.point_id),
         'value': first.reading_value
     }
     last_info = {
         'date': last.reading_date,
-        'point': MeterPoint.query.get(last.point_id).point_name if last.point_id else '',
+        'point': last_point.point_name if last_point else str(last.point_id),
         'value': last.reading_value
     }
+    
     return round(cross_kwh, 2), first_info, last_info, days_span
 
 

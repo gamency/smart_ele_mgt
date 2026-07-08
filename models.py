@@ -42,6 +42,13 @@ class MeterReading(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
     updated_by = db.Column(db.String(50), default='system')
 
+    # ====== 新增字段（智能抄表用） ======
+    source = db.Column(db.String(20), default='manual')   # 'manual' / 'ai'
+    photo_path = db.Column(db.String(200))                 # 照片存储路径
+    confidence = db.Column(db.Float)                       # OCR置信度
+    batch_id = db.Column(db.String(36))                    # 同步批次号
+    time_label = db.Column(db.String(20))                  # 时段标签
+
 class DailyStat(db.Model):
     __tablename__ = 'daily_stats'
     id = db.Column(db.Integer, primary_key=True)

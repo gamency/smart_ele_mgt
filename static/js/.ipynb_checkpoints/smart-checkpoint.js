@@ -169,3 +169,35 @@ document.addEventListener('DOMContentLoaded', function() {
         renderPendingList();
     }
 });
+
+// ========== 归属规则配置 ==========
+const POINT_RULES = [
+    { point_id: 1, label: '夜间用电', start: 0, end: 300 },      // 00:00
+    { point_id: 2, label: '上午空闲', start: 300, end: 660 },    // 10:00
+    { point_id: 3, label: '中午休息', start: 660, end: 810 },    // 12:00
+    { point_id: 4, label: '下午工作', start: 810, end: 990 },    // 15:00
+    { point_id: 5, label: '晚上高峰', start: 990, end: 1170 },   // 18:00
+    { point_id: 6, label: '晚间活动', start: 1170, end: 1350 },  // 21:00
+    { point_id: 7, label: '夜间睡眠', start: 1350, end: 1440 },  // 24:00
+];
+
+function getNearestPointId(photoTime) {
+    const minutes = photoTime.getHours() * 60 + photoTime.getMinutes();
+    for (let rule of POINT_RULES) {
+        if (minutes >= rule.start && minutes < rule.end) {
+            return rule;
+        }
+    }
+    // 兜底：返回00:00
+    return POINT_RULES[0];
+}
+
+// 转换 point_id 为对应的 point_name（用于显示）
+function getPointName(pointId) {
+    const map = {1:'00:00', 2:'10:00', 3:'12:00', 4:'15:00', 5:'18:00', 6:'21:00', 7:'24:00'};
+    return map[pointId] || pointId;
+}
+
+// 暴露到全局
+window.getNearestPointId = getNearestPointId;
+window.getPointName = getPointName;

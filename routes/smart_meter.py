@@ -1,10 +1,9 @@
-from flask import Blueprint, request, jsonify, current_app
-from models import db, Room, SmartReading
+from flask import Blueprint, request, jsonify, current_app, render_template
+from models import db, Room, MeterReading, MeterPoint
 from utils.meter_processor import normalize_reading, validate_reading
 from utils.ocr_client import scan_meter_image
 import uuid, os, base64
 from datetime import datetime
-from flask import render_template  # 确保顶部已导入
 
 bp = Blueprint('smart_meter', __name__, url_prefix='/api/smart')
 
@@ -17,9 +16,9 @@ def photo():
 def review():
     return render_template('smart_review.html')
 
+# ========== API：获取房间列表 ==========
 @bp.route('/rooms', methods=['GET'])
 def get_rooms():
-    """返回所有房间信息（用于前端缓存）"""
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
     return jsonify([{
         'id': r.id,
@@ -32,6 +31,7 @@ def get_rooms():
         'price_per_kwh': r.price_per_kwh
     } for r in rooms])
 
+# ========== API：批量同步 ==========
 @bp.route('/batch_sync', methods=['POST'])
 def batch_sync():
     data = request.get_json()
@@ -47,17 +47,16 @@ def batch_sync():
     for rec in records:
         local_id = rec.get('local_id')
         room_id = rec.get('room_id')
-        read_date = datetime.strptime(rec['read_date'], '%Y-%m-%d').date()
-        read_time = rec.get('read_time')
+        reading_date = datetime.strptime(rec['read_date'], '%Y-%m-%d').date()
+        point_id = rec.get('point_id')  # 前端已自动计算
         time_label = rec.get('time_label')
         manual_reading = rec.get('manual_reading')
         photo_base64 = rec.get('photo_base64')
-        status = rec.get('status')  # 'pending_ocr' or 'manual_confirmed'
 
         result_item = {'local_id': local_id}
 
-        # 手动确认：直接采信
-        if status == 'manual_confirmed' and manual_reading is not None:
+        # 手动输入：直接采信
+        if manual_reading is not None:
             reading = float(manual_reading)
             source = 'manual'
             photo_path = None
@@ -106,7 +105,7 @@ def batch_sync():
                 continue
 
             # 校验读数
-            validated_reading, val_error = validate_reading(reading, room_id, read_date)
+            validated_reading, val_error = validate_reading(reading, room_id, reading_date)
             if val_error:
                 result_item['error'] = val_error
                 result_item['raw_text'] = raw_text
@@ -115,57 +114,82 @@ def batch_sync():
 
             reading = validated_reading
             source = 'ai'
-            confidence = ocr_result.get('confidence', 0)  # 目前未返回，可扩展
+            confidence = ocr_result.get('confidence', 0)
             error = None
 
-        # 创建 SmartReading 记录（未确认）
-        new_reading = SmartReading(
+        # 写入 meter_readings 表
+        existing = MeterReading.query.filter_by(
             room_id=room_id,
-            reading=reading,
-            read_date=read_date,
-            read_time=read_time,
-            time_label=time_label,
-            source=source,
-            photo_path=photo_path,
-            confidence=confidence,
-            batch_id=batch_id,
-            confirmed=False
-        )
-        db.session.add(new_reading)
-        db.session.flush()  # 获得id
+            reading_date=reading_date,
+            point_id=point_id
+        ).first()
+
+        if existing:
+            existing.reading_value = reading
+            existing.updated_at = datetime.now()
+            existing.updated_by = f'smart_{source}'
+            existing.source = source
+            existing.photo_path = photo_path
+            existing.confidence = confidence
+            existing.batch_id = batch_id
+            existing.time_label = time_label
+            db.session.add(existing)
+            record_id = existing.id
+        else:
+            new_reading = MeterReading(
+                room_id=room_id,
+                reading_date=reading_date,
+                point_id=point_id,
+                reading_value=reading,
+                updated_by=f'smart_{source}',
+                source=source,
+                photo_path=photo_path,
+                confidence=confidence,
+                batch_id=batch_id,
+                time_label=time_label
+            )
+            db.session.add(new_reading)
+            db.session.flush()
+            record_id = new_reading.id
 
         result_item.update({
-            'id': new_reading.id,
+            'id': record_id,
             'reading': reading,
             'source': source,
             'error': error
         })
         results.append(result_item)
 
+        print(f"准备写入: room_id={room_id}, point_id={point_id}, reading={reading}")
     db.session.commit()
     return jsonify({'batch_id': batch_id, 'results': results})
 
+# ========== API：确认提交（复核后更新） ==========
 @bp.route('/confirm_batch', methods=['POST'])
 def confirm_batch():
     data = request.get_json()
     batch_id = data.get('batch_id')
     confirmations = data.get('confirmations', [])
+    
     if not batch_id or not confirmations:
         return jsonify({'error': '参数缺失'}), 400
 
     for item in confirmations:
-        rec_id = item.get('id')
+        record_id = item.get('id')
         reading = item.get('reading')
-        if rec_id is None or reading is None:
+        if record_id is None or reading is None:
             continue
-        smart = SmartReading.query.get(rec_id)
-        if smart and not smart.confirmed:
-            smart.reading = float(reading)
-            smart.confirmed = True
+        
+        record = MeterReading.query.get(record_id)
+        if record:
+            record.reading_value = float(reading)
+            record.updated_at = datetime.now()
+            record.updated_by = 'smart_confirmed'
             # 更新房间的 last_reading
-            room = Room.query.get(smart.room_id)
+            room = Room.query.get(record.room_id)
             if room:
-                room.last_reading = smart.reading
-                room.last_reading_date = smart.read_date
+                room.last_reading = float(reading)
+                room.last_reading_date = record.reading_date
+    
     db.session.commit()
     return jsonify({'status': 'ok'})

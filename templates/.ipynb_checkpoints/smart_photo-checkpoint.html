@@ -4,7 +4,6 @@
 
 {% block extra_head %}
 <style>
-    /* 拍照页面样式 */
     .photo-container {
         max-width: 600px;
         margin: 0 auto;
@@ -18,6 +17,7 @@
         background: var(--color-gray-50);
         border-radius: var(--radius-md);
         border: 1px solid var(--border-light);
+        flex-wrap: wrap;
     }
     .room-selector select {
         flex: 1;
@@ -25,6 +25,7 @@
         border-radius: var(--radius-sm);
         border: 1px solid var(--border-medium);
         font-size: var(--text-base);
+        min-width: 150px;
     }
     .room-info {
         font-size: var(--text-sm);
@@ -128,6 +129,8 @@
         background: var(--color-primary-bg);
         border-radius: var(--radius-md);
         border: 1px solid var(--color-primary-light);
+        flex-wrap: wrap;
+        gap: 8px;
     }
     .sync-bar .status-text {
         font-size: var(--text-sm);
@@ -144,11 +147,13 @@
     }
     .modal-box {
         background: white;
-        max-width: 420px;
-        width: 90%;
+        max-width: 450px;
+        width: 92%;
         border-radius: var(--radius-md);
         padding: 24px;
         box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        max-height: 90vh;
+        overflow-y: auto;
     }
     .modal-box h3 {
         margin-top: 0;
@@ -161,16 +166,21 @@
         background: #f8fafc;
         margin: 10px 0;
     }
-    .modal-box .last-reading {
+    .modal-box .info-line {
         font-size: var(--text-sm);
         color: var(--text-secondary);
-        margin: 8px 0;
+        margin: 6px 0;
+    }
+    .modal-box .info-line.highlight {
+        font-weight: 600;
+        color: var(--color-primary);
     }
     .modal-box .manual-input {
         margin: 12px 0;
         display: flex;
         align-items: center;
         gap: 8px;
+        flex-wrap: wrap;
     }
     .modal-box .manual-input input {
         flex: 1;
@@ -178,22 +188,25 @@
         border: 1px solid var(--border-medium);
         border-radius: var(--radius-sm);
         font-size: var(--text-base);
+        min-width: 120px;
     }
     .modal-box .actions {
         display: flex;
         gap: 10px;
         justify-content: flex-end;
+        flex-wrap: wrap;
+        margin-top: 12px;
     }
-    .hidden {
-        display: none !important;
-    }
+    .hidden { display: none !important; }
+    .text-muted { color: var(--text-tertiary); }
+    .mt-2 { margin-top: 8px; }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="photo-container">
     <h1>📷 智能抄表</h1>
-    <p class="subtitle">离线拍照，回屋同步</p>
+    <p class="subtitle">离线拍照，自动归属时段，回屋同步</p>
 
     <!-- 房间选择 -->
     <div class="room-selector">
@@ -216,7 +229,7 @@
 
     <!-- 已拍列表 -->
     <div class="pending-list">
-        <h3>已拍记录 (<span id="countBadge">0</span>)</h3>
+        <h3>📋 已拍记录 (<span id="countBadge">0</span>)</h3>
         <div id="pendingItems"></div>
     </div>
 
@@ -235,9 +248,10 @@
     <div class="modal-box">
         <h3>📋 确认读数</h3>
         <img id="modalImg" class="thumb" alt="照片">
-        <div class="last-reading" id="modalLastReading">上月读数：--</div>
+        <div class="info-line" id="modalTimeLabel" style="display:none;"></div>
+        <div class="info-line" id="modalLastReading">上月读数：--</div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0;">
-            <button class="btn btn-success" onclick="confirmQuick()">✅ 快速确认（稍后识别）</button>
+            <button class="btn btn-success" onclick="confirmQuick()">✅ 快速确认</button>
             <button class="btn btn-primary" onclick="showManualInput()">✏️ 手动输入</button>
         </div>
         <div id="manualArea" class="hidden">
@@ -254,21 +268,36 @@
 
 <script src="{{ url_for('static', filename='js/smart.js') }}"></script>
 <script>
-    // 页面初始化
+    // ===== 全局状态 =====
+    let currentFile = null;
+    let currentRoomId = null;
+    let currentPointRule = null;  // {point_id, label}
+
+    // ===== DOM 引用 =====
+    const fileInput = document.getElementById('fileInput');
+    const cameraArea = document.getElementById('cameraArea');
+    const previewImg = document.getElementById('previewImg');
+    const previewContainer = document.getElementById('previewContainer');
+    const roomSelect = document.getElementById('roomSelect');
+    const roomInfo = document.getElementById('roomInfo');
+
+    // ===== 初始化 =====
     document.addEventListener('DOMContentLoaded', function() {
-        loadRoomList();
+        loadRoomList().then(() => {
+            // 如果有默认选中，触发更新
+            if (roomSelect.value) {
+                roomSelect.dispatchEvent(new Event('change'));
+            }
+        });
         renderPendingList();
         setupFileInput();
     });
 
-    let currentFile = null;
-    let currentRoomId = null;
-    let modalCallback = null;
-
+    // ===== 文件选择 =====
     function setupFileInput() {
-        const fileInput = document.getElementById('fileInput');
-        const cameraArea = document.getElementById('cameraArea');
-        cameraArea.addEventListener('click', function() {
+        cameraArea.addEventListener('click', function(e) {
+            // 避免点击内部按钮时触发两次
+            if (e.target.closest('.action-buttons')) return;
             fileInput.click();
         });
         fileInput.addEventListener('change', function(e) {
@@ -277,52 +306,73 @@
             currentFile = file;
             const reader = new FileReader();
             reader.onload = function(ev) {
-                document.getElementById('previewImg').src = ev.target.result;
-                document.getElementById('previewContainer').classList.remove('hidden');
-                // 弹出确认框
-                const roomId = parseInt(document.getElementById('roomSelect').value);
+                const imgSrc = ev.target.result;
+                previewImg.src = imgSrc;
+                previewContainer.classList.remove('hidden');
+                
+                // 检查是否选择了房间
+                const roomId = parseInt(roomSelect.value);
                 if (!roomId) {
                     alert('请先选择房间');
                     fileInput.value = '';
+                    previewContainer.classList.add('hidden');
                     return;
                 }
                 currentRoomId = roomId;
-                showModal(ev.target.result);
+                showModal(imgSrc);
             };
             reader.readAsDataURL(file);
         });
     }
 
+    // ===== 弹窗逻辑 =====
     function showModal(imgSrc) {
         const modal = document.getElementById('actionModal');
         modal.classList.remove('hidden');
         document.getElementById('modalImg').src = imgSrc;
-        // 显示上月读数
+
+        // 上月读数
         const room = getRoomById(currentRoomId);
         const last = room ? room.last_reading : null;
         document.getElementById('modalLastReading').textContent = '上月读数：' + (last !== null ? last + ' 度' : '无');
+
+        // 归属计算
+        const now = new Date();
+        const rule = getNearestPointId(now);
+        currentPointRule = rule;
+        const pointName = getPointName(rule.point_id);
+        const timeLabelEl = document.getElementById('modalTimeLabel');
+        timeLabelEl.textContent = '⏰ 拍摄：' + now.toTimeString().slice(0,5) + ' → 归属 ' + pointName + '（' + rule.label + '）';
+        timeLabelEl.style.display = 'block';
+
+        // 重置手动输入
         document.getElementById('manualArea').classList.add('hidden');
         document.getElementById('manualReading').value = '';
-        // 存储回调
-        modalCallback = null;
     }
 
     function closeModal() {
         document.getElementById('actionModal').classList.add('hidden');
-        document.getElementById('fileInput').value = '';
-        document.getElementById('previewContainer').classList.add('hidden');
+        fileInput.value = '';
+        previewContainer.classList.add('hidden');
         currentFile = null;
+        currentPointRule = null;
     }
 
     function confirmQuick() {
-        // 快速确认：存图，标记待识别
+        if (!currentRoomId || !currentPointRule) {
+            alert('数据异常，请重试');
+            return;
+        }
         const roomId = currentRoomId;
         const imgSrc = document.getElementById('modalImg').src;
+        const rule = currentPointRule;
+        const now = new Date();
         addRecord({
             room_id: roomId,
-            read_date: new Date().toISOString().slice(0,10),
-            read_time: new Date().toTimeString().slice(0,5),
-            time_label: 'morning',  // 可改进
+            read_date: now.toISOString().slice(0,10),
+            read_time: now.toTimeString().slice(0,5),
+            point_id: rule.point_id,
+            time_label: rule.label,
             photo_base64: imgSrc,
             manual_reading: null,
             status: 'pending_ocr'
@@ -334,21 +384,29 @@
 
     function showManualInput() {
         document.getElementById('manualArea').classList.remove('hidden');
+        document.getElementById('manualReading').focus();
     }
 
     function confirmManual() {
         const val = document.getElementById('manualReading').value;
-        if (!val || isNaN(val)) {
+        if (!val || isNaN(parseFloat(val))) {
             alert('请输入有效数字');
+            return;
+        }
+        if (!currentRoomId || !currentPointRule) {
+            alert('数据异常，请重试');
             return;
         }
         const roomId = currentRoomId;
         const imgSrc = document.getElementById('modalImg').src;
+        const rule = currentPointRule;
+        const now = new Date();
         addRecord({
             room_id: roomId,
-            read_date: new Date().toISOString().slice(0,10),
-            read_time: new Date().toTimeString().slice(0,5),
-            time_label: 'morning',
+            read_date: now.toISOString().slice(0,10),
+            read_time: now.toTimeString().slice(0,5),
+            point_id: rule.point_id,
+            time_label: rule.label,
             photo_base64: imgSrc,
             manual_reading: parseFloat(val),
             status: 'manual_confirmed'
@@ -358,6 +416,7 @@
         updateCount();
     }
 
+    // ===== 列表更新 =====
     function updateCount() {
         const records = getPendingRecords();
         document.getElementById('countBadge').textContent = records.length;
@@ -367,7 +426,7 @@
         const records = getPendingRecords();
         const container = document.getElementById('pendingItems');
         if (records.length === 0) {
-            container.innerHTML = '<p style="color: var(--text-tertiary);">暂无记录</p>';
+            container.innerHTML = '<p class="text-muted">暂无记录</p>';
             return;
         }
         let html = '';
@@ -376,14 +435,15 @@
             const roomName = room ? room.name : '未知房间';
             const statusText = rec.status === 'manual_confirmed' ? '已手动确认' : '待识别';
             const badgeClass = rec.status === 'manual_confirmed' ? 'badge-manual' : 'badge-ai';
+            const pointName = getPointName(rec.point_id);
             html += `
                 <div class="pending-item">
-                    <img src="${rec.photo_base64}" alt="照片">
+                    <img src="${rec.photo_base64}" alt="照片" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2260%22 height=%2260%22%3E%3Crect width=%2260%22 height=%2260%22 fill=%22%23eee%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22%23999%22 font-size=%2212%22%3E无图%3C/text%3E%3C/svg%3E'">
                     <div class="info">
                         <div class="room-name">${roomName}</div>
-                        <div class="status ${rec.status}">${statusText}</div>
+                        <div class="status ${rec.status}">${statusText} · ${pointName}</div>
                         <span class="${badgeClass}">${rec.status === 'manual_confirmed' ? '手动' : 'AI待识别'}</span>
-                        <span style="font-size:11px;color:var(--text-tertiary);margin-left:6px;">${rec.read_date}</span>
+                        <span class="text-muted" style="font-size:11px;margin-left:6px;">${rec.read_date}</span>
                     </div>
                     <button class="btn btn-sm btn-danger" onclick="removeRecord('${rec.local_id}')">✕</button>
                 </div>
@@ -393,25 +453,30 @@
         updateCount();
     }
 
-    // 全局暴露
-    window.renderPendingList = renderPendingList;
-    window.closeModal = closeModal;
-    window.confirmQuick = confirmQuick;
-    window.showManualInput = showManualInput;
-    window.confirmManual = confirmManual;
+    // ===== 删除记录 =====
     window.removeRecord = function(localId) {
         if (confirm('删除这条记录？')) {
             let records = getPendingRecords();
             records = records.filter(r => r.local_id !== localId);
-            localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
+            savePendingRecords(records);
             renderPendingList();
         }
     };
+
+    // ===== 清空全部 =====
     window.clearAll = function() {
         if (confirm('确定清空所有本地记录？')) {
             localStorage.removeItem(RECORDS_KEY);
             renderPendingList();
         }
     };
+
+    // ===== 暴露函数供全局调用 =====
+    window.confirmQuick = confirmQuick;
+    window.showManualInput = showManualInput;
+    window.confirmManual = confirmManual;
+    window.closeModal = closeModal;
+    window.renderPendingList = renderPendingList;
+    window.updateCount = updateCount;
 </script>
 {% endblock %}
