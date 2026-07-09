@@ -253,16 +253,23 @@ def batch_sync():
                 continue
 
             # 校验读数
-            validated_reading, val_error = validate_reading(reading, room_id, read_date)
-            if val_error:
-                log_entry.status = 'error'
-                log_entry.error_msg = val_error
-                db.session.add(log_entry)
-                db.session.commit()
-                result_item['error'] = val_error
-                result_item['raw_text'] = raw_text
-                results.append(result_item)
-                continue
+            validated_reading, val_warning = validate_reading(reading, room_id, read_date)
+            if val_warning and '确认' in val_warning:
+                # 有警告但不阻断，记录警告信息
+                result_item['warning'] = val_warning
+                reading = validated_reading
+            else:
+                reading = validated_reading
+            # validated_reading, val_error = validate_reading(reading, room_id, read_date)
+            # if val_error:
+            #     log_entry.status = 'error'
+            #     log_entry.error_msg = val_error
+            #     db.session.add(log_entry)
+            #     db.session.commit()
+            #     result_item['error'] = val_error
+            #     result_item['raw_text'] = raw_text
+            #     results.append(result_item)
+            #     continue
 
             reading = validated_reading
             source = 'ai'
