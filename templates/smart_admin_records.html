@@ -61,6 +61,13 @@
         border-radius: 12px;
         font-size: 11px;
     }
+    .badge-status-manual {
+        background: #dbeafe;
+        color: #1e40af;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+    }
     .record-detail {
         font-size: var(--text-sm);
         color: var(--text-secondary);
@@ -122,15 +129,21 @@
         color: white;
         border-color: var(--color-primary);
     }
+    .btn-sm {
+        padding: 2px 10px;
+        font-size: var(--text-sm);
+        border-radius: var(--radius-sm);
+    }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="page-header">
     <h1>📋 智能抄表记录</h1>
-    <p class="subtitle">查看所有AI识别和手动输入的抄表历史</p>
+    <p class="subtitle">查看所有AI识别和手动输入的原始记录（历史审计）</p>
 </div>
-<!-- ===== 统计卡片（放在页面标题和筛选栏之间） ===== -->
+
+<!-- 统计卡片 -->
 <div class="stats-grid stats-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px;">
     <div class="stat-card card-primary" style="background:#4a6cf7;color:white;padding:16px 20px;border-radius:var(--radius-md);">
         <div style="font-size:13px;opacity:0.8;">📊 总记录</div>
@@ -214,7 +227,8 @@
                             {{ '公共' if record.room.floor == 0 else record.room.floor ~ '层' }}
                         </span>
                     </td>
-                    <td>{{ record.reading_date.strftime('%Y-%m-%d') }}</td>
+                    <!-- 注意：SmartSyncLog 使用 read_date 字段 -->
+                    <td>{{ record.read_date.strftime('%Y-%m-%d') }}</td>
                     <td>
                         {% set point_names = {0:'00:00', 10:'10:00', 12:'12:00', 15:'15:00', 18:'18:00', 21:'21:00', 24:'24:00'} %}
                         {{ point_names.get(record.point_id, record.point_id) }}
@@ -223,7 +237,7 @@
                         {% endif %}
                     </td>
                     <td style="font-weight:600;font-size:var(--text-base);">
-                        {{ record.reading_value }}
+                        {{ record.reading_value if record.reading_value is not none else '—' }}
                         <span style="font-size:11px;color:var(--text-tertiary);font-weight:400;">度</span>
                     </td>
                     <td>
@@ -238,7 +252,7 @@
                         <br><span style="font-size:10px;color:#f59e0b;">⚠️ 低置信度 ({{ (record.confidence * 100)|int }}%)</span>
                         {% endif %}
                         {% elif record.status == 'manual' %}
-                        <span class="badge-source-manual">✏️ 手动输入</span>
+                        <span class="badge-status-manual">✏️ 手动输入</span>
                         {% elif record.status == 'error' %}
                         <span class="badge-status-error">❌ 失败</span>
                         {% if record.error_msg %}
@@ -261,7 +275,10 @@
                     </td>
                     <td>
                         <button class="btn btn-sm btn-primary" onclick="showDetail({{ record.id }})">详情</button>
-                        <button class="btn btn-sm btn-secondary" onclick="editReading({{ record.id }}, {{ record.reading_value }})">✏️</button>
+                        <!-- 编辑跳转到抄表录入页面，带上日期和房间 -->
+                        <a href="{{ url_for('entry.index', date=record.read_date.strftime('%Y-%m-%d')) }}" 
+                           class="btn btn-sm btn-secondary" 
+                           target="_blank">✏️ 修正</a>
                     </td>
                 </tr>
                 {% endfor %}
@@ -317,6 +334,7 @@
 
 <script>
 function showDetail(recordId) {
+    // 后端已改为从 SmartSyncLog 查询
     fetch('/api/smart/record_detail/' + recordId)
         .then(r => r.json())
         .then(data => {
@@ -327,13 +345,14 @@ function showDetail(recordId) {
                     <p><span class="label">日期：</span>${data.reading_date}</p>
                     <p><span class="label">时间点：</span>${data.point_name}</p>
                     <p><span class="label">时段标签：</span>${data.time_label || '未标注'}</p>
-                    <p><span class="label">读数：</span><strong style="font-size:20px;">${data.reading_value}</strong> 度</p>
+                    <p><span class="label">读数：</span><strong style="font-size:20px;">${data.reading_value !== null ? data.reading_value : '—'}</strong> 度</p>
                     <p><span class="label">来源：</span>${data.source === 'ai' ? 'AI识别' : '手动输入'}</p>
                     <p><span class="label">置信度：</span>${data.confidence !== null ? (data.confidence * 100).toFixed(0) + '%' : '无'}</p>
+                    <p><span class="label">状态：</span>${data.status === 'success' ? '✅ 成功' : (data.status === 'error' ? '❌ 失败' : '✏️ 手动输入')}</p>
+                    ${data.error_msg ? `<p><span class="label">错误信息：</span><span style="color:#dc2626;">${data.error_msg}</span></p>` : ''}
+                    ${data.raw_text ? `<p><span class="label">OCR原始文本：</span><code style="background:#f0f0f0;padding:2px 6px;border-radius:4px;">${data.raw_text}</code></p>` : ''}
                     <p><span class="label">批次号：</span>${data.batch_id || '无'}</p>
                     <p><span class="label">创建时间：</span>${data.created_at}</p>
-                    <p><span class="label">更新时间：</span>${data.updated_at}</p>
-                    <p><span class="label">更新人：</span>${data.updated_by}</p>
                     ${data.photo_path ? `<p><span class="label">照片：</span><br><img src="${data.photo_url}" style="max-width:100%;max-height:200px;border-radius:var(--radius-sm);margin-top:8px;"></p>` : ''}
                 </div>
             `;
@@ -355,31 +374,6 @@ function showPhoto(src) {
 
 function closePhotoModal() {
     document.getElementById('photoModal').style.display = 'none';
-}
-
-function editReading(recordId, currentValue) {
-    const newVal = prompt('请输入修正后的读数：', currentValue);
-    if (newVal === null) return;
-    const num = parseFloat(newVal);
-    if (isNaN(num)) {
-        alert('请输入有效数字');
-        return;
-    }
-    fetch('/api/smart/update_reading', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ record_id: recordId, reading: num })
-    })
-    .then(r => r.json())
-    .then(res => {
-        if (res.status === 'ok') {
-            alert('✅ 更新成功');
-            location.reload();
-        } else {
-            alert('更新失败：' + (res.error || '未知错误'));
-        }
-    })
-    .catch(err => alert('网络错误：' + err.message));
 }
 
 // 点击外部关闭弹窗

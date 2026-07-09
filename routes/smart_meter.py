@@ -7,115 +7,7 @@ from datetime import datetime
 
 bp = Blueprint('smart_meter', __name__, url_prefix='/api/smart')
 
-# ========== 页面路由 ==========
-@bp.route('/photo')
-def photo():
-    return render_template('smart_photo.html')
-
-@bp.route('/review')
-def review():
-    return render_template('smart_review.html')
-
-@bp.route('/admin/records')
-def admin_records():
-    room_id = request.args.get('room_id', type=int)
-    start_date = request.args.get('start_date')
-    end_date = request.args.get('end_date')
-    status_filter = request.args.get('status', 'all')
-    page = request.args.get('page', 1, type=int)
-    per_page = 20
-
-    # 查询 meter_readings 中的智能抄表记录
-    query = MeterReading.query.filter(
-        MeterReading.source.in_(['ai', 'manual'])
-    )
-
-    if room_id:
-        query = query.filter(MeterReading.room_id == room_id)
-    if start_date:
-        query = query.filter(MeterReading.reading_date >= datetime.strptime(start_date, '%Y-%m-%d').date())
-    if end_date:
-        query = query.filter(MeterReading.reading_date <= datetime.strptime(end_date, '%Y-%m-%d').date())
-
-    # 状态筛选：根据 confidence 或其他逻辑（这里简化）
-    if status_filter == 'success':
-        query = query.filter(MeterReading.confidence >= 0.5)
-    elif status_filter == 'error':
-        query = query.filter(MeterReading.confidence < 0.5)
-
-    pagination = query.order_by(MeterReading.reading_date.desc(), MeterReading.created_at.desc()).paginate(
-        page=page, per_page=per_page, error_out=False
-    )
-    records = pagination.items
-
-    rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
-
-    # 统计信息（可选）
-    total_count = query.count()
-    success_count = query.filter(MeterReading.confidence >= 0.5).count()
-    error_count = query.filter(MeterReading.confidence < 0.5).count()
-    # 成功率需要根据 AI 总数计算，这里暂略
-
-    return render_template('smart_admin_records.html',
-                         records=records,
-                         pagination=pagination,
-                         rooms=rooms,
-                         room_id=room_id,
-                         start_date=start_date,
-                         end_date=end_date,
-                         status_filter=status_filter,
-                         total_count=total_count,
-                         success_count=success_count,
-                         error_count=error_count)
-
-# ========== API：获取房间列表 ==========
-@bp.route('/rooms', methods=['GET'])
-def get_rooms():
-    rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
-    return jsonify([{
-        'id': r.id,
-        'name': r.name,
-        'floor': r.floor,
-        'room_type': r.room_type,
-        'meter_type': r.meter_type,
-        'last_reading': r.last_reading,
-        'last_reading_date': r.last_reading_date.strftime('%Y-%m-%d') if r.last_reading_date else None,
-        'price_per_kwh': r.price_per_kwh
-    } for r in rooms])
-
-# ========== 辅助函数：保存照片 ==========
-def save_photo(photo_base64, batch_id, local_id):
-    """保存照片到服务器，返回可访问的URL路径"""
-    if not photo_base64:
-        return None
-    
-    try:
-        # 移除 data:image/jpeg;base64, 前缀
-        if ',' in photo_base64:
-            img_data = base64.b64decode(photo_base64.split(',')[1])
-        else:
-            img_data = base64.b64decode(photo_base64)
-        
-        # 创建文件名
-        filename = f"{batch_id}_{local_id}.jpg"
-        
-        # 确保上传目录存在
-        upload_folder = current_app.config.get('UPLOAD_FOLDER', './uploads')
-        os.makedirs(upload_folder, exist_ok=True)
-        
-        filepath = os.path.join(upload_folder, filename)
-        
-        # 写入文件
-        with open(filepath, 'wb') as f:
-            f.write(img_data)
-        
-        # 返回相对路径（用于数据库存储和前端访问）
-        return f"uploads/{filename}"
-    except Exception as e:
-        print(f"保存照片失败: {e}")
-        return None
-
-# ========== 新增：同步日志模型（临时定义，后续可移入 models.py） ==========
+# ========== 同步日志模型（定义在此，后续可移入 models.py） ==========
 class SmartSyncLog(db.Model):
     __tablename__ = 'smart_sync_logs'
     id = db.Column(db.Integer, primary_key=True)
@@ -136,8 +28,161 @@ class SmartSyncLog(db.Model):
     
     room = db.relationship('Room', backref='sync_logs')
 
+
+# ========== 页面路由 ==========
+@bp.route('/photo')
+def photo():
+    return render_template('smart_photo.html')
+
+
+@bp.route('/review')
+def review():
+    return render_template('smart_review.html')
+
+
+# ========== 后台管理：智能抄表记录（从 SmartSyncLog 查询） ==========
+@bp.route('/admin/records')
+def admin_records():
+    room_id = request.args.get('room_id', type=int)
+    start_date = request.args.get('start_date')
+    end_date = request.args.get('end_date')
+    status_filter = request.args.get('status', 'all')
+    page = request.args.get('page', 1, type=int)
+    per_page = 20
+
+    # 从 SmartSyncLog 查询所有智能抄表记录（包括成功、失败、手动）
+    query = SmartSyncLog.query
+
+    if room_id:
+        query = query.filter(SmartSyncLog.room_id == room_id)
+    if start_date:
+        query = query.filter(SmartSyncLog.read_date >= datetime.strptime(start_date, '%Y-%m-%d').date())
+    if end_date:
+        query = query.filter(SmartSyncLog.read_date <= datetime.strptime(end_date, '%Y-%m-%d').date())
+
+    if status_filter == 'success':
+        query = query.filter(SmartSyncLog.status == 'success')
+    elif status_filter == 'error':
+        query = query.filter(SmartSyncLog.status == 'error')
+    elif status_filter == 'manual':
+        query = query.filter(SmartSyncLog.status == 'manual')
+
+    pagination = query.order_by(SmartSyncLog.created_at.desc()).paginate(
+        page=page, per_page=per_page, error_out=False
+    )
+    records = pagination.items
+
+    rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
+
+    # 统计信息
+    total_count = SmartSyncLog.query.count()
+    success_count = SmartSyncLog.query.filter(SmartSyncLog.status == 'success').count()
+    error_count = SmartSyncLog.query.filter(SmartSyncLog.status == 'error').count()
+    manual_count = SmartSyncLog.query.filter(SmartSyncLog.status == 'manual').count()
+    
+    ai_total = SmartSyncLog.query.filter(SmartSyncLog.source == 'ai').count()
+    ai_success = SmartSyncLog.query.filter(SmartSyncLog.source == 'ai', SmartSyncLog.status == 'success').count()
+    success_rate = round(ai_success / ai_total * 100, 1) if ai_total > 0 else 0
+
+    return render_template('smart_admin_records.html',
+                         records=records,
+                         pagination=pagination,
+                         rooms=rooms,
+                         room_id=room_id,
+                         start_date=start_date,
+                         end_date=end_date,
+                         status_filter=status_filter,
+                         total_count=total_count,
+                         success_count=success_count,
+                         error_count=error_count,
+                         manual_count=manual_count,
+                         success_rate=success_rate)
+
+
+# ========== API：获取房间列表 ==========
+@bp.route('/rooms', methods=['GET'])
+def get_rooms():
+    rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
+    return jsonify([{
+        'id': r.id,
+        'name': r.name,
+        'floor': r.floor,
+        'room_type': r.room_type,
+        'meter_type': r.meter_type,
+        'last_reading': r.last_reading,
+        'last_reading_date': r.last_reading_date.strftime('%Y-%m-%d') if r.last_reading_date else None,
+        'price_per_kwh': r.price_per_kwh
+    } for r in rooms])
+
+
+# ========== 辅助函数：保存照片 ==========
+def save_photo(photo_base64, batch_id, local_id):
+    """保存照片到服务器，返回可访问的URL路径"""
+    if not photo_base64:
+        return None
+    
+    try:
+        if ',' in photo_base64:
+            img_data = base64.b64decode(photo_base64.split(',')[1])
+        else:
+            img_data = base64.b64decode(photo_base64)
+        
+        filename = f"{batch_id}_{local_id}.jpg"
+        upload_folder = current_app.config.get('UPLOAD_FOLDER', './uploads')
+        os.makedirs(upload_folder, exist_ok=True)
+        filepath = os.path.join(upload_folder, filename)
+        
+        with open(filepath, 'wb') as f:
+            f.write(img_data)
+        
+        return f"uploads/{filename}"
+    except Exception as e:
+        print(f"保存照片失败: {e}")
+        return None
+
+
+def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_path, confidence, batch_id, time_label):
+    """写入 meter_readings 表的公共函数（最终有效数据）"""
+    existing = MeterReading.query.filter_by(
+        room_id=room_id,
+        reading_date=read_date,
+        point_id=point_id
+    ).first()
+
+    if existing:
+        existing.reading_value = reading
+        existing.updated_at = datetime.now()
+        existing.updated_by = f'smart_{source}'
+        existing.source = source
+        if photo_path:
+            existing.photo_path = photo_path
+        existing.confidence = confidence
+        existing.batch_id = batch_id
+        existing.time_label = time_label
+        db.session.add(existing)
+        record_id = existing.id
+    else:
+        new_reading = MeterReading(
+            room_id=room_id,
+            reading_date=read_date,
+            point_id=point_id,
+            reading_value=reading,
+            updated_by=f'smart_{source}',
+            source=source,
+            photo_path=photo_path,
+            confidence=confidence,
+            batch_id=batch_id,
+            time_label=time_label
+        )
+        db.session.add(new_reading)
+        db.session.flush()
+        record_id = new_reading.id
+    
+    db.session.commit()
+    return record_id
+
+
 # ========== API：批量同步 ==========
-# ========== 修改后的 batch_sync ==========
 @bp.route('/batch_sync', methods=['POST'])
 def batch_sync():
     data = request.get_json()
@@ -172,7 +217,7 @@ def batch_sync():
             source='manual' if manual_reading is not None else 'ai'
         )
 
-        # 保存照片（无论成功失败都存）
+        # 保存照片
         photo_path = save_photo(photo_base64, batch_id, local_id) if photo_base64 else None
         log_entry.photo_path = photo_path
 
@@ -183,7 +228,6 @@ def batch_sync():
             confidence = None
             error = None
             
-            # 写入 meter_readings
             save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_path, confidence, batch_id, time_label)
             
             log_entry.status = 'manual'
@@ -241,31 +285,19 @@ def batch_sync():
                 results.append(result_item)
                 continue
 
-            # 校验读数
+            # 校验读数（容错，警告不阻断）
             validated_reading, val_warning = validate_reading(reading, room_id, read_date)
-            if val_warning and '确认' in val_warning:
-                # 有警告但不阻断，记录警告信息
+            if val_warning:
                 result_item['warning'] = val_warning
                 reading = validated_reading
             else:
                 reading = validated_reading
-            # validated_reading, val_error = validate_reading(reading, room_id, read_date)
-            # if val_error:
-            #     log_entry.status = 'error'
-            #     log_entry.error_msg = val_error
-            #     db.session.add(log_entry)
-            #     db.session.commit()
-            #     result_item['error'] = val_error
-            #     result_item['raw_text'] = raw_text
-            #     results.append(result_item)
-            #     continue
 
-            reading = validated_reading
             source = 'ai'
             confidence = ocr_result.get('confidence', 0.8)
             error = None
 
-            # 写入 meter_readings
+            # 写入 meter_readings（最终有效数据）
             record_id = save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_path, confidence, batch_id, time_label)
 
             # 记录成功日志
@@ -282,46 +314,8 @@ def batch_sync():
 
     return jsonify({'batch_id': batch_id, 'results': results})
 
-def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_path, confidence, batch_id, time_label):
-    """写入 meter_readings 表的公共函数"""
-    existing = MeterReading.query.filter_by(
-        room_id=room_id,
-        reading_date=read_date,
-        point_id=point_id
-    ).first()
 
-    if existing:
-        existing.reading_value = reading
-        existing.updated_at = datetime.now()
-        existing.updated_by = f'smart_{source}'
-        existing.source = source
-        if photo_path:
-            existing.photo_path = photo_path
-        existing.confidence = confidence
-        existing.batch_id = batch_id
-        existing.time_label = time_label
-        db.session.add(existing)
-        record_id = existing.id
-    else:
-        new_reading = MeterReading(
-            room_id=room_id,
-            reading_date=read_date,
-            point_id=point_id,
-            reading_value=reading,
-            updated_by=f'smart_{source}',
-            source=source,
-            photo_path=photo_path,
-            confidence=confidence,
-            batch_id=batch_id,
-            time_label=time_label
-        )
-        db.session.add(new_reading)
-        db.session.flush()
-        record_id = new_reading.id
-    
-    db.session.commit()
-    return record_id
-# ========== API：确认提交 ==========
+# ========== API：确认提交（复核后提交） ==========
 @bp.route('/confirm_batch', methods=['POST'])
 def confirm_batch():
     data = request.get_json()
@@ -350,14 +344,19 @@ def confirm_batch():
     db.session.commit()
     return jsonify({'status': 'ok'})
 
-# ========== API：记录详情 ==========
+
+# ========== API：记录详情（从 SmartSyncLog 查询，展示原始记录） ==========
 @bp.route('/record_detail/<int:record_id>')
 def record_detail(record_id):
-    record = MeterReading.query.get_or_404(record_id)
+    record = SmartSyncLog.query.get_or_404(record_id)
     point_names = {0:'00:00', 10:'10:00', 12:'12:00', 15:'15:00', 18:'18:00', 21:'21:00', 24:'24:00'}
+    
+    room = Room.query.get(record.room_id)
+    room_name = room.name if room else '未知房间'
+    
     return jsonify({
-        'room_name': record.room.name,
-        'reading_date': record.reading_date.strftime('%Y-%m-%d'),
+        'room_name': room_name,
+        'reading_date': record.read_date.strftime('%Y-%m-%d') if record.read_date else None,
         'point_name': point_names.get(record.point_id, str(record.point_id)),
         'time_label': record.time_label,
         'reading_value': record.reading_value,
@@ -365,13 +364,17 @@ def record_detail(record_id):
         'confidence': record.confidence,
         'batch_id': record.batch_id,
         'created_at': record.created_at.strftime('%Y-%m-%d %H:%M:%S') if record.created_at else None,
-        'updated_at': record.updated_at.strftime('%Y-%m-%d %H:%M:%S') if record.updated_at else None,
-        'updated_by': record.updated_by,
+        'updated_at': None,
+        'updated_by': None,
         'photo_path': record.photo_path,
-        'photo_url': f"/{record.photo_path}" if record.photo_path else None
+        'photo_url': f"/{record.photo_path}" if record.photo_path else None,
+        'status': record.status,
+        'error_msg': record.error_msg,
+        'raw_text': record.raw_text,
     })
 
-# ========== API：更新读数 ==========
+
+# ========== API：更新读数（修改 meter_readings 中的最终数据） ==========
 @bp.route('/update_reading', methods=['POST'])
 def update_reading():
     data = request.get_json()
