@@ -214,7 +214,7 @@
                             {{ '公共' if record.room.floor == 0 else record.room.floor ~ '层' }}
                         </span>
                     </td>
-                    <td>{{ record.read_date.strftime('%Y-%m-%d') }}</td>
+                    <td>{{ record.reading_date.strftime('%Y-%m-%d') }}</td>
                     <td>
                         {% set point_names = {0:'00:00', 10:'10:00', 12:'12:00', 15:'15:00', 18:'18:00', 21:'21:00', 24:'24:00'} %}
                         {{ point_names.get(record.point_id, record.point_id) }}

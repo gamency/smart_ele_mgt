@@ -18,8 +18,6 @@ def review():
 
 @bp.route('/admin/records')
 def admin_records():
-    """智能抄表历史记录管理页面（包含成功和失败）"""
-    # ... 原有的筛选参数获取代码保持不变 ...
     room_id = request.args.get('room_id', type=int)
     start_date = request.args.get('start_date')
     end_date = request.args.get('end_date')
@@ -27,43 +25,37 @@ def admin_records():
     page = request.args.get('page', 1, type=int)
     per_page = 20
 
-    # ===== 新增：构建基础查询（用于统计） =====
-    base_query = SmartSyncLog.query
+    # 查询 meter_readings 中的智能抄表记录
+    query = MeterReading.query.filter(
+        MeterReading.source.in_(['ai', 'manual'])
+    )
 
     if room_id:
-        base_query = base_query.filter(SmartSyncLog.room_id == room_id)
+        query = query.filter(MeterReading.room_id == room_id)
     if start_date:
-        base_query = base_query.filter(SmartSyncLog.read_date >= datetime.strptime(start_date, '%Y-%m-%d').date())
+        query = query.filter(MeterReading.reading_date >= datetime.strptime(start_date, '%Y-%m-%d').date())
     if end_date:
-        base_query = base_query.filter(SmartSyncLog.read_date <= datetime.strptime(end_date, '%Y-%m-%d').date())
+        query = query.filter(MeterReading.reading_date <= datetime.strptime(end_date, '%Y-%m-%d').date())
 
-    # ===== 新增：统计各状态数量 =====
-    total_count = base_query.count()
-    success_count = base_query.filter(SmartSyncLog.status == 'success').count()
-    error_count = base_query.filter(SmartSyncLog.status == 'error').count()
-    manual_count = base_query.filter(SmartSyncLog.status == 'manual').count()
-    
-    # 计算成功率（只统计 AI 识别，不包括手动输入）
-    ai_total = base_query.filter(SmartSyncLog.source == 'ai').count()
-    ai_success = base_query.filter(SmartSyncLog.source == 'ai', SmartSyncLog.status == 'success').count()
-    success_rate = round(ai_success / ai_total * 100, 1) if ai_total > 0 else 0
-
-    # ===== 原有分页查询（应用筛选条件） =====
-    query = base_query
+    # 状态筛选：根据 confidence 或其他逻辑（这里简化）
     if status_filter == 'success':
-        query = query.filter(SmartSyncLog.status == 'success')
+        query = query.filter(MeterReading.confidence >= 0.5)
     elif status_filter == 'error':
-        query = query.filter(SmartSyncLog.status == 'error')
-    elif status_filter == 'manual':
-        query = query.filter(SmartSyncLog.status == 'manual')
+        query = query.filter(MeterReading.confidence < 0.5)
 
-    pagination = query.order_by(SmartSyncLog.created_at.desc()).paginate(
+    pagination = query.order_by(MeterReading.reading_date.desc(), MeterReading.created_at.desc()).paginate(
         page=page, per_page=per_page, error_out=False
     )
     records = pagination.items
+
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
 
-    # ===== 修改：传递统计数据到模板 =====
+    # 统计信息（可选）
+    total_count = query.count()
+    success_count = query.filter(MeterReading.confidence >= 0.5).count()
+    error_count = query.filter(MeterReading.confidence < 0.5).count()
+    # 成功率需要根据 AI 总数计算，这里暂略
+
     return render_template('smart_admin_records.html',
                          records=records,
                          pagination=pagination,
@@ -72,12 +64,9 @@ def admin_records():
                          start_date=start_date,
                          end_date=end_date,
                          status_filter=status_filter,
-                         # ===== 新增统计变量 =====
                          total_count=total_count,
                          success_count=success_count,
-                         error_count=error_count,
-                         manual_count=manual_count,
-                         success_rate=success_rate)
+                         error_count=error_count)
 
 # ========== API：获取房间列表 ==========
 @bp.route('/rooms', methods=['GET'])
