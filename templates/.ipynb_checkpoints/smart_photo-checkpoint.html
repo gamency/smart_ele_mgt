@@ -235,6 +235,24 @@
     let rawImageData = null;
     let croppedImageData = null;
 
+    // ========== 归属规则（直接从 smart.js 引用，但这里也定义一份兜底） ==========
+    function getNearestPointId(photoTime) {
+        const minutes = photoTime.getHours() * 60 + photoTime.getMinutes();
+        if (minutes >= 0 && minutes < 300) return { point_id: 0, label: '夜间用电' };
+        if (minutes >= 300 && minutes < 660) return { point_id: 10, label: '上午空闲' };
+        if (minutes >= 660 && minutes < 810) return { point_id: 12, label: '中午休息' };
+        if (minutes >= 810 && minutes < 990) return { point_id: 15, label: '下午工作' };
+        if (minutes >= 990 && minutes < 1170) return { point_id: 18, label: '晚上高峰' };
+        if (minutes >= 1170 && minutes < 1350) return { point_id: 21, label: '晚间活动' };
+        if (minutes >= 1350 && minutes <= 1440) return { point_id: 24, label: '夜间睡眠' };
+        return { point_id: 0, label: '默认' };
+    }
+
+    function getPointName(pointId) {
+        const map = {0:'00:00', 10:'10:00', 12:'12:00', 15:'15:00', 18:'18:00', 21:'21:00', 24:'24:00'};
+        return map[pointId] || pointId;
+    }
+
     // ========== 初始化 ==========
     document.addEventListener('DOMContentLoaded', function() {
         loadRoomList();
@@ -272,19 +290,17 @@
                 showCropModal(rawImageData);
             };
             reader.readAsDataURL(file);
-            // 重置 input，以便重复选择同一文件
             fileInput.value = '';
         });
     }
 
     // ========== 裁剪弹窗 ==========
     function showCropModal(imgSrc) {
-        console.log('裁剪弹窗已打开'); // 调试
+        console.log('裁剪弹窗已打开');
         document.getElementById('cropImage').src = imgSrc;
         document.getElementById('cropModal').classList.remove('hidden');
-        document.body.style.overflow = 'hidden'; // 防止背景滚动
+        document.body.style.overflow = 'hidden';
 
-        // 重置裁剪框位置
         const box = document.getElementById('cropBox');
         box.style.left = '15%';
         box.style.top = '30%';
@@ -298,7 +314,6 @@
         rawImageData = null;
     }
 
-    // 使用原图（不裁剪）
     function skipCrop() {
         if (!confirm('将直接使用原图（不裁剪），可能影响识别率。确定吗？')) {
             return;
@@ -308,23 +323,18 @@
         showConfirmModal(croppedImageData);
     }
 
-    // 应用裁剪
     function applyCrop() {
         const img = document.getElementById('cropImage');
         const container = document.getElementById('cropContainer');
         const box = document.getElementById('cropBox');
 
-        // 获取图片实际显示尺寸
         const rect = img.getBoundingClientRect();
-        const containerRect = container.getBoundingClientRect();
-        // 计算框相对于图片的百分比
         const boxRect = box.getBoundingClientRect();
         const left = (boxRect.left - rect.left) / rect.width;
         const top = (boxRect.top - rect.top) / rect.height;
         const width = boxRect.width / rect.width;
         const height = boxRect.height / rect.height;
 
-        // 裁剪
         const canvas = document.createElement('canvas');
         const imgObj = new Image();
         imgObj.onload = function() {
@@ -347,13 +357,13 @@
 
     // ========== 确认弹窗 ==========
     function showConfirmModal(imgSrc) {
-        console.log('确认弹窗已打开'); // 调试
+        console.log('确认弹窗已打开');
         const modal = document.getElementById('actionModal');
         modal.classList.remove('hidden');
         document.getElementById('modalImg').src = imgSrc;
         document.body.style.overflow = 'hidden';
 
-        // 计算归属时间
+        // 计算归属时间（每次都重新计算）
         const now = new Date();
         const rule = getNearestPointId(now);
         const pointName = getPointName(rule.point_id);
@@ -368,6 +378,7 @@
         document.getElementById('manualArea').classList.add('hidden');
         document.getElementById('manualReading').value = '';
 
+        // 存储到全局变量，供确认按钮使用
         window._currentPointId = rule.point_id;
         window._currentTimeLabel = rule.label;
         window._currentPhotoData = imgSrc;
@@ -378,22 +389,51 @@
         document.body.style.overflow = '';
     }
 
+    // ========== 确认操作（关键修复：直接使用计算后的值，并做兜底） ==========
     function confirmQuick() {
-        const roomId = currentRoomId;
-        const imgSrc = window._currentPhotoData;
-        addRecord({
-            room_id: roomId,
-            read_date: new Date().toISOString().slice(0,10),
-            read_time: new Date().toTimeString().slice(0,5),
-            point_id: window._currentPointId,
-            time_label: window._currentTimeLabel,
-            photo_base64: imgSrc,
-            manual_reading: null,
-            status: 'pending_ocr'
-        });
-        closeModal();
-        renderPendingList();
-        updateCount();
+        try {
+            const roomId = currentRoomId;
+            if (!roomId) {
+                alert('房间信息丢失，请重新选择');
+                return;
+            }
+            const imgSrc = document.getElementById('modalImg').src;
+            if (!imgSrc || imgSrc === '') {
+                alert('图片数据丢失，请重新拍照');
+                return;
+            }
+
+            // 直接计算 point_id，不依赖全局变量（但保留全局作为备选）
+            let pointId = window._currentPointId;
+            let timeLabel = window._currentTimeLabel;
+            // 如果全局变量无效，重新计算
+            if (pointId === undefined || pointId === null || pointId === 'unknown') {
+                const now = new Date();
+                const rule = getNearestPointId(now);
+                pointId = rule.point_id;
+                timeLabel = rule.label;
+                console.warn('⚠️ _currentPointId 无效，重新计算为：', pointId, timeLabel);
+            }
+            // 确保 pointId 是数字
+            pointId = parseInt(pointId) || 0;
+
+            addRecord({
+                room_id: roomId,
+                read_date: new Date().toISOString().slice(0,10),
+                read_time: new Date().toTimeString().slice(0,5),
+                point_id: pointId,
+                time_label: timeLabel || 'unknown',
+                photo_base64: imgSrc,
+                manual_reading: null,
+                status: 'pending_ocr'
+            });
+            closeModal();
+            renderPendingList();
+            updateCount();
+        } catch(e) {
+            alert('保存失败：' + e.message);
+            console.error('confirmQuick error:', e);
+        }
     }
 
     function showManualInput() {
@@ -401,29 +441,54 @@
     }
 
     function confirmManual() {
-        const val = document.getElementById('manualReading').value;
-        if (!val || isNaN(val)) {
-            alert('请输入有效数字');
-            return;
+        try {
+            const val = document.getElementById('manualReading').value;
+            if (!val || isNaN(val)) {
+                alert('请输入有效数字');
+                return;
+            }
+            const roomId = currentRoomId;
+            if (!roomId) {
+                alert('房间信息丢失，请重新选择');
+                return;
+            }
+            const imgSrc = document.getElementById('modalImg').src;
+            if (!imgSrc || imgSrc === '') {
+                alert('图片数据丢失，请重新拍照');
+                return;
+            }
+
+            // 同样处理 point_id
+            let pointId = window._currentPointId;
+            let timeLabel = window._currentTimeLabel;
+            if (pointId === undefined || pointId === null || pointId === 'unknown') {
+                const now = new Date();
+                const rule = getNearestPointId(now);
+                pointId = rule.point_id;
+                timeLabel = rule.label;
+            }
+            pointId = parseInt(pointId) || 0;
+
+            addRecord({
+                room_id: roomId,
+                read_date: new Date().toISOString().slice(0,10),
+                read_time: new Date().toTimeString().slice(0,5),
+                point_id: pointId,
+                time_label: timeLabel || 'unknown',
+                photo_base64: imgSrc,
+                manual_reading: parseFloat(val),
+                status: 'manual_confirmed'
+            });
+            closeModal();
+            renderPendingList();
+            updateCount();
+        } catch(e) {
+            alert('保存失败：' + e.message);
+            console.error('confirmManual error:', e);
         }
-        const roomId = currentRoomId;
-        const imgSrc = window._currentPhotoData;
-        addRecord({
-            room_id: roomId,
-            read_date: new Date().toISOString().slice(0,10),
-            read_time: new Date().toTimeString().slice(0,5),
-            point_id: window._currentPointId,
-            time_label: window._currentTimeLabel,
-            photo_base64: imgSrc,
-            manual_reading: parseFloat(val),
-            status: 'manual_confirmed'
-        });
-        closeModal();
-        renderPendingList();
-        updateCount();
     }
 
-    // ========== 裁剪框拖动（支持触摸和鼠标） ==========
+    // ========== 裁剪框拖动 ==========
     function initCropDrag() {
         const box = document.getElementById('cropBox');
         const handle = document.getElementById('cropHandle');
@@ -484,7 +549,6 @@
             isResizing = false;
         }
 
-        // 拖动事件
         box.addEventListener('mousedown', (e) => onStart(e, false));
         box.addEventListener('touchstart', (e) => onStart(e, false), { passive: false });
         handle.addEventListener('mousedown', (e) => { e.stopPropagation(); onStart(e, true); });
@@ -553,8 +617,10 @@
     window.confirmManual = confirmManual;
     window.showManualInput = showManualInput;
     window.closeModal = closeModal;
+    window.closeCropModal = closeCropModal;
     window.skipCrop = skipCrop;
     window.applyCrop = applyCrop;
-    window.closeCropModal = closeCropModal;
+    window.renderPendingList = renderPendingList;
+    window.updateCount = updateCount;
 </script>
 {% endblock %}

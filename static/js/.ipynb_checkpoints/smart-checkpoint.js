@@ -1,35 +1,3 @@
-const STORAGE_KEY = 'smartRecords';
-let roomCache = [];
-
-// 加载房间列表（出门前从后端获取）
-async function loadRooms() {
-    const res = await fetch('/api/rooms');
-    roomCache = await res.json();
-    localStorage.setItem('roomCache', JSON.stringify(roomCache));
-}
-
-// 存储新记录
-function addRecord(record) {
-    let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    records.push(record);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-}
-
-// 同步
-async function syncRecords() {
-    const records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    const pending = records.filter(r => !r.synced);
-    if (pending.length === 0) return;
-    const resp = await fetch('/api/smart/batch_sync', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({records: pending})
-    });
-    const result = await resp.json();
-    // 更新本地记录 synced 状态，处理错误
-    // ...
-}
-
 // ========== 配置 ==========
 const API_BASE = localStorage.getItem('api_base') || '';
 const ROOM_CACHE_KEY = 'roomCache';
@@ -96,23 +64,41 @@ function populateRoomSelect(rooms) {
             document.getElementById('roomInfo').textContent = '上月读数：--';
         }
     });
-    // 触发一次初始
-    if (sel.value) sel.dispatchEvent(new Event('change'));
 }
 
-// ========== 添加记录 ==========
+// ========== 添加记录（改动点：限制最多10条） ==========
 function addRecord(record) {
     let records = getPendingRecords();
+    
+    // ----- 改动开始 -----
+    // 限制最多保存 10 条未同步的记录
+    const MAX_RECORDS = 10;
+    
+    // 先过滤出未同步的记录
+    const unsynced = records.filter(r => !r.synced);
+    // 如果未同步记录已经达到上限，删除最旧的（按时间戳排序）
+    if (unsynced.length >= MAX_RECORDS) {
+        // 按 local_id（时间戳）排序，删除最旧的一条
+        const sorted = unsynced.sort((a, b) => a.local_id.localeCompare(b.local_id));
+        const oldest = sorted[0];
+        // 从 records 中移除 oldest
+        const index = records.findIndex(r => r.local_id === oldest.local_id);
+        if (index !== -1) {
+            records.splice(index, 1);
+            console.log(`⚠️ 已删除最旧记录 (${oldest.local_id})，腾出空间`);
+        }
+    }
+    // ----- 改动结束 -----
+    
     record.local_id = generateLocalId();
     record.synced = false;
-    // 转换 photo_base64 可能过大，但 localstorage 存储
     records.push(record);
     savePendingRecords(records);
-    // 触发更新事件
+    
     if (window.renderPendingList) window.renderPendingList();
 }
 
-// ========== 同步 ==========
+// ========== 同步记录 ==========
 async function syncRecords() {
     const records = getPendingRecords();
     const pending = records.filter(r => !r.synced);
@@ -133,9 +119,9 @@ async function syncRecords() {
         });
         const result = await resp.json();
         if (result.batch_id) {
-            // 保存批次数据到localStorage，供复核页面使用
+            // 保存批次数据
             localStorage.setItem(SYNC_BATCH_PREFIX + result.batch_id, JSON.stringify(result));
-            // 更新本地记录：标记已同步，记录server_id，错误信息
+            // 更新本地记录：标记已同步
             const updated = records.map(r => {
                 const res = result.results.find(item => item.local_id === r.local_id);
                 if (res) {
@@ -162,42 +148,37 @@ async function syncRecords() {
     }
 }
 
-// 页面加载时自动加载房间列表
-document.addEventListener('DOMContentLoaded', function() {
-    loadRoomList();
-    if (document.getElementById('pendingItems')) {
-        renderPendingList();
+// ========== 清理所有记录 ==========
+function clearAll() {
+    if (confirm('确定清空所有本地记录？')) {
+        localStorage.removeItem(RECORDS_KEY);
+        if (window.renderPendingList) window.renderPendingList();
+        if (window.updateCount) window.updateCount();
     }
-});
-
-// ========== 归属规则配置 ==========
-const POINT_RULES = [
-    { point_id: 1, label: '夜间用电', start: 0, end: 300 },      // 00:00
-    { point_id: 2, label: '上午空闲', start: 300, end: 660 },    // 10:00
-    { point_id: 3, label: '中午休息', start: 660, end: 810 },    // 12:00
-    { point_id: 4, label: '下午工作', start: 810, end: 990 },    // 15:00
-    { point_id: 5, label: '晚上高峰', start: 990, end: 1170 },   // 18:00
-    { point_id: 6, label: '晚间活动', start: 1170, end: 1350 },  // 21:00
-    { point_id: 7, label: '夜间睡眠', start: 1350, end: 1440 },  // 24:00
-];
-
-function getNearestPointId(photoTime) {
-    const minutes = photoTime.getHours() * 60 + photoTime.getMinutes();
-    for (let rule of POINT_RULES) {
-        if (minutes >= rule.start && minutes < rule.end) {
-            return rule;
-        }
-    }
-    // 兜底：返回00:00
-    return POINT_RULES[0];
 }
 
-// 转换 point_id 为对应的 point_name（用于显示）
+// ========== 归属规则 ==========
+function getNearestPointId(photoTime) {
+    const minutes = photoTime.getHours() * 60 + photoTime.getMinutes();
+    if (minutes >= 0 && minutes < 300) return 0;
+    if (minutes >= 300 && minutes < 660) return 10;
+    if (minutes >= 660 && minutes < 810) return 12;
+    if (minutes >= 810 && minutes < 990) return 15;
+    if (minutes >= 990 && minutes < 1170) return 18;
+    if (minutes >= 1170 && minutes < 1350) return 21;
+    if (minutes >= 1350 && minutes <= 1440) return 24;
+    return 0;
+}
+
 function getPointName(pointId) {
-    const map = {1:'00:00', 2:'10:00', 3:'12:00', 4:'15:00', 5:'18:00', 6:'21:00', 7:'24:00'};
+    const map = {0:'00:00', 10:'10:00', 12:'12:00', 15:'15:00', 18:'18:00', 21:'21:00', 24:'24:00'};
     return map[pointId] || pointId;
 }
 
-// 暴露到全局
-window.getNearestPointId = getNearestPointId;
-window.getPointName = getPointName;
+// ========== 页面加载初始化 ==========
+document.addEventListener('DOMContentLoaded', function() {
+    loadRoomList();
+    if (document.getElementById('pendingItems')) {
+        // 如果存在 renderPendingList，它会被调用
+    }
+});
