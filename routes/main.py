@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash,jsonify
 from models import db, Room, DailyStat, PowerCompanyBill
 from utils.calc import (
     get_building_stats, get_building_daily_totals_range, 
@@ -7,6 +7,7 @@ from utils.calc import (
     get_floor_period_stats
 )
 from datetime import datetime, timedelta
+from sqlalchemy import func
 
 bp = Blueprint('main', __name__)
 
@@ -421,3 +422,158 @@ def floor_stats():
                          pie_labels=pie_labels,
                          pie_values=pie_values,
                          pie_colors=pie_colors)
+
+# 添加这个 API 接口，供安卓 App 调用
+@bp.route('/api/dashboard', methods=['GET'])
+def api_dashboard():
+    """安卓 App 首页卡片数据（含房东/租户分类）"""
+    start_str = request.args.get('start')
+    end_str = request.args.get('end')
+    
+    if start_str and end_str:
+        start = datetime.strptime(start_str, '%Y-%m-%d').date()
+        end = datetime.strptime(end_str, '%Y-%m-%d').date()
+    else:
+        today = datetime.now().date()
+        start = today.replace(day=1)
+        end = today
+    
+    building_data = get_building_stats(start, end)
+    recon = get_homepage_reconciliation(start, end)
+    
+    total_cross = building_data.get('total_cross', 0)
+    if total_cross is None:
+        total_cross = 0
+    
+    # 计算各分类用电
+    room_cross_list = building_data.get('room_cross_list', [])
+    rental_total = 0.0   # 分户出租
+    shop_total = 0.0     # 商铺
+    public_total = 0.0   # 公共用电
+    landlord_total = 0.0 # 房东自住
+    
+    for item in room_cross_list:
+        cross = item.get('cross_kwh')
+        if cross is None or cross <= 0:
+            continue
+        room = item['room']
+        if room.room_type == '分户出租':
+            rental_total += cross
+        elif room.room_type == '商铺':
+            shop_total += cross
+        elif room.room_type == '公共用电':
+            public_total += cross
+        elif room.room_type == '房东自住':
+            landlord_total += cross
+    
+    tenant_total = round(rental_total + shop_total, 2)      # 租户承担
+    landlord_all_total = round(public_total + landlord_total, 2)  # 房东承担
+    
+    # 计算环比变化（同上月对比）
+    prev_end = start - timedelta(days=1)
+    prev_start = prev_end - timedelta(days=(end - start).days)
+    prev_data = get_building_stats(prev_start, prev_end)
+    prev_room_cross_list = prev_data.get('room_cross_list', [])
+    
+    prev_tenant = 0.0
+    prev_landlord = 0.0
+    for item in prev_room_cross_list:
+        cross = item.get('cross_kwh')
+        if cross is None or cross <= 0:
+            continue
+        room = item['room']
+        if room.room_type in ('分户出租', '商铺'):
+            prev_tenant += cross
+        elif room.room_type in ('公共用电', '房东自住'):
+            prev_landlord += cross
+    
+    def calc_change(current, prev):
+        if prev == 0:
+            return 0, 0, 'new'
+        diff = round(current - prev, 2)
+        pct = round(diff / prev * 100, 1)
+        return diff, pct, 'up' if diff > 0 else 'down' if diff < 0 else 'same'
+    
+    tenant_diff, tenant_pct, tenant_status = calc_change(tenant_total, prev_tenant)
+    landlord_diff, landlord_pct, landlord_status = calc_change(landlord_all_total, prev_landlord)
+    
+    # 总电费
+    total_cost = 0
+    for item in room_cross_list:
+        cross = item.get('cross_kwh')
+        if cross is not None and cross > 0:
+            total_cost += cross * item['room'].price_per_kwh
+    
+    return jsonify({
+        'total_cross': round(total_cross, 2),
+        'total_cost': round(total_cost, 2),
+        'power_kwh': recon.get('power_kwh'),
+        'diff': round(total_cross - recon.get('power_kwh', 0), 2) if recon.get('power_kwh') else None,
+        'diff_pct': round((total_cross - recon.get('power_kwh', 0)) / recon.get('power_kwh', 1) * 100, 2) if recon.get('power_kwh') and recon.get('power_kwh') > 0 else 0,
+        'landlord_cost': landlord_all_total,
+        'landlord_diff': landlord_diff,
+        'landlord_pct': landlord_pct,
+        'landlord_status': landlord_status,
+        'tenant_cost': tenant_total,
+        'tenant_diff': tenant_diff,
+        'tenant_pct': tenant_pct,
+        'tenant_status': tenant_status,
+        'period_start': start.strftime('%Y-%m-%d'),
+        'period_end': end.strftime('%Y-%m-%d')
+    })
+
+@bp.route('/api/rooms_usage', methods=['GET'])
+def api_rooms_usage():
+    """返回所有活跃房间的跨期用电数据"""
+    
+    start_str = request.args.get('start')
+    end_str = request.args.get('end')
+    
+    if start_str and end_str:
+        start = datetime.strptime(start_str, '%Y-%m-%d').date()
+        end = datetime.strptime(end_str, '%Y-%m-%d').date()
+    else:
+        today = datetime.now().date()
+        start = today.replace(day=1)
+        end = today
+    
+    rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
+    result = []
+    for room in rooms:
+        stats = get_period_stats(room.id, start, end)
+        cross_kwh = stats.get('cross_kwh', 0)
+        if cross_kwh is None:
+            cross_kwh = 0
+        result.append({
+            'id': room.id,
+            'name': room.name,
+            'floor': room.floor,
+            'room_type': room.room_type,
+            'total_kwh': round(cross_kwh, 2),
+            'price': room.price_per_kwh
+        })
+    return jsonify(result)
+
+@bp.route('/api/daily_trend', methods=['GET'])
+def api_daily_trend():
+    """近7天日总用电趋势"""
+    days = request.args.get('days', 7, type=int)
+    end_date = datetime.now().date()
+    start_date = end_date - timedelta(days=days - 1)
+    
+    # 从 daily_stats 查询每日整栋总用电
+    results = db.session.query(
+        DailyStat.stat_date,
+        func.coalesce(func.sum(DailyStat.total_kwh), 0).label('total')
+    ).filter(
+        DailyStat.stat_date >= start_date,
+        DailyStat.stat_date <= end_date
+    ).group_by(DailyStat.stat_date).order_by(DailyStat.stat_date).all()
+    
+    data = []
+    for r in results:
+        data.append({
+            'date': r.stat_date.strftime('%Y-%m-%d'),
+            'total': round(float(r.total), 2)
+        })
+    return jsonify(data)
