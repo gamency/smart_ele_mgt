@@ -215,6 +215,8 @@
                     <th>状态</th>
                     <th>照片</th>
                     <th>操作</th>
+                    <th>模型</th>
+                    <th>Token消耗</th>
                 </tr>
             </thead>
             <tbody>
@@ -279,6 +281,23 @@
                         <a href="{{ url_for('entry.index', date=record.read_date.strftime('%Y-%m-%d')) }}" 
                            class="btn btn-sm btn-secondary" 
                            target="_blank">✏️ 修正</a>
+                    </td>
+                    <td>
+                        {% if record.model_type == 'llm' %}
+                        <span class="badge badge-primary">🤖 大模型</span>
+                        {% else %}
+                        <span class="badge badge-secondary">📷 OCR</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if record.total_tokens %}
+                        {{ record.total_tokens }}
+                        <span style="font-size:10px;color:var(--text-tertiary);">
+                            (入{{ record.input_tokens }}/出{{ record.output_tokens }})
+                        </span>
+                        {% else %}
+                            —
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}

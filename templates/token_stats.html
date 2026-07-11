@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Token 统计{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📊 Token 消耗统计</h1>
+    <p class="subtitle">大模型调用的 Token 使用情况</p>
+</div>
+
+<div class="stats-grid stats-grid-3">
+    <div class="stat-card card-primary">
+        <div class="card-title">📝 总调用次数</div>
+        <div class="card-value">{{ stats.total_records }}</div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-title">🔢 总 Token 消耗</div>
+        <div class="card-value">{{ stats.total_tokens }}</div>
+        <div class="card-desc">输入 {{ stats.total_input_tokens }} / 输出 {{ stats.total_output_tokens }}</div>
+    </div>
+    <div class="stat-card card-purple">
+        <div class="card-title">📈 平均每次</div>
+        <div class="card-value">{{ stats.avg_tokens_per_record }}</div>
+        <div class="card-desc">Token / 次</div>
+    </div>
+</div>
+
+<div class="card">
+    <h3>📋 明细记录</h3>
+    <table class="data-table">
+        <thead>
+            <tr><th>房间</th><th>日期</th><th>读数</th><th>输入Token</th><th>输出Token</th><th>总Token</th></tr>
+        </thead>
+        <tbody>
+            {% for record in records %}
+            <tr>
+                <td>{{ record.room.name }}</td>
+                <td>{{ record.reading_date.strftime('%Y-%m-%d') }}</td>
+                <td>{{ record.reading_value }}</td>
+                <td>{{ record.input_tokens or 0 }}</td>
+                <td>{{ record.output_tokens or 0 }}</td>
+                <td>{{ record.total_tokens or 0 }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

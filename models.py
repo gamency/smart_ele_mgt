@@ -48,6 +48,12 @@ class MeterReading(db.Model):
     confidence = db.Column(db.Float)                       # OCR置信度
     batch_id = db.Column(db.String(36))                    # 同步批次号
     time_label = db.Column(db.String(20))                  # 时段标签
+    
+    model_type = db.Column(db.String(20), default='ocr')
+    input_tokens = db.Column(db.Integer)
+    output_tokens = db.Column(db.Integer)
+    total_tokens = db.Column(db.Integer)
+    model_raw_text = db.Column(db.Text)
 
 class DailyStat(db.Model):
     __tablename__ = 'daily_stats'
@@ -128,3 +134,19 @@ class SmartReading(db.Model):
     confirmed = db.Column(db.Boolean, default=True)      # 是否已复核确认
 
     room = db.relationship('Room', backref='smart_readings')
+
+# models.py 中新增
+
+class SystemConfig(db.Model):
+    __tablename__ = 'system_config'
+    id = db.Column(db.Integer, primary_key=True)
+    config_key = db.Column(db.String(50), unique=True, nullable=False)
+    config_value = db.Column(db.String(200))
+    description = db.Column(db.String(200))
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+    # ... 原有字段 ...
+    model_type = db.Column(db.String(20), default='ocr')
+    input_tokens = db.Column(db.Integer)
+    output_tokens = db.Column(db.Integer)
+    total_tokens = db.Column(db.Integer)
+    model_raw_text = db.Column(db.Text)

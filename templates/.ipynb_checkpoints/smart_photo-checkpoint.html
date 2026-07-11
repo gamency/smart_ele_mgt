@@ -597,5 +597,21 @@ function confirmManual() {
     window.applyCrop = applyCrop;
     window.renderPendingList = renderPendingList;
     window.updateCount = updateCount;
+
+    // 在 smart_photo.html 的 <script> 中添加
+
+    let currentModel = 'ocr';
+
+    // 加载模型配置
+fetch('/api/config/model')
+    .then(r => r.json())
+    .then(data => {
+        currentModel = data.model_type;
+        // 如果是大模型，隐藏裁剪提示，改为直接拍照提示
+        if (currentModel === 'llm') {
+            document.getElementById('cropHint').style.display = 'none';
+            document.getElementById('llmHint').style.display = 'block';
+        }
+    });
 </script>
 {% endblock %}

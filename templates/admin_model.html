@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}模型配置{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>⚙️ 电表识别模型配置</h1>
+</div>
+
+<div class="card" style="max-width: 500px;">
+    <h3>当前识别模型</h3>
+    <p class="subtitle">选择用于电表读数识别的模型</p>
+    
+    <div style="margin: 20px 0;">
+        <label style="display: block; margin-bottom: 8px; font-weight: 600;">
+            <input type="radio" name="model_type" value="ocr" {% if model_type == 'ocr' %}checked{% endif %}>
+            OCR 模型（腾讯云通用印刷体）
+            <span style="display: block; font-weight: 400; color: var(--text-tertiary); font-size: 13px;">
+                需要手动裁剪读数区域，识别精度较高，无token消耗
+            </span>
+        </label>
+        
+        <label style="display: block; margin-bottom: 8px; font-weight: 600;">
+            <input type="radio" name="model_type" value="llm" {% if model_type == 'llm' %}checked{% endif %}>
+            大模型（方舟视觉大模型）
+            <span style="display: block; font-weight: 400; color: var(--text-tertiary); font-size: 13px;">
+                无需裁剪，直接拍照识别，有token消耗，适合复杂场景
+            </span>
+        </label>
+    </div>
+    
+    <button id="saveModelBtn" class="btn btn-primary">💾 保存配置</button>
+    <span id="saveResult" style="margin-left: 12px;"></span>
+</div>
+
+<script>
+document.getElementById('saveModelBtn').addEventListener('click', function() {
+    const selected = document.querySelector('input[name="model_type"]:checked');
+    if (!selected) {
+        alert('请选择一个模型');
+        return;
+    }
+    
+    fetch('/api/config/model', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({model_type: selected.value})
+    })
+    .then(r => r.json())
+    .then(res => {
+        document.getElementById('saveResult').textContent = '✅ 保存成功！';
+        setTimeout(() => {
+            document.getElementById('saveResult').textContent = '';
+        }, 3000);
+    })
+    .catch(err => {
+        alert('保存失败：' + err.message);
+    });
+});
+</script>
+{% endblock %}
