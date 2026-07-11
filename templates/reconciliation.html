@@ -69,8 +69,9 @@
             </form>
             <span style="color: var(--text-tertiary); font-size: var(--text-xs); padding: 0 4px;">|</span>
             <a href="{{ url_for('reconciliation.bill_input') }}" class="btn btn-primary" style="padding: 4px 14px; font-size: var(--text-sm);">📋 录入区间账单</a>
-            <a href="{{ url_for('reconciliation.input_daily') }}" class="btn btn-secondary" style="padding: 4px 14px; font-size: var(--text-sm);">➕ 单日录入</a>
+            <!-- <a href="{{ url_for('reconciliation.input_daily') }}" class="btn btn-secondary" style="padding: 4px 14px; font-size: var(--text-sm);">➕ 单日录入</a> -->
             <a href="{{ url_for('reconciliation.batch_input', start=start, end=end) }}" class="btn btn-secondary" style="padding: 4px 14px; font-size: var(--text-sm);">📊 批量录入</a>
+            <a href="{{ url_for('reconciliation.bill_history') }}" class="btn btn-secondary" style="padding: 4px 14px; font-size: var(--text-sm);">📋 录入历史</a>
         </div>
     </div>
 </div>
