@@ -66,8 +66,9 @@ def ark_meter_recognize(img_path: str, model_id: str = None):
 
     retry_strategy = Retry(
         total=MAX_RETRY,
-        backoff_factor=2,
-        status_forcelist=[429, 500, 502, 503, 504]
+        backoff_factor=3,  # 间隔3s、6s递增
+        status_forcelist=[429, 500, 502, 503, 504],
+        allowed_methods=["POST"]
     )
     session = requests.Session()
     session.mount("https://", HTTPAdapter(max_retries=retry_strategy))
