@@ -28,6 +28,8 @@
         margin-bottom: 16px;
         cursor: pointer;
         transition: all 0.3s;
+        position: relative;
+        overflow: hidden;
     }
     .camera-area:hover { border-color: var(--color-primary); background: #f1f5f9; }
     .camera-area input[type="file"] { display: none; }
@@ -144,13 +146,21 @@
         pointer-events: none;
     }
     .hidden { display: none !important; }
+    .model-hint { padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
+    .model-hint.llm { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+    .model-hint.ocr { background: #fff3e0; color: #e65100; border: 1px solid #ffcc80; }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="photo-container">
     <h1>📷 智能抄表</h1>
-    <p class="subtitle">拍照后拖动框选择读数区域，提升识别率</p>
+    <p class="subtitle">离线拍照，回屋同步</p>
+
+    <!-- 模型提示 -->
+    <div id="modelHint" class="model-hint ocr">
+        <span id="modelHintText">当前使用 OCR 模式，拍照后需裁剪读数区域</span>
+    </div>
 
     <!-- 房间选择 -->
     <div class="room-selector">
@@ -234,9 +244,33 @@
     let currentRoomId = null;
     let rawImageData = null;
     let croppedImageData = null;
+    let currentModel = 'ocr';  // 默认 OCR
+
+    // ========== 加载模型配置 ==========
+    function loadModelConfig() {
+        fetch('/api/config/model')
+            .then(r => r.json())
+            .then(data => {
+                currentModel = data.model_type || 'ocr';
+                const hint = document.getElementById('modelHint');
+                const hintText = document.getElementById('modelHintText');
+                if (currentModel === 'llm') {
+                    hint.className = 'model-hint llm';
+                    hintText.textContent = '🤖 当前使用大模型模式，拍照后无需裁剪，直接识别';
+                } else {
+                    hint.className = 'model-hint ocr';
+                    hintText.textContent = '📷 当前使用 OCR 模式，拍照后需裁剪读数区域';
+                }
+            })
+            .catch(err => {
+                console.warn('获取模型配置失败，使用默认 OCR', err);
+                currentModel = 'ocr';
+            });
+    }
 
     // ========== 初始化 ==========
     document.addEventListener('DOMContentLoaded', function() {
+        loadModelConfig();
         loadRoomList();
         renderPendingList();
         updateCount();
@@ -268,11 +302,17 @@
             const reader = new FileReader();
             reader.onload = function(ev) {
                 rawImageData = ev.target.result;
-                // 打开裁剪弹窗
-                showCropModal(rawImageData);
+                // 根据模型类型决定是否裁剪
+                if (currentModel === 'llm') {
+                    // 大模型模式：跳过裁剪，直接进入确认弹窗
+                    croppedImageData = rawImageData;  // 使用原图
+                    showConfirmModal(croppedImageData);
+                } else {
+                    // OCR 模式：显示裁剪弹窗
+                    showCropModal(rawImageData);
+                }
             };
             reader.readAsDataURL(file);
-            // 重置 input，以便重复选择同一文件
             fileInput.value = '';
         });
     }
@@ -340,37 +380,37 @@
 
     // ========== 确认弹窗 ==========
     function showConfirmModal(imgSrc) {
-        console.log('确认弹窗已打开');
-        const modal = document.getElementById('actionModal');
-        modal.classList.remove('hidden');
-        document.getElementById('modalImg').src = imgSrc;
-        document.body.style.overflow = 'hidden';
+    console.log('确认弹窗已打开');
+    const modal = document.getElementById('actionModal');
+    modal.classList.remove('hidden');
+    document.getElementById('modalImg').src = imgSrc;
+    document.body.style.overflow = 'hidden';
 
-        const now = new Date();
-        const rule = getNearestPointId(now);
-        const pointName = getPointName(rule.point_id);
-        document.getElementById('modalTimeLabel').style.display = 'block';
-        document.getElementById('modalTimeLabel').textContent = 
-            '拍摄时间：' + now.toTimeString().slice(0,5) + ' → 归属到 ' + pointName + '（' + rule.label + '）';
+    const now = new Date();
+    const rule = getNearestPointId(now);
+    const pointName = getPointName(rule.point_id);
+    document.getElementById('modalTimeLabel').style.display = 'block';
+    document.getElementById('modalTimeLabel').textContent = 
+        '拍摄时间：' + now.toTimeString().slice(0,5) + ' → 归属到 ' + pointName + '（' + rule.label + '）';
 
-        const room = getRoomById(currentRoomId);
-        const last = room ? room.last_reading : null;
-        document.getElementById('modalLastReading').textContent = '上月读数：' + (last !== null ? last + ' 度' : '无');
+    const room = getRoomById(currentRoomId);
+    const last = room ? room.last_reading : null;
+    document.getElementById('modalLastReading').textContent = '上月读数：' + (last !== null ? last + ' 度' : '无');
 
-        document.getElementById('manualArea').classList.add('hidden');
-        document.getElementById('manualReading').value = '';
+    document.getElementById('manualArea').classList.add('hidden');
+    document.getElementById('manualReading').value = '';
 
-        window._currentPointId = rule.point_id;
-        window._currentTimeLabel = rule.label;
-        window._currentPhotoData = imgSrc;
-    }
+    window._currentPointId = rule.point_id;
+    window._currentTimeLabel = rule.label;
+    window._currentPhotoData = imgSrc;
+}
 
     function closeModal() {
         document.getElementById('actionModal').classList.add('hidden');
         document.body.style.overflow = '';
     }
 
-  function confirmQuick() {
+    function confirmQuick() {
     try {
         const roomId = currentRoomId;
         const imgSrc = window._currentPhotoData;
@@ -378,28 +418,11 @@
             alert('图片数据丢失，请重新拍照');
             return;
         }
-        // ---- 强力兜底：确保 pointId 是有效数字 ----
-        let pointId = window._currentPointId;
-        const validPoints = [0, 10, 12, 15, 18, 21, 24];
-        // 如果 pointId 不是数字或者不在有效值中，重新计算
-        if (typeof pointId !== 'number' || !validPoints.includes(pointId)) {
-            const now = new Date();
-            pointId = getNearestPointId(now);  // 返回数字
-            // 同时更新 time_label
-            const labelMap = {
-                0: '夜间用电', 10: '上午空闲', 12: '中午休息',
-                15: '下午工作', 18: '晚上高峰', 21: '晚间活动', 24: '夜间睡眠'
-            };
-            window._currentTimeLabel = labelMap[pointId] || '未知';
-            window._currentPointId = pointId;
-            console.warn('⚠️ _currentPointId 无效，重新计算为：', pointId);
-        }
-        // ---- 兜底结束 ----
         addRecord({
             room_id: roomId,
             read_date: new Date().toISOString().slice(0,10),
             read_time: new Date().toTimeString().slice(0,5),
-            point_id: pointId,
+            point_id: window._currentPointId || 0,
             time_label: window._currentTimeLabel || 'unknown',
             photo_base64: imgSrc,
             manual_reading: null,
@@ -408,17 +431,18 @@
         closeModal();
         renderPendingList();
         updateCount();
-    } catch(e) {
-        alert('保存失败：' + e.message);
-        console.error(e);
+    } catch (e) {
+        alert('保存失败，请检查 localStorage 空间：' + e.message);
+        console.error('confirmQuick 错误:', e);
     }
 }
+
+
     function showManualInput() {
         document.getElementById('manualArea').classList.remove('hidden');
     }
 
-function confirmManual() {
-    try {
+    function confirmManual() {
         const val = document.getElementById('manualReading').value;
         if (!val || isNaN(val)) {
             alert('请输入有效数字');
@@ -430,25 +454,11 @@ function confirmManual() {
             alert('图片数据丢失，请重新拍照');
             return;
         }
-        // ---- 同样兜底 ----
-        let pointId = window._currentPointId;
-        const validPoints = [0, 10, 12, 15, 18, 21, 24];
-        if (typeof pointId !== 'number' || !validPoints.includes(pointId)) {
-            const now = new Date();
-            pointId = getNearestPointId(now);
-            const labelMap = {
-                0: '夜间用电', 10: '上午空闲', 12: '中午休息',
-                15: '下午工作', 18: '晚上高峰', 21: '晚间活动', 24: '夜间睡眠'
-            };
-            window._currentTimeLabel = labelMap[pointId] || '未知';
-            window._currentPointId = pointId;
-        }
-        // ---- 结束 ----
         addRecord({
             room_id: roomId,
             read_date: new Date().toISOString().slice(0,10),
             read_time: new Date().toTimeString().slice(0,5),
-            point_id: pointId,
+            point_id: window._currentPointId || 0,
             time_label: window._currentTimeLabel || 'unknown',
             photo_base64: imgSrc,
             manual_reading: parseFloat(val),
@@ -457,11 +467,7 @@ function confirmManual() {
         closeModal();
         renderPendingList();
         updateCount();
-    } catch(e) {
-        alert('保存失败：' + e.message);
-        console.error(e);
     }
-}
 
     // ========== 裁剪框拖动 ==========
     function initCropDrag() {
@@ -544,6 +550,8 @@ function confirmManual() {
     function renderPendingList() {
         const records = getPendingRecords();
         const container = document.getElementById('pendingItems');
+        if (!container) return;
+        
         if (records.length === 0) {
             container.innerHTML = '<p style="color: var(--text-tertiary);">暂无记录</p>';
             return;
@@ -552,16 +560,17 @@ function confirmManual() {
         records.forEach((rec) => {
             const room = getRoomById(rec.room_id);
             const roomName = room ? room.name : '未知房间';
-            const statusText = rec.status === 'manual_confirmed' ? '已手动确认' : '待识别';
             const badgeClass = rec.status === 'manual_confirmed' ? 'badge-manual' : 'badge-ai';
+            const statusLabel = rec.status === 'manual_confirmed' ? '已确认' : '待识别';
             html += `
                 <div class="pending-item">
                     <img src="${rec.photo_base64}" alt="照片">
                     <div class="info">
                         <div class="room-name">${roomName}</div>
-                        <div class="status ${rec.status}">${statusText}</div>
-                        <span class="${badgeClass}">${rec.status === 'manual_confirmed' ? '手动' : 'AI待识别'}</span>
-                        <span style="font-size:11px;color:var(--text-tertiary);margin-left:6px;">${rec.read_date}</span>
+                        <div>
+                            <span class="${badgeClass}">${statusLabel}</span>
+                            <span style="font-size:11px;color:var(--text-tertiary);margin-left:6px;">${rec.read_date}</span>
+                        </div>
                     </div>
                     <button class="btn btn-sm btn-danger" onclick="removeRecord('${rec.local_id}')">✕</button>
                 </div>
@@ -581,13 +590,68 @@ function confirmManual() {
     };
 
     window.clearAll = function() {
-        if (confirm('确定清空所有本地记录？')) {
+        if (confirm('清空所有记录？')) {
             localStorage.removeItem(RECORDS_KEY);
             renderPendingList();
         }
     };
 
-    // 暴露全局
+    // ===== 同步功能（复写 smart.js 中的 syncRecords，增加模型类型传递） =====
+    window.syncRecords = async function() {
+        const records = getPendingRecords();
+        const pending = records.filter(r => !r.synced);
+        if (pending.length === 0) {
+            alert('没有待同步的记录');
+            return;
+        }
+        const btn = document.getElementById('syncBtn');
+        btn.disabled = true;
+        btn.textContent = '⏳ 同步中...';
+        document.getElementById('syncStatus').textContent = '⏳ 同步中...';
+
+        try {
+            // 获取当前模型配置（确保后端使用最新配置）
+            const modelResp = await fetch('/api/config/model');
+            const modelData = await modelResp.json();
+            const modelType = modelData.model_type || 'ocr';
+
+            const resp = await fetch(API_BASE + '/api/smart/batch_sync', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ 
+                    records: pending,
+                    model_type: modelType  // 传递给后端，但后端也会自己读取配置
+                })
+            });
+            const result = await resp.json();
+            if (result.batch_id) {
+                localStorage.setItem(SYNC_BATCH_PREFIX + result.batch_id, JSON.stringify(result));
+                const updated = records.map(r => {
+                    const res = result.results.find(item => item.local_id === r.local_id);
+                    if (res) {
+                        r.synced = true;
+                        r.server_id = res.id || null;
+                        r.error = res.error || null;
+                        if (res.reading !== undefined) r.reading = res.reading;
+                    }
+                    return r;
+                });
+                savePendingRecords(updated);
+                document.getElementById('syncStatus').textContent = '✅ 同步成功！跳转复核...';
+                window.location.href = API_BASE + '/api/smart/review?batch_id=' + result.batch_id;
+            } else {
+                throw new Error(result.error || '同步失败');
+            }
+        } catch (e) {
+            alert('同步失败：' + e.message);
+            document.getElementById('syncStatus').textContent = '❌ 同步失败，请重试';
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '🔄 一键同步';
+        }
+    };
+
+    // 暴露到全局
     window.confirmQuick = confirmQuick;
     window.confirmManual = confirmManual;
     window.showManualInput = showManualInput;
@@ -597,21 +661,6 @@ function confirmManual() {
     window.applyCrop = applyCrop;
     window.renderPendingList = renderPendingList;
     window.updateCount = updateCount;
-
-    // 在 smart_photo.html 的 <script> 中添加
-
-    let currentModel = 'ocr';
-
-    // 加载模型配置
-fetch('/api/config/model')
-    .then(r => r.json())
-    .then(data => {
-        currentModel = data.model_type;
-        // 如果是大模型，隐藏裁剪提示，改为直接拍照提示
-        if (currentModel === 'llm') {
-            document.getElementById('cropHint').style.display = 'none';
-            document.getElementById('llmHint').style.display = 'block';
-        }
-    });
+    window.clearAll = clearAll;
 </script>
 {% endblock %}
