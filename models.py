@@ -144,9 +144,3 @@ class SystemConfig(db.Model):
     config_value = db.Column(db.String(200))
     description = db.Column(db.String(200))
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
-    # ... 原有字段 ...
-    model_type = db.Column(db.String(20), default='ocr')
-    input_tokens = db.Column(db.Integer)
-    output_tokens = db.Column(db.Integer)
-    total_tokens = db.Column(db.Integer)
-    model_raw_text = db.Column(db.Text)
