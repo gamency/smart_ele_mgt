@@ -25,22 +25,14 @@ function generateLocalId() {
 // ===== 归属规则（返回对象，包含 point_id 和 label） =====
 function getNearestPointId(photoTime) {
     const minutes = photoTime.getHours() * 60 + photoTime.getMinutes();
-    const rules = [
-        { point_id: 0, label: '夜间', start: 0, end: 300 },      // 00:00~05:00
-        { point_id: 10, label: '上午', start: 300, end: 660 },   // 05:00~11:00
-        { point_id: 12, label: '中午', start: 660, end: 810 },   // 11:00~13:30
-        { point_id: 15, label: '下午', start: 810, end: 990 },   // 13:30~16:30
-        { point_id: 18, label: '傍晚', start: 990, end: 1170 },  // 16:30~19:30
-        { point_id: 21, label: '晚上', start: 1170, end: 1350 }, // 19:30~22:30
-        { point_id: 24, label: '深夜', start: 1350, end: 1440 }  // 22:30~24:00
-    ];
-    for (let rule of rules) {
-        if (minutes >= rule.start && minutes < rule.end) {
-            return rule;
-        }
-    }
-    // 兜底
-    return rules[0];
+    if (minutes >= 0 && minutes < 300) return { point_id: 1, label: '夜间' };
+    if (minutes >= 300 && minutes < 660) return { point_id: 2, label: '上午' };
+    if (minutes >= 660 && minutes < 810) return { point_id: 3, label: '中午' };
+    if (minutes >= 810 && minutes < 990) return { point_id: 4, label: '下午' };
+    if (minutes >= 990 && minutes < 1170) return { point_id: 5, label: '傍晚' };
+    if (minutes >= 1170 && minutes < 1350) return { point_id: 6, label: '晚上' };
+    if (minutes >= 1350 && minutes <= 1440) return { point_id: 7, label: '深夜' };
+    return { point_id: 1, label: '夜间' }; // 兜底
 }
 
 function getPointName(pointId) {
