@@ -47,6 +47,27 @@
         border-radius: 12px;
         font-size: 11px;
     }
+    .badge-source-llm {
+        background: #e0e7ff;
+        color: #3730a3;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+    }
+    .badge-status-pending {
+        background: #fef3c7;
+        color: #92400e;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+    }
+    .badge-status-processing {
+        background: #dbeafe;
+        color: #1e40af;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+    }
     .badge-status-success {
         background: #dcfce7;
         color: #166534;
@@ -62,8 +83,8 @@
         font-size: 11px;
     }
     .badge-status-manual {
-        background: #dbeafe;
-        color: #1e40af;
+        background: #f3e8ff;
+        color: #6d28d9;
         padding: 2px 10px;
         border-radius: 12px;
         font-size: 11px;
@@ -134,6 +155,48 @@
         font-size: var(--text-sm);
         border-radius: var(--radius-sm);
     }
+    .llm-output {
+        background: #f8fafc;
+        border-radius: 8px;
+        padding: 12px;
+        max-height: 200px;
+        overflow-y: auto;
+        font-family: monospace;
+        font-size: 12px;
+        white-space: pre-wrap;
+        word-break: break-all;
+        border: 1px solid #e2e8f0;
+        margin-top: 4px;
+    }
+    .llm-output.collapsed {
+        max-height: 60px;
+        overflow: hidden;
+        position: relative;
+    }
+    .llm-output.collapsed::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 30px;
+        background: linear-gradient(transparent, #f8fafc);
+    }
+    .llm-toggle {
+        color: #4A6CF7;
+        cursor: pointer;
+        font-size: 13px;
+        margin-top: 4px;
+        display: inline-block;
+    }
+    .llm-toggle:hover {
+        text-decoration: underline;
+    }
+    .token-info {
+        font-size: 11px;
+        color: #999;
+        margin-top: 4px;
+    }
 </style>
 {% endblock %}
 
@@ -190,8 +253,10 @@
             <label>状态：</label>
             <select name="status">
                 <option value="all" {% if status_filter == 'all' %}selected{% endif %}>全部</option>
-                <option value="success" {% if status_filter == 'success' %}selected{% endif %}>✅ 成功</option>
-                <option value="error" {% if status_filter == 'error' %}selected{% endif %}>❌ 失败</option>
+                <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>⏳ 等待识别</option>
+                <option value="processing" {% if status_filter == 'processing' %}selected{% endif %}>🔄 识别中</option>
+                <option value="success" {% if status_filter == 'success' %}selected{% endif %}>✅ 识别成功</option>
+                <option value="error" {% if status_filter == 'error' %}selected{% endif %}>❌ 识别失败</option>
                 <option value="manual" {% if status_filter == 'manual' %}selected{% endif %}>✏️ 手动输入</option>
             </select>
         </div>
@@ -211,12 +276,11 @@
                     <th>日期</th>
                     <th>时间点</th>
                     <th>读数</th>
-                    <th>来源</th>
+                    <th>模型</th>
+                    <th>Token</th>
                     <th>状态</th>
                     <th>照片</th>
                     <th>操作</th>
-                    <th>模型</th>
-                    <th>Token消耗</th>
                 </tr>
             </thead>
             <tbody>
@@ -229,7 +293,6 @@
                             {{ '公共' if record.room.floor == 0 else record.room.floor ~ '层' }}
                         </span>
                     </td>
-                    <!-- 注意：SmartSyncLog 使用 read_date 字段 -->
                     <td>{{ record.read_date.strftime('%Y-%m-%d') }}</td>
                     <td>
                         {% set point_names = {0:'00:00', 10:'10:00', 12:'12:00', 15:'15:00', 18:'18:00', 21:'21:00', 24:'24:00'} %}
@@ -243,30 +306,51 @@
                         <span style="font-size:11px;color:var(--text-tertiary);font-weight:400;">度</span>
                     </td>
                     <td>
-                        <span class="badge-source-{{ record.source }}">
-                            {{ 'AI识别' if record.source == 'ai' else '手动输入' }}
-                        </span>
+                        {% if record.model_type == 'llm' %}
+                            <span class="badge-source-llm">🤖 大模型</span>
+                        {% elif record.model_type == 'ocr' %}
+                            <span class="badge-source-ai">📷 OCR</span>
+                        {% elif record.source == 'manual' %}
+                            <span class="badge-source-manual">✏️ 手动输入</span>
+                        {% else %}
+                            <span class="badge-source-manual">{{ record.model_type or record.source }}</span>
+                        {% endif %}
+                    </td>
+                    <td style="font-size:11px;color:var(--text-secondary);">
+                        {% if record.model_type == 'llm' and record.total_tokens is not none %}
+                            <span title="输入 {{ record.input_tokens or 0 }} / 输出 {{ record.output_tokens or 0 }}">
+                                {{ record.total_tokens }}
+                            </span>
+                        {% elif record.model_type == 'llm' %}
+                            <span style="color:var(--text-tertiary);">等待中</span>
+                        {% else %}
+                            <span style="color:var(--text-tertiary);">—</span>
+                        {% endif %}
                     </td>
                     <td>
-                        {% if record.status == 'success' %}
-                        <span class="badge-status-success">✅ 成功</span>
-                        {% if record.confidence is not none and record.confidence < 0.5 %}
-                        <br><span style="font-size:10px;color:#f59e0b;">⚠️ 低置信度 ({{ (record.confidence * 100)|int }}%)</span>
-                        {% endif %}
-                        {% elif record.status == 'manual' %}
-                        <span class="badge-status-manual">✏️ 手动输入</span>
+                        {% if record.status == 'pending' %}
+                            <span class="badge-status-pending">⏳ 等待识别</span>
+                        {% elif record.status == 'processing' %}
+                            <span class="badge-status-processing">🔄 识别中</span>
+                        {% elif record.status == 'success' %}
+                            <span class="badge-status-success">✅ 识别成功</span>
+                            {% if record.confidence is not none and record.confidence < 0.5 %}
+                            <br><span style="font-size:10px;color:#f59e0b;">⚠️ 低置信度 ({{ (record.confidence * 100)|int }}%)</span>
+                            {% endif %}
                         {% elif record.status == 'error' %}
-                        <span class="badge-status-error">❌ 失败</span>
-                        {% if record.error_msg %}
-                        <br><span style="font-size:10px;color:#dc2626;display:block;max-width:150px;word-wrap:break-word;">{{ record.error_msg }}</span>
-                        {% endif %}
+                            <span class="badge-status-error">❌ 识别失败</span>
+                            {% if record.error_msg %}
+                            <br><span style="font-size:10px;color:#dc2626;display:block;max-width:150px;word-wrap:break-word;">{{ record.error_msg }}</span>
+                            {% endif %}
+                        {% elif record.status == 'manual' %}
+                            <span class="badge-status-manual">✏️ 手动输入</span>
                         {% else %}
-                        <span class="badge-status-error">❌ 未知</span>
+                            <span class="badge-status-error">{{ record.status }}</span>
                         {% endif %}
                     </td>
                     <td>
                         {% if record.photo_path %}
-                        <img src="{{ url_for('static', filename='../' + record.photo_path) if record.photo_path else '' }}"
+                        <img src="{{ url_for('static', filename='../uploads/' + record.photo_path) }}"
                              class="photo-thumb-sm"
                              onclick="showPhoto(this.src)"
                              alt="照片"
@@ -277,27 +361,9 @@
                     </td>
                     <td>
                         <button class="btn btn-sm btn-primary" onclick="showDetail({{ record.id }})">详情</button>
-                        <!-- 编辑跳转到抄表录入页面，带上日期和房间 -->
                         <a href="{{ url_for('entry.index', date=record.read_date.strftime('%Y-%m-%d')) }}" 
                            class="btn btn-sm btn-secondary" 
                            target="_blank">✏️ 修正</a>
-                    </td>
-                    <td>
-                        {% if record.model_type == 'llm' %}
-                        <span class="badge badge-primary">🤖 大模型</span>
-                        {% else %}
-                        <span class="badge badge-secondary">📷 OCR</span>
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if record.total_tokens %}
-                        {{ record.total_tokens }}
-                        <span style="font-size:10px;color:var(--text-tertiary);">
-                            (入{{ record.input_tokens }}/出{{ record.output_tokens }})
-                        </span>
-                        {% else %}
-                            —
-                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}
@@ -353,33 +419,67 @@
 
 <script>
 function showDetail(recordId) {
-    // 后端已改为从 SmartSyncLog 查询
     fetch('/api/smart/record_detail/' + recordId)
         .then(r => r.json())
         .then(data => {
-            const content = document.getElementById('detailContent');
-            content.innerHTML = `
+            let content = document.getElementById('detailContent');
+            let html = `
                 <div class="record-detail">
                     <p><span class="label">房间：</span>${data.room_name}</p>
                     <p><span class="label">日期：</span>${data.reading_date}</p>
                     <p><span class="label">时间点：</span>${data.point_name}</p>
                     <p><span class="label">时段标签：</span>${data.time_label || '未标注'}</p>
                     <p><span class="label">读数：</span><strong style="font-size:20px;">${data.reading_value !== null ? data.reading_value : '—'}</strong> 度</p>
-                    <p><span class="label">来源：</span>${data.source === 'ai' ? 'AI识别' : '手动输入'}</p>
+                    <p><span class="label">来源：</span>${data.source === 'ai' ? 'AI识别' : (data.source === 'llm' ? '大模型' : '手动输入')}</p>
+                    <p><span class="label">模型类型：</span>${data.model_type === 'llm' ? '🤖 大模型' : (data.model_type === 'ocr' ? '📷 OCR' : data.model_type || '未知')}</p>
                     <p><span class="label">置信度：</span>${data.confidence !== null ? (data.confidence * 100).toFixed(0) + '%' : '无'}</p>
-                    <p><span class="label">状态：</span>${data.status === 'success' ? '✅ 成功' : (data.status === 'error' ? '❌ 失败' : '✏️ 手动输入')}</p>
+                    <p><span class="label">状态：</span>${data.status === 'success' ? '✅ 成功' : (data.status === 'error' ? '❌ 失败' : (data.status === 'processing' ? '🔄 识别中' : (data.status === 'pending' ? '⏳ 等待识别' : '✏️ 手动输入')))}</p>
                     ${data.error_msg ? `<p><span class="label">错误信息：</span><span style="color:#dc2626;">${data.error_msg}</span></p>` : ''}
-                    ${data.raw_text ? `<p><span class="label">OCR原始文本：</span><code style="background:#f0f0f0;padding:2px 6px;border-radius:4px;">${data.raw_text}</code></p>` : ''}
                     <p><span class="label">批次号：</span>${data.batch_id || '无'}</p>
                     <p><span class="label">创建时间：</span>${data.created_at}</p>
-                    ${data.photo_path ? `<p><span class="label">照片：</span><br><img src="${data.photo_url}" style="max-width:100%;max-height:200px;border-radius:var(--radius-sm);margin-top:8px;"></p>` : ''}
-                </div>
             `;
+
+            // Token 消耗
+            if (data.model_type === 'llm') {
+                html += `
+                    <p><span class="label">Token消耗：</span>
+                        输入 ${data.input_tokens || 0} / 输出 ${data.output_tokens || 0} / 总计 ${data.total_tokens || 0}
+                    </p>
+                `;
+            }
+
+            // 大模型完整输出（可折叠）
+            if (data.model_type === 'llm' && data.full_response) {
+                let outputId = 'llm_output_' + Date.now();
+                html += `
+                    <p><span class="label">🤖 大模型原始输出：</span></p>
+                    <div id="${outputId}" class="llm-output collapsed">${data.full_response}</div>
+                    <span class="llm-toggle" onclick="toggleLlmOutput('${outputId}', this)">展开完整输出 ↓</span>
+                `;
+            }
+
+            if (data.photo_path) {
+                html += `<p><span class="label">照片：</span><br><img src="${data.photo_url}" style="max-width:100%;max-height:200px;border-radius:var(--radius-sm);margin-top:8px;"></p>`;
+            }
+
+            html += `</div>`;
+            content.innerHTML = html;
             document.getElementById('detailModal').style.display = 'flex';
         })
         .catch(err => {
             alert('加载详情失败：' + err.message);
         });
+}
+
+function toggleLlmOutput(outputId, el) {
+    let container = document.getElementById(outputId);
+    if (container.classList.contains('collapsed')) {
+        container.classList.remove('collapsed');
+        el.textContent = '收起完整输出 ↑';
+    } else {
+        container.classList.add('collapsed');
+        el.textContent = '展开完整输出 ↓';
+    }
 }
 
 function closeModal() {

@@ -55,9 +55,15 @@ def init_meter_points():
 app = create_app()
 from flask import send_from_directory
 
-@app.route('/uploads/<path:filename>')
+# @app.route('/uploads/<path:filename>')
+# def uploaded_file(filename):
+#     return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
+
+@app.route('/uploads/<filename>')
 def uploaded_file(filename):
-    return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
+    upload_folder = app.config.get('UPLOAD_FOLDER', './uploads')
+    return send_from_directory(upload_folder, filename)
+    
 
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000)
