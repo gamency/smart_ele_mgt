@@ -366,17 +366,32 @@ def _process_batch_upload(batch_id, records, upload_folder):
                                 continue
                         
                         if llm_result and llm_result.get('success'):
+                            # reading = float(llm_result['reading'])
+                            # source = 'llm'
+                            # confidence = None
+                            # raw_text = llm_result.get('raw_text', '')
+                            # model_raw_text = llm_result.get('raw_text', '')
+                            # input_tokens = llm_result.get('input_tokens')
+                            # output_tokens = llm_result.get('output_tokens')
+                            # total_tokens = llm_result.get('total_tokens')
+                            # error = None
+                            # model_type = 'llm'
+                            # print(f"[DEBUG] 大模型识别成功，读数: {reading}, 完整输出长度: {len(model_raw_text)}")
+                            # sys.stdout.flush()
+                            
                             reading = float(llm_result['reading'])
                             source = 'llm'
                             confidence = None
                             raw_text = llm_result.get('raw_text', '')
-                            model_raw_text = llm_result.get('raw_text', '')
+                            # ===== 使用 full_response 保存完整输出 =====
+                            model_raw_text = llm_result.get('full_response', '') or llm_result.get('raw_text', '')
                             input_tokens = llm_result.get('input_tokens')
                             output_tokens = llm_result.get('output_tokens')
                             total_tokens = llm_result.get('total_tokens')
                             error = None
                             model_type = 'llm'
-                            print(f"[DEBUG] 大模型识别成功，读数: {reading}, 完整输出长度: {len(model_raw_text)}")
+                            print(f"[DEBUG] 大模型识别成功，读数: {reading}")
+                            print(f"[DEBUG] model_raw_text 长度: {len(model_raw_text) if model_raw_text else 0}")
                             sys.stdout.flush()
                         else:
                             error_msg = llm_result.get('error', '大模型识别失败') if llm_result else '大模型返回空结果'

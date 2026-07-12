@@ -9,7 +9,6 @@ from requests.adapters import HTTPAdapter, Retry
 from PIL import Image
 import io
 
-# 假设 config.py 中有这些配置项，如果没有请自行定义
 try:
     from config import (
         ARK_API_KEY,
@@ -21,7 +20,6 @@ try:
         MAX_IMG_KB
     )
 except ImportError:
-    # 如果 config 中没有，使用默认值（测试用）
     ARK_API_KEY = os.getenv("ARK_API_KEY", "")
     ARK_API_ENDPOINT = os.getenv("ARK_API_ENDPOINT", "")
     DEFAULT_MODEL_ID = os.getenv("DEFAULT_MODEL_ID", "")
@@ -83,7 +81,8 @@ def ark_meter_recognize(img_path: str, model_id: str = None):
     返回字典：
         success: bool
         reading: str 或 None
-        raw_text: str
+        raw_text: str (提取的读数)
+        full_response: str (完整原始响应JSON)
         input_tokens: int
         output_tokens: int
         total_tokens: int
@@ -118,6 +117,7 @@ def ark_meter_recognize(img_path: str, model_id: str = None):
                 'success': False,
                 'reading': None,
                 'raw_text': '',
+                'full_response': '',
                 'input_tokens': 0,
                 'output_tokens': 0,
                 'total_tokens': 0,
@@ -155,6 +155,7 @@ def ark_meter_recognize(img_path: str, model_id: str = None):
                 'success': False,
                 'reading': None,
                 'raw_text': '',
+                'full_response': '',
                 'input_tokens': 0,
                 'output_tokens': 0,
                 'total_tokens': 0,
@@ -170,6 +171,7 @@ def ark_meter_recognize(img_path: str, model_id: str = None):
             'success': True if read_val is not None else False,
             'reading': read_val,
             'raw_text': raw_text,
+            'full_response': json.dumps(resp_json, ensure_ascii=False, indent=2),
             'input_tokens': usage.get("input_tokens", 0),
             'output_tokens': usage.get("output_tokens", 0),
             'total_tokens': usage.get("total_tokens", 0),
@@ -183,6 +185,7 @@ def ark_meter_recognize(img_path: str, model_id: str = None):
             'success': False,
             'reading': None,
             'raw_text': '',
+            'full_response': '',
             'input_tokens': 0,
             'output_tokens': 0,
             'total_tokens': 0,
@@ -190,10 +193,3 @@ def ark_meter_recognize(img_path: str, model_id: str = None):
             'error': str(e),
             'raw_response': None
         }
-
-
-# # ====================== 测试入口 ======================
-# if __name__ == "__main__":
-#     image_file = "./test.jpg"
-#     result = ark_meter_recognize(image_file)
-#     print(json.dumps(result, ensure_ascii=False, indent=2))
