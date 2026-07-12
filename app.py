@@ -59,7 +59,7 @@ from flask import send_from_directory
 # def uploaded_file(filename):
 #     return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
 
-@app.route('/uploads/<filename>')
+@app.route('/uploads/<path:filename>')
 def uploaded_file(filename):
     upload_folder = app.config.get('UPLOAD_FOLDER', './uploads')
     return send_from_directory(upload_folder, filename)

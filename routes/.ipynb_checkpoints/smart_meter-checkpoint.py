@@ -7,6 +7,7 @@ from datetime import datetime
 import threading
 import time
 import sys
+from config import CONNECT_TIMEOUT, READ_TIMEOUT, LLM_PROCESS_TIMEOUT
 
 bp = Blueprint('smart_meter', __name__, url_prefix='/api/smart')
 
@@ -160,7 +161,7 @@ def save_photo(photo_base64, batch_id, local_id):
             f.write(img_data)
         
         print(f"[DEBUG] save_photo: 保存成功, {filepath}")
-        return filename  # 只返回文件名
+        return f"uploads/{filename}"
     except Exception as e:
         print(f"[DEBUG] save_photo: 失败, {str(e)}")
         return None
@@ -271,8 +272,14 @@ def _process_batch_upload(batch_id, records, upload_folder):
                 photo_path = save_photo(photo_base64, batch_id, local_id)
                 if photo_path:
                     full_path = os.path.join(upload_folder, os.path.basename(photo_path))
-                    print(f"[DEBUG] 图片保存成功: {full_path}")
+                    print(f"[DEBUG] 图片保存成功: {full_path}, photo_path: {photo_path}")
                     sys.stdout.flush()
+                    # ===== 关键修复：立即保存 photo_path 到 log_entry =====
+                    if log_entry:
+                        log_entry.photo_path = photo_path
+                        db.session.commit()
+                        print(f"[DEBUG] photo_path 已保存到 log_entry: {log_entry.photo_path}")
+                        sys.stdout.flush()
                 else:
                     print(f"[DEBUG] 图片保存失败")
                     sys.stdout.flush()
@@ -337,23 +344,42 @@ def _process_batch_upload(batch_id, records, upload_folder):
                         from utils.llm_client import ark_meter_recognize
                         print(f"[DEBUG] 调用大模型识别...")
                         sys.stdout.flush()
-                        llm_result = ark_meter_recognize(full_path)
-                        print(f"[DEBUG] 大模型返回结果: {llm_result}")
-                        sys.stdout.flush()
-                        if llm_result.get('success'):
+                        
+                        import concurrent.futures
+                        llm_result = None
+                        with concurrent.futures.ThreadPoolExecutor() as executor:
+                            future = executor.submit(ark_meter_recognize, full_path)
+                            try:
+                                llm_result = future.result(timeout=LLM_PROCESS_TIMEOUT)
+                                print(f"[DEBUG] 大模型返回结果: {llm_result}")
+                                sys.stdout.flush()
+                            except concurrent.futures.TimeoutError:
+                                print(f"[DEBUG] 大模型识别超时 ({LLM_PROCESS_TIMEOUT}s)")
+                                sys.stdout.flush()
+                                result_item['error'] = '大模型识别超时'
+                                failed_count += 1
+                                if log_entry:
+                                    log_entry.status = 'error'
+                                    log_entry.error_msg = '大模型识别超时'
+                                    db.session.commit()
+                                results.append(result_item)
+                                continue
+                        
+                        if llm_result and llm_result.get('success'):
                             reading = float(llm_result['reading'])
                             source = 'llm'
                             confidence = None
                             raw_text = llm_result.get('raw_text', '')
+                            model_raw_text = llm_result.get('raw_text', '')
                             input_tokens = llm_result.get('input_tokens')
                             output_tokens = llm_result.get('output_tokens')
                             total_tokens = llm_result.get('total_tokens')
                             error = None
                             model_type = 'llm'
-                            print(f"[DEBUG] 大模型识别成功，读数: {reading}")
+                            print(f"[DEBUG] 大模型识别成功，读数: {reading}, 完整输出长度: {len(model_raw_text)}")
                             sys.stdout.flush()
                         else:
-                            error_msg = llm_result.get('error', '大模型识别失败')
+                            error_msg = llm_result.get('error', '大模型识别失败') if llm_result else '大模型返回空结果'
                             print(f"[DEBUG] 大模型识别失败: {error_msg}")
                             sys.stdout.flush()
                             result_item['error'] = error_msg
@@ -425,6 +451,7 @@ def _process_batch_upload(batch_id, records, upload_folder):
                         input_tokens = output_tokens = total_tokens = None
                         error = val_warning if val_warning else None
                         model_type = 'ocr'
+                        model_raw_text = None
                         print(f"[DEBUG] OCR 识别成功，读数: {reading}")
                         sys.stdout.flush()
                     except ImportError as e:
@@ -458,7 +485,7 @@ def _process_batch_upload(batch_id, records, upload_folder):
                 record_id = save_to_meter_readings(
                     room_id, read_date, point_id, reading, source,
                     photo_path, confidence, batch_id, time_label,
-                    model_type, input_tokens, output_tokens, total_tokens, raw_text
+                    model_type, input_tokens, output_tokens, total_tokens, model_raw_text
                 )
                 
                 if log_entry:
@@ -470,7 +497,7 @@ def _process_batch_upload(batch_id, records, upload_folder):
                     log_entry.input_tokens = input_tokens
                     log_entry.output_tokens = output_tokens
                     log_entry.total_tokens = total_tokens
-                    log_entry.model_raw_text = raw_text
+                    log_entry.model_raw_text = model_raw_text
                     db.session.commit()
                 
                 success_count += 1
@@ -674,13 +701,10 @@ def record_detail(record_id):
         'confidence': record.confidence,
         'batch_id': record.batch_id,
         'created_at': record.created_at.strftime('%Y-%m-%d %H:%M:%S') if record.created_at else None,
-        'updated_at': None,
-        'updated_by': None,
         'photo_path': record.photo_path,
-        'photo_url': f"/uploads/{record.photo_path}" if record.photo_path else None,
+        'photo_url': f"/{record.photo_path}" if record.photo_path else None,
         'status': record.status,
         'error_msg': record.error_msg,
-        'raw_text': record.model_raw_text,
         'model_type': record.model_type,
         'input_tokens': record.input_tokens,
         'output_tokens': record.output_tokens,
@@ -796,7 +820,6 @@ def batch_sync():
                         source = 'llm'
                         confidence = None
                         raw_text = llm_result.get('raw_text', '')
-                        model_raw_text = llm_result.get('raw_text', '')
                         input_tokens = llm_result.get('input_tokens')
                         output_tokens = llm_result.get('output_tokens')
                         total_tokens = llm_result.get('total_tokens')
