@@ -356,6 +356,7 @@
 </td>
                     <td>
                         <button class="btn btn-sm btn-primary" onclick="showDetail({{ record.id }})">详情</button>
+                        <button class="btn btn-sm btn-warning" onclick="reRecognize({{ record.id }})">🔄 重新识别</button>
                         <a href="{{ url_for('entry.index', date=record.read_date.strftime('%Y-%m-%d')) }}" 
                            class="btn btn-sm btn-secondary" 
                            target="_blank">✏️ 修正</a>
@@ -458,6 +459,23 @@ function showDetail(recordId) {
             }
 
             html += `</div>`;
+
+            if (data.history && data.history.length > 0) {
+                html += `<p><span class="label">识别历史：</span></p>`;
+                html += `<div style="max-height:200px;overflow-y:auto;border:1px solid #eee;border-radius:4px;padding:8px;">`;
+                data.history.forEach((h, idx) => {
+                    var isCurrent = h.is_current ? '⭐ ' : '';
+                    var statusIcon = h.status === 'success' ? '✅' : '❌';
+                    var statusText = h.status === 'success' ? '成功' : (h.status === 'error' ? '失败' : h.status);
+                    html += `<div style="padding:4px 0;border-bottom:1px solid #f0f0f0;font-size:12px;">
+                        ${isCurrent}${statusIcon} ${statusText} | 读数: ${h.reading_value !== null ? h.reading_value : '—'} | 
+                        模型: ${h.model_type || '未知'} | 
+                        时间: ${h.created_at ? h.created_at.replace('T', ' ').slice(0,16) : '未知'}
+                        ${h.error_msg ? ' | 错误: ' + h.error_msg : ''}
+                    </div>`;
+                });
+                html += `</div>`;
+            }
             content.innerHTML = html;
             document.getElementById('detailModal').style.display = 'flex';
         })
@@ -488,6 +506,33 @@ function showPhoto(src) {
 
 function closePhotoModal() {
     document.getElementById('photoModal').style.display = 'none';
+}
+
+function reRecognize(recordId) {
+    if (!confirm('确定要重新识别该记录吗？将会保存新的识别结果，历史记录可查看。')) {
+        return;
+    }
+    var btn = event.target;
+    btn.disabled = true;
+    btn.textContent = '识别中...';
+    fetch('/api/smart/re_recognize/' + recordId, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.error) {
+            alert('重新识别失败：' + data.error);
+        } else {
+            alert('✅ 识别成功！最新读数：' + data.reading_value + ' 度');
+        }
+        location.reload(); // 刷新页面
+    })
+    .catch(err => {
+        alert('请求异常：' + err.message);
+        btn.disabled = false;
+        btn.textContent = '🔄 重新识别';
+    });
 }
 
 // 点击外部关闭弹窗

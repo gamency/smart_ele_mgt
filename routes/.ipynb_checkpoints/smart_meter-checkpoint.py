@@ -1,5 +1,5 @@
 from flask import Blueprint, request, jsonify, current_app, render_template
-from models import db, Room, MeterReading, SystemConfig
+from models import db, Room, MeterReading, SystemConfig, SmartSyncLog  # 添加 SmartSyncLog
 from utils.meter_processor import normalize_reading, validate_reading
 from utils.ocr_client import scan_meter_image
 import uuid, os, base64
@@ -9,34 +9,35 @@ import time
 import sys
 from config import CONNECT_TIMEOUT, READ_TIMEOUT, LLM_PROCESS_TIMEOUT
 
+
 bp = Blueprint('smart_meter', __name__, url_prefix='/api/smart')
 
 
 # ========== 同步日志模型 ==========
-class SmartSyncLog(db.Model):
-    __tablename__ = 'smart_sync_logs'
-    id = db.Column(db.Integer, primary_key=True)
-    batch_id = db.Column(db.String(36), nullable=False)
-    local_id = db.Column(db.String(50), nullable=False)
-    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
-    read_date = db.Column(db.Date, nullable=False)
-    point_id = db.Column(db.Integer)
-    time_label = db.Column(db.String(20))
-    photo_path = db.Column(db.String(200))
-    source = db.Column(db.String(20), default='ai')
-    status = db.Column(db.String(20), nullable=False)
-    reading_value = db.Column(db.Float)
-    error_msg = db.Column(db.String(500))
-    raw_text = db.Column(db.String(200))
-    confidence = db.Column(db.Float)
-    created_at = db.Column(db.DateTime, default=datetime.now)
-    model_type = db.Column(db.String(20), default='ocr')
-    input_tokens = db.Column(db.Integer)
-    output_tokens = db.Column(db.Integer)
-    total_tokens = db.Column(db.Integer)
-    model_raw_text = db.Column(db.Text)
+# class SmartSyncLog(db.Model):
+#     __tablename__ = 'smart_sync_logs'
+#     id = db.Column(db.Integer, primary_key=True)
+#     batch_id = db.Column(db.String(36), nullable=False)
+#     local_id = db.Column(db.String(50), nullable=False)
+#     room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
+#     read_date = db.Column(db.Date, nullable=False)
+#     point_id = db.Column(db.Integer)
+#     time_label = db.Column(db.String(20))
+#     photo_path = db.Column(db.String(200))
+#     source = db.Column(db.String(20), default='ai')
+#     status = db.Column(db.String(20), nullable=False)
+#     reading_value = db.Column(db.Float)
+#     error_msg = db.Column(db.String(500))
+#     raw_text = db.Column(db.String(200))
+#     confidence = db.Column(db.Float)
+#     created_at = db.Column(db.DateTime, default=datetime.now)
+#     model_type = db.Column(db.String(20), default='ocr')
+#     input_tokens = db.Column(db.Integer)
+#     output_tokens = db.Column(db.Integer)
+#     total_tokens = db.Column(db.Integer)
+#     model_raw_text = db.Column(db.Text)
 
-    room = db.relationship('Room', backref='sync_logs')
+#     room = db.relationship('Room', backref='sync_logs')
 
 
 # ========== 批次状态存储 ==========
@@ -701,6 +702,26 @@ def get_recent_records():
 @bp.route('/record_detail/<int:record_id>')
 def record_detail(record_id):
     record = SmartSyncLog.query.get_or_404(record_id)
+    # 查询该房间、日期、时间点的所有历史记录（通过 sync_logs）
+    history = SmartSyncLog.query.filter(
+        SmartSyncLog.room_id == record.room_id,
+        SmartSyncLog.read_date == record.read_date,
+        SmartSyncLog.point_id == record.point_id
+    ).order_by(SmartSyncLog.created_at.desc()).all()
+
+    history_list = []
+    for h in history:
+        history_list.append({
+            'id': h.id,
+            'reading_value': h.reading_value,
+            'status': h.status,
+            'error_msg': h.error_msg,
+            'source': h.source,
+            'model_type': h.model_type,
+            'total_tokens': h.total_tokens,
+            'created_at': h.created_at.isoformat() if h.created_at else None,
+            'is_current': record.current_sync_log_id == h.id if hasattr(record, 'current_sync_log_id') else False
+        })
     point_names = {0: '00:00', 10: '10:00', 12: '12:00', 15: '15:00', 18: '18:00', 21: '21:00', 24: '24:00'}
 
     room = Room.query.get(record.room_id)
@@ -724,7 +745,9 @@ def record_detail(record_id):
         'input_tokens': record.input_tokens,
         'output_tokens': record.output_tokens,
         'total_tokens': record.total_tokens,
-        'full_response': record.model_raw_text
+        'full_response': record.model_raw_text,
+        'history': history_list,
+        'current_sync_log_id': record.current_sync_log_id if hasattr(record, 'current_sync_log_id') else None
     })
 
 
@@ -956,3 +979,326 @@ def confirm_batch():
 
     db.session.commit()
     return jsonify({'status': 'ok'})
+
+# @bp.route('/re_recognize/<int:reading_id>', methods=['POST'])
+# def re_recognize(reading_id):
+#     reading = MeterReading.query.get(reading_id)
+#     if not reading:
+#         return jsonify({'error': '记录不存在'}), 404
+
+#     # 直接从 photo_path 字段读取（和前端显示用的是同一个字段！）
+#     print(reading.photo_path)
+#     if not reading.photo_path:
+#         return jsonify({'error': '该记录没有关联照片'}), 400
+
+#     upload_folder = current_app.config.get('UPLOAD_FOLDER', './uploads')
+#     filename = os.path.basename(reading.photo_path)
+#     full_path = os.path.join(upload_folder, filename)
+
+#     if not os.path.exists(full_path):
+#         return jsonify({'error': f'照片文件不存在: {full_path}'}), 404
+#     # if not reading:
+#     #     return jsonify({'error': '记录不存在'}), 404
+
+#     # print(f"[DEBUG] reading.id={reading.id}, batch_id={reading.batch_id}, photo_path={reading.photo_path}")
+
+#     # upload_folder = current_app.config.get('UPLOAD_FOLDER', './uploads')
+#     # photo_path = None
+#     # batch_id = reading.batch_id
+
+#     # # 1. 如果 meter_readings 没有 batch_id，尝试从 smart_sync_logs 获取
+#     # if not batch_id:
+#     #     print("[DEBUG] meter_readings 没有 batch_id，尝试从 sync_logs 查找")
+#     #     # 按房间、日期、时间点找最新的 sync_log
+#     #     sync_log = SmartSyncLog.query.filter(
+#     #         SmartSyncLog.room_id == reading.room_id,
+#     #         SmartSyncLog.read_date == reading.reading_date,
+#     #         SmartSyncLog.point_id == reading.point_id
+#     #     ).order_by(SmartSyncLog.created_at.desc()).first()
+#     #     if sync_log:
+#     #         batch_id = sync_log.batch_id
+#     #         print(f"[DEBUG] 从 sync_log 找到 batch_id: {batch_id}")
+#     #     else:
+#     #         # 尝试通过 reading.id 关联查找（如果 current_sync_log_id 存在）
+#     #         if hasattr(reading, 'current_sync_log_id') and reading.current_sync_log_id:
+#     #             sync_log = SmartSyncLog.query.get(reading.current_sync_log_id)
+#     #             if sync_log:
+#     #                 batch_id = sync_log.batch_id
+#     #                 print(f"[DEBUG] 从 current_sync_log 找到 batch_id: {batch_id}")
+
+#     # # 2. 用 batch_id 查找图片
+#     # if batch_id:
+#     #     try:
+#     #         for filename in os.listdir(upload_folder):
+#     #             if filename.startswith(batch_id) and filename.endswith('.jpg'):
+#     #                 photo_path = os.path.join(upload_folder, filename)
+#     #                 print(f"[DEBUG] 找到图片: {photo_path}")
+#     #                 break
+#     #     except FileNotFoundError:
+#     #         print(f"[ERROR] uploads 目录不存在")
+
+#     # # 3. 如果 batch_id 找不到，尝试直接从 sync_log 的 photo_path 获取
+#     # if not photo_path:
+#     #     # 查找关联的 sync_log 并直接取 photo_path
+#     #     sync_log = SmartSyncLog.query.filter(
+#     #         SmartSyncLog.room_id == reading.room_id,
+#     #         SmartSyncLog.read_date == reading.reading_date,
+#     #         SmartSyncLog.point_id == reading.point_id
+#     #     ).order_by(SmartSyncLog.created_at.desc()).first()
+#     #     if sync_log and sync_log.photo_path:
+#     #         full_path = os.path.join(upload_folder, os.path.basename(sync_log.photo_path))
+#     #         if os.path.exists(full_path):
+#     #             photo_path = full_path
+#     #             print(f"[DEBUG] 从 sync_log.photo_path 找到图片: {photo_path}")
+
+#     # # 4. 如果还是找不到，直接扫描 uploads 目录匹配 room_id 和日期（最宽松的匹配）
+#     # if not photo_path:
+#     #     print("[DEBUG] 尝试宽松匹配，扫描 uploads 目录")
+#     #     try:
+#     #         # 获取该房间所有可能的图片
+#     #         for filename in os.listdir(upload_folder):
+#     #             if filename.endswith('.jpg'):
+#     #                 # 检查该文件是否关联到同一 batch（通过 sync_log 查询）
+#     #                 possible_batch_id = filename.split('_')[0]
+#     #                 # 检查是否有 sync_log 记录该 batch_id 且对应同一房间和日期
+#     #                 log = SmartSyncLog.query.filter(
+#     #                     SmartSyncLog.batch_id == possible_batch_id,
+#     #                     SmartSyncLog.room_id == reading.room_id,
+#     #                     SmartSyncLog.read_date == reading.reading_date
+#     #                 ).first()
+#     #                 if log:
+#     #                     photo_path = os.path.join(upload_folder, filename)
+#     #                     print(f"[DEBUG] 宽松匹配找到图片: {photo_path}")
+#     #                     break
+#     #     except FileNotFoundError:
+#     #         pass
+
+#     # if not photo_path or not os.path.exists(photo_path):
+#     #     return jsonify({'error': f'找不到照片 (reading_id={reading.id})'}), 404
+#     # 获取房间信息
+#     room = Room.query.get(reading.room_id)
+#     if not room:
+#         return jsonify({'error': '房间不存在'}), 404
+
+#     current_model = get_current_model()
+
+#     # 执行识别
+#     try:
+#         if current_model == 'llm':
+#             from utils.llm_client import ark_meter_recognize
+#             result = ark_meter_recognize(photo_path)
+#             if not result.get('success'):
+#                 return jsonify({'error': result.get('error', '识别失败')}), 500
+#             reading_val = float(result['reading'])
+#             source = 'llm'
+#             raw_text = result.get('raw_text', '')
+#             model_raw_text = result.get('raw_text', '')
+#             input_tokens = result.get('input_tokens')
+#             output_tokens = result.get('output_tokens')
+#             total_tokens = result.get('total_tokens')
+#             confidence = None
+#         else:
+#             from utils.ocr_client import scan_meter_image
+#             ocr_result = scan_meter_image(photo_path)
+#             if not ocr_result['success']:
+#                 return jsonify({'error': ocr_result.get('error', 'OCR识别失败')}), 500
+#             raw_text = ocr_result['text']
+#             from utils.meter_processor import normalize_reading, validate_reading
+#             reading_val, norm_error = normalize_reading(raw_text, room.meter_type)
+#             if norm_error:
+#                 return jsonify({'error': norm_error}), 500
+#             validated_reading, val_warning = validate_reading(reading_val, reading.room_id, reading.reading_date)
+#             reading_val = validated_reading if validated_reading else reading_val
+#             source = 'ai'
+#             confidence = ocr_result.get('confidence', 0.8)
+#             model_raw_text = None
+#             input_tokens = output_tokens = total_tokens = None
+
+#         # 创建新的 sync_log（记录这次重新识别）
+#         new_log = SmartSyncLog(
+#             batch_id=str(uuid.uuid4()),
+#             local_id=f"re_{uuid.uuid4().hex[:8]}",
+#             room_id=reading.room_id,
+#             read_date=reading.reading_date,
+#             point_id=reading.point_id,
+#             time_label=reading.time_label,
+#             photo_path=os.path.basename(photo_path),
+#             source=source,
+#             status='success',
+#             reading_value=reading_val,
+#             confidence=confidence,
+#             raw_text=raw_text,
+#             model_type=current_model,
+#             input_tokens=input_tokens,
+#             output_tokens=output_tokens,
+#             total_tokens=total_tokens,
+#             model_raw_text=model_raw_text,
+#             created_at=datetime.now()
+#         )
+#         db.session.add(new_log)
+#         db.session.commit()
+
+#         # 更新 meter_readings
+#         reading.reading_value = reading_val
+#         reading.updated_at = datetime.now()
+#         reading.updated_by = f'smart_{source}'
+#         reading.source = source
+#         reading.confidence = confidence
+#         reading.model_type = current_model
+#         reading.input_tokens = input_tokens
+#         reading.output_tokens = output_tokens
+#         reading.total_tokens = total_tokens
+#         reading.model_raw_text = model_raw_text
+#         reading.current_sync_log_id = new_log.id
+#         if not reading.photo_path:
+#             reading.photo_path = os.path.basename(photo_path)
+#         db.session.commit()
+
+#         return jsonify({
+#             'id': reading.id,
+#             'reading_value': reading_val,
+#             'source': source,
+#             'model_type': current_model,
+#             'status': 'success'
+#         })
+
+#     except Exception as e:
+#         import traceback
+#         traceback.print_exc()
+#         return jsonify({'error': f'识别异常: {str(e)}'}), 500
+
+@bp.route('/re_recognize/<int:sync_log_id>', methods=['POST'])
+def re_recognize(sync_log_id):
+    """重新识别 - 基于 SmartSyncLog 记录"""
+    # 从 SmartSyncLog 获取原始记录
+    log = SmartSyncLog.query.get(sync_log_id)
+    if not log:
+        return jsonify({'error': '记录不存在'}), 404
+
+    # 照片路径直接从 log 获取
+    photo_path = log.photo_path
+    if not photo_path:
+        return jsonify({'error': '找不到照片路径'}), 400
+
+    upload_folder = current_app.config.get('UPLOAD_FOLDER', './uploads')
+    filename = os.path.basename(photo_path)
+    full_path = os.path.join(upload_folder, filename)
+    if not os.path.exists(full_path):
+        return jsonify({'error': f'照片文件不存在: {full_path}'}), 404
+
+    room = Room.query.get(log.room_id)
+    if not room:
+        return jsonify({'error': '房间不存在'}), 404
+
+    current_model = get_current_model()
+
+    try:
+        # 执行识别（与之前相同）
+        if current_model == 'llm':
+            from utils.llm_client import ark_meter_recognize
+            result = ark_meter_recognize(full_path)
+            if not result.get('success'):
+                return jsonify({'error': result.get('error', '识别失败')}), 500
+            reading_val = float(result['reading'])
+            source = 'llm'
+            raw_text = result.get('raw_text', '')
+            model_raw_text = result.get('raw_text', '')
+            input_tokens = result.get('input_tokens')
+            output_tokens = result.get('output_tokens')
+            total_tokens = result.get('total_tokens')
+            confidence = None
+        else:
+            from utils.ocr_client import scan_meter_image
+            ocr_result = scan_meter_image(full_path)
+            if not ocr_result['success']:
+                return jsonify({'error': ocr_result.get('error', 'OCR识别失败')}), 500
+            raw_text = ocr_result['text']
+            from utils.meter_processor import normalize_reading, validate_reading
+            reading_val, norm_error = normalize_reading(raw_text, room.meter_type)
+            if norm_error:
+                return jsonify({'error': norm_error}), 500
+            validated_reading, val_warning = validate_reading(reading_val, log.room_id, log.read_date)
+            reading_val = validated_reading if validated_reading else reading_val
+            source = 'ai'
+            confidence = ocr_result.get('confidence', 0.8)
+            model_raw_text = None
+            input_tokens = output_tokens = total_tokens = None
+
+        # 创建新的 sync_log（记录这次重新识别）
+        new_log = SmartSyncLog(
+            batch_id=str(uuid.uuid4()),
+            local_id=f"re_{uuid.uuid4().hex[:8]}",
+            room_id=log.room_id,
+            read_date=log.read_date,
+            point_id=log.point_id,
+            time_label=log.time_label,
+            photo_path=os.path.basename(photo_path),
+            source=source,
+            status='success',
+            reading_value=reading_val,
+            confidence=confidence,
+            raw_text=raw_text,
+            model_type=current_model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            total_tokens=total_tokens,
+            model_raw_text=model_raw_text,
+            created_at=datetime.now()
+        )
+        db.session.add(new_log)
+        db.session.commit()
+
+        # 更新或创建 MeterReading
+        reading = MeterReading.query.filter_by(
+            room_id=log.room_id,
+            reading_date=log.read_date,
+            point_id=log.point_id
+        ).first()
+
+        if reading:
+            reading.reading_value = reading_val
+            reading.updated_at = datetime.now()
+            reading.updated_by = f'smart_{source}'
+            reading.source = source
+            reading.confidence = confidence
+            reading.model_type = current_model
+            reading.input_tokens = input_tokens
+            reading.output_tokens = output_tokens
+            reading.total_tokens = total_tokens
+            reading.model_raw_text = model_raw_text
+            reading.current_sync_log_id = new_log.id
+            if not reading.photo_path:
+                reading.photo_path = os.path.basename(photo_path)
+        else:
+            reading = MeterReading(
+                room_id=log.room_id,
+                reading_date=log.read_date,
+                point_id=log.point_id,
+                reading_value=reading_val,
+                updated_by=f'smart_{source}',
+                source=source,
+                confidence=confidence,
+                model_type=current_model,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                total_tokens=total_tokens,
+                model_raw_text=model_raw_text,
+                current_sync_log_id=new_log.id,
+                photo_path=os.path.basename(photo_path)
+            )
+            db.session.add(reading)
+
+        db.session.commit()
+
+        return jsonify({
+            'id': reading.id,
+            'reading_value': reading_val,
+            'source': source,
+            'model_type': current_model,
+            'status': 'success'
+        })
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': f'识别异常: {str(e)}'}), 500        

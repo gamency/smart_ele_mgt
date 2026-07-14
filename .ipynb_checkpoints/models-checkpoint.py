@@ -41,6 +41,11 @@ class MeterReading(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
     updated_by = db.Column(db.String(50), default='system')
+    current_sync_log_id = db.Column(db.Integer, db.ForeignKey('smart_sync_logs.id'))
+    current_sync_log = db.relationship('SmartSyncLog', foreign_keys=[current_sync_log_id])
+
+    # room = db.relationship('Room', backref='readings')
+    current_sync_log = db.relationship('SmartSyncLog', foreign_keys=[current_sync_log_id])
 
     # ====== 新增字段（智能抄表用） ======
     source = db.Column(db.String(20), default='manual')   # 'manual' / 'ai'
@@ -145,3 +150,27 @@ class SystemConfig(db.Model):
     description = db.Column(db.String(200))
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
 
+class SmartSyncLog(db.Model):
+    __tablename__ = 'smart_sync_logs'
+    id = db.Column(db.Integer, primary_key=True)
+    batch_id = db.Column(db.String(36), nullable=False)
+    local_id = db.Column(db.String(50), nullable=False)
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
+    read_date = db.Column(db.Date, nullable=False)
+    point_id = db.Column(db.Integer)
+    time_label = db.Column(db.String(20))
+    photo_path = db.Column(db.String(200))
+    source = db.Column(db.String(20), default='ai')
+    status = db.Column(db.String(20), nullable=False)  # 'pending', 'processing', 'success', 'error', 'manual'
+    reading_value = db.Column(db.Float)
+    error_msg = db.Column(db.String(500))
+    raw_text = db.Column(db.String(200))
+    confidence = db.Column(db.Float)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    model_type = db.Column(db.String(20), default='ocr')
+    input_tokens = db.Column(db.Integer)
+    output_tokens = db.Column(db.Integer)
+    total_tokens = db.Column(db.Integer)
+    model_raw_text = db.Column(db.Text)
+
+    room = db.relationship('Room', backref='sync_logs')
