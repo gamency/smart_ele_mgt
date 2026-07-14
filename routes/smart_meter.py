@@ -803,7 +803,8 @@ def record_detail(record_id):
             'model_type': h.model_type,
             'total_tokens': h.total_tokens,
             'created_at': h.created_at.isoformat() if h.created_at else None,
-            'is_current': record.current_sync_log_id == h.id if hasattr(record, 'current_sync_log_id') else False
+            'is_current': record.current_sync_log_id == h.id if hasattr(record, 'current_sync_log_id') else False,
+            'model_raw_text': h.model_raw_text,
         })
     point_names = {0: '00:00', 10: '10:00', 12: '12:00', 15: '15:00', 18: '18:00', 21: '21:00', 24: '24:00'}
 
@@ -1128,7 +1129,7 @@ def re_recognize(sync_log_id):
             read_date=log.read_date,
             point_id=log.point_id,
             time_label=log.time_label,
-            photo_path=os.path.basename(photo_path),
+            photo_path=log.photo_path,
             source=source,
             status='success',
             reading_value=reading_val,
@@ -1164,7 +1165,7 @@ def re_recognize(sync_log_id):
             reading.model_raw_text = model_raw_text
             reading.current_sync_log_id = new_log.id
             if not reading.photo_path:
-                reading.photo_path = os.path.basename(photo_path)
+                reading.photo_path = log.photo_path
         else:
             reading = MeterReading(
                 room_id=log.room_id,
