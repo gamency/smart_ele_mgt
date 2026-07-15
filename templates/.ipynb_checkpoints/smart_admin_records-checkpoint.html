@@ -512,9 +512,12 @@ function reRecognize(recordId) {
     if (!confirm('确定要重新识别该记录吗？将会保存新的识别结果，历史记录可查看。')) {
         return;
     }
+    
     var btn = event.target;
     btn.disabled = true;
-    btn.textContent = '识别中...';
+    btn.textContent = '⏳ 提交中...';
+    
+    // 第一步：发起异步识别请求
     fetch('/api/smart/re_recognize/' + recordId, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'}
@@ -522,17 +525,56 @@ function reRecognize(recordId) {
     .then(response => response.json())
     .then(data => {
         if (data.error) {
-            alert('重新识别失败：' + data.error);
-        } else {
-            alert('✅ 识别成功！最新读数：' + data.reading_value + ' 度');
+            alert('提交失败：' + data.error);
+            btn.disabled = false;
+            btn.textContent = '🔄 重新识别';
+            return;
         }
-        location.reload(); // 刷新页面
+        var taskId = data.task_id;
+        btn.textContent = '⏳ 识别中...';
+        // 第二步：轮询任务状态
+        pollTaskStatus(taskId, btn);
     })
     .catch(err => {
         alert('请求异常：' + err.message);
         btn.disabled = false;
         btn.textContent = '🔄 重新识别';
     });
+}
+
+function pollTaskStatus(taskId, btn) {
+    var attempts = 0;
+    var maxAttempts = 120; // 最多轮询 120 次（120 * 2秒 = 240秒 = 4分钟）
+    var interval = setInterval(function() {
+        attempts++;
+        fetch('/api/smart/re_recognize_status/' + taskId)
+        .then(r => {
+            if (!r.ok) throw new Error('状态查询失败');
+            return r.json();
+        })
+        .then(data => {
+            if (data.status === 'completed') {
+                clearInterval(interval);
+                alert('✅ 识别成功！最新读数：' + data.result.reading_value + ' 度');
+                location.reload(); // 刷新页面显示最新数据
+            } else if (data.status === 'failed') {
+                clearInterval(interval);
+                alert('❌ 识别失败：' + data.error);
+                btn.disabled = false;
+                btn.textContent = '🔄 重新识别';
+            } else if (attempts >= maxAttempts) {
+                clearInterval(interval);
+                alert('⏳ 识别超时，请稍后刷新页面查看');
+                btn.disabled = false;
+                btn.textContent = '🔄 重新识别';
+            }
+            // 其他状态（如 processing）继续等待
+        })
+        .catch(err => {
+            // 轮询出错时不中断，继续尝试
+            console.warn('轮询出错:', err);
+        });
+    }, 2000); // 每2秒轮询一次
 }
 
 // 点击外部关闭弹窗

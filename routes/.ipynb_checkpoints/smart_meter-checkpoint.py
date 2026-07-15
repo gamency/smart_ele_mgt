@@ -1498,38 +1498,219 @@ def confirm_batch():
     db.session.commit()
     return jsonify({'status': 'ok'})
 
+# @bp.route('/re_recognize/<int:sync_log_id>', methods=['POST'])
+# def re_recognize(sync_log_id):
+#     """重新识别 - 基于 SmartSyncLog 记录"""
+#     # 从 SmartSyncLog 获取原始记录
+#     log = SmartSyncLog.query.get(sync_log_id)
+#     if not log:
+#         return jsonify({'error': '记录不存在'}), 404
+
+#     # 照片路径直接从 log 获取
+#     photo_path = log.photo_path
+#     if not photo_path:
+#         return jsonify({'error': '找不到照片路径'}), 400
+
+#     upload_folder = current_app.config.get('UPLOAD_FOLDER', './uploads')
+#     filename = os.path.basename(photo_path)
+#     full_path = os.path.join(upload_folder, filename)
+#     if not os.path.exists(full_path):
+#         return jsonify({'error': f'照片文件不存在: {full_path}'}), 404
+
+#     room = Room.query.get(log.room_id)
+#     if not room:
+#         return jsonify({'error': '房间不存在'}), 404
+
+#     current_model = get_current_model()
+
+#     try:
+#         # 执行识别（与之前相同）
+#         if current_model == 'llm':
+#             from utils.llm_client import ark_meter_recognize
+#             result = ark_meter_recognize(full_path)
+#             if not result.get('success'):
+#                 return jsonify({'error': result.get('error', '识别失败')}), 500
+#             reading_val = float(result['reading'])
+#             source = 'llm'
+#             raw_text = result.get('raw_text', '')
+#             model_raw_text = result.get('raw_text', '')
+#             input_tokens = result.get('input_tokens')
+#             output_tokens = result.get('output_tokens')
+#             total_tokens = result.get('total_tokens')
+#             confidence = None
+#             print("refresh",model_raw_text)
+#         else:
+#             from utils.ocr_client import scan_meter_image
+#             ocr_result = scan_meter_image(full_path)
+#             if not ocr_result['success']:
+#                 return jsonify({'error': ocr_result.get('error', 'OCR识别失败')}), 500
+#             raw_text = ocr_result['text']
+#             from utils.meter_processor import normalize_reading, validate_reading
+#             reading_val, norm_error = normalize_reading(raw_text, room.meter_type)
+#             if norm_error:
+#                 return jsonify({'error': norm_error}), 500
+#             validated_reading, val_warning = validate_reading(reading_val, log.room_id, log.read_date)
+#             reading_val = validated_reading if validated_reading else reading_val
+#             source = 'ai'
+#             confidence = ocr_result.get('confidence', 0.8)
+#             model_raw_text = None
+#             input_tokens = output_tokens = total_tokens = None
+
+#         # 创建新的 sync_log（记录这次重新识别）
+#         new_log = SmartSyncLog(
+#             batch_id=str(uuid.uuid4()),
+#             local_id=f"re_{uuid.uuid4().hex[:8]}",
+#             room_id=log.room_id,
+#             read_date=log.read_date,
+#             point_id=log.point_id,
+#             time_label=log.time_label,
+#             photo_path=log.photo_path,
+#             source=source,
+#             status='success',
+#             reading_value=reading_val,
+#             confidence=confidence,
+#             raw_text=raw_text,
+#             model_type=current_model,
+#             input_tokens=input_tokens,
+#             output_tokens=output_tokens,
+#             total_tokens=total_tokens,
+#             model_raw_text=model_raw_text,
+#             created_at=datetime.now()
+#         )
+#         db.session.add(new_log)
+#         db.session.commit()
+
+#         # 更新或创建 MeterReading
+#         reading = MeterReading.query.filter_by(
+#             room_id=log.room_id,
+#             reading_date=log.read_date,
+#             point_id=log.point_id
+#         ).first()
+
+#         if reading:
+#             reading.reading_value = reading_val
+#             reading.updated_at = datetime.now()
+#             reading.updated_by = f'smart_{source}'
+#             reading.source = source
+#             reading.confidence = confidence
+#             reading.model_type = current_model
+#             reading.input_tokens = input_tokens
+#             reading.output_tokens = output_tokens
+#             reading.total_tokens = total_tokens
+#             reading.model_raw_text = model_raw_text
+#             reading.current_sync_log_id = new_log.id
+#             if not reading.photo_path:
+#                 reading.photo_path = log.photo_path
+#         else:
+#             reading = MeterReading(
+#                 room_id=log.room_id,
+#                 reading_date=log.read_date,
+#                 point_id=log.point_id,
+#                 reading_value=reading_val,
+#                 updated_by=f'smart_{source}',
+#                 source=source,
+#                 confidence=confidence,
+#                 model_type=current_model,
+#                 input_tokens=input_tokens,
+#                 output_tokens=output_tokens,
+#                 total_tokens=total_tokens,
+#                 model_raw_text=model_raw_text,
+#                 current_sync_log_id=new_log.id,
+#                 photo_path=os.path.basename(photo_path)
+#             )
+#             db.session.add(reading)
+
+#         db.session.commit()
+
+#         return jsonify({
+#             'id': reading.id,
+#             'reading_value': reading_val,
+#             'source': source,
+#             'model_type': current_model,
+#             'status': 'success'
+#         })
+
+#     except Exception as e:
+#         import traceback
+#         traceback.print_exc()
+#         return jsonify({'error': f'识别异常: {str(e)}'}), 500        
+
 @bp.route('/re_recognize/<int:sync_log_id>', methods=['POST'])
 def re_recognize(sync_log_id):
-    """重新识别 - 基于 SmartSyncLog 记录"""
-    # 从 SmartSyncLog 获取原始记录
+    """
+    重新识别 - 异步处理
+    立即返回任务ID，后台执行识别
+    """
     log = SmartSyncLog.query.get(sync_log_id)
     if not log:
         return jsonify({'error': '记录不存在'}), 404
 
-    # 照片路径直接从 log 获取
+    # 检查是否有照片路径
     photo_path = log.photo_path
     if not photo_path:
         return jsonify({'error': '找不到照片路径'}), 400
 
     upload_folder = current_app.config.get('UPLOAD_FOLDER', './uploads')
-    filename = os.path.basename(photo_path)
-    full_path = os.path.join(upload_folder, filename)
+    full_path = os.path.join(upload_folder, os.path.basename(photo_path))
     if not os.path.exists(full_path):
         return jsonify({'error': f'照片文件不存在: {full_path}'}), 404
 
-    room = Room.query.get(log.room_id)
-    if not room:
-        return jsonify({'error': '房间不存在'}), 404
+    # 生成任务ID
+    task_id = str(uuid.uuid4())
+    # 记录任务状态（可以用字典，也可以用数据库表）
+    re_recognize_tasks[task_id] = {
+        'status': 'pending',
+        'sync_log_id': sync_log_id,
+        'created_at': datetime.now().isoformat()
+    }
 
-    current_model = get_current_model()
+    # 启动后台线程执行识别
+    app = current_app._get_current_object()
+    def run_task():
+        with app.app_context():
+            _execute_re_recognize(task_id, sync_log_id, full_path)
 
+    thread = threading.Thread(target=run_task, daemon=True)
+    thread.start()
+
+    return jsonify({
+        'status': 'ok',
+        'task_id': task_id,
+        'message': '识别任务已启动，请稍后查询结果'
+    })
+
+# 存储任务状态（生产环境建议用 Redis）
+re_recognize_tasks = {}
+
+def _execute_re_recognize(task_id, sync_log_id, full_path):
+    """执行重新识别的后台任务"""
     try:
-        # 执行识别（与之前相同）
+        # 更新任务状态为处理中
+        re_recognize_tasks[task_id]['status'] = 'processing'
+
+        # 获取原始 sync_log
+        log = SmartSyncLog.query.get(sync_log_id)
+        if not log:
+            re_recognize_tasks[task_id]['status'] = 'failed'
+            re_recognize_tasks[task_id]['error'] = '记录不存在'
+            return
+
+        room = Room.query.get(log.room_id)
+        if not room:
+            re_recognize_tasks[task_id]['status'] = 'failed'
+            re_recognize_tasks[task_id]['error'] = '房间不存在'
+            return
+
+        current_model = get_current_model()
+
+        # 执行识别（与之前相同的逻辑）
         if current_model == 'llm':
             from utils.llm_client import ark_meter_recognize
             result = ark_meter_recognize(full_path)
             if not result.get('success'):
-                return jsonify({'error': result.get('error', '识别失败')}), 500
+                re_recognize_tasks[task_id]['status'] = 'failed'
+                re_recognize_tasks[task_id]['error'] = result.get('error', '识别失败')
+                return
             reading_val = float(result['reading'])
             source = 'llm'
             raw_text = result.get('raw_text', '')
@@ -1538,17 +1719,20 @@ def re_recognize(sync_log_id):
             output_tokens = result.get('output_tokens')
             total_tokens = result.get('total_tokens')
             confidence = None
-            print("refresh",model_raw_text)
         else:
             from utils.ocr_client import scan_meter_image
             ocr_result = scan_meter_image(full_path)
             if not ocr_result['success']:
-                return jsonify({'error': ocr_result.get('error', 'OCR识别失败')}), 500
+                re_recognize_tasks[task_id]['status'] = 'failed'
+                re_recognize_tasks[task_id]['error'] = ocr_result.get('error', 'OCR识别失败')
+                return
             raw_text = ocr_result['text']
             from utils.meter_processor import normalize_reading, validate_reading
             reading_val, norm_error = normalize_reading(raw_text, room.meter_type)
             if norm_error:
-                return jsonify({'error': norm_error}), 500
+                re_recognize_tasks[task_id]['status'] = 'failed'
+                re_recognize_tasks[task_id]['error'] = norm_error
+                return
             validated_reading, val_warning = validate_reading(reading_val, log.room_id, log.read_date)
             reading_val = validated_reading if validated_reading else reading_val
             source = 'ai'
@@ -1556,7 +1740,7 @@ def re_recognize(sync_log_id):
             model_raw_text = None
             input_tokens = output_tokens = total_tokens = None
 
-        # 创建新的 sync_log（记录这次重新识别）
+        # 创建新的 sync_log
         new_log = SmartSyncLog(
             batch_id=str(uuid.uuid4()),
             local_id=f"re_{uuid.uuid4().hex[:8]}",
@@ -1564,7 +1748,7 @@ def re_recognize(sync_log_id):
             read_date=log.read_date,
             point_id=log.point_id,
             time_label=log.time_label,
-            photo_path=log.photo_path,
+            photo_path=f"uploads/{os.path.basename(full_path)}", 
             source=source,
             status='success',
             reading_value=reading_val,
@@ -1600,7 +1784,7 @@ def re_recognize(sync_log_id):
             reading.model_raw_text = model_raw_text
             reading.current_sync_log_id = new_log.id
             if not reading.photo_path:
-                reading.photo_path = log.photo_path
+                reading.photo_path = os.path.basename(full_path)
         else:
             reading = MeterReading(
                 room_id=log.room_id,
@@ -1616,21 +1800,37 @@ def re_recognize(sync_log_id):
                 total_tokens=total_tokens,
                 model_raw_text=model_raw_text,
                 current_sync_log_id=new_log.id,
-                photo_path=os.path.basename(photo_path)
+                photo_path=f"uploads/{os.path.basename(full_path)}",
             )
             db.session.add(reading)
 
         db.session.commit()
 
-        return jsonify({
+        re_recognize_tasks[task_id]['status'] = 'completed'
+        re_recognize_tasks[task_id]['result'] = {
             'id': reading.id,
             'reading_value': reading_val,
             'source': source,
             'model_type': current_model,
-            'status': 'success'
-        })
+            'sync_log_id': new_log.id
+        }
 
     except Exception as e:
         import traceback
         traceback.print_exc()
-        return jsonify({'error': f'识别异常: {str(e)}'}), 500        
+        re_recognize_tasks[task_id]['status'] = 'failed'
+        re_recognize_tasks[task_id]['error'] = str(e)
+
+@bp.route('/re_recognize_status/<task_id>', methods=['GET'])
+def re_recognize_status(task_id):
+    """查询重新识别任务状态"""
+    task = re_recognize_tasks.get(task_id)
+    if not task:
+        return jsonify({'error': '任务不存在'}), 404
+
+    return jsonify({
+        'status': task['status'],
+        'error': task.get('error'),
+        'result': task.get('result'),
+        'created_at': task.get('created_at')
+    })
