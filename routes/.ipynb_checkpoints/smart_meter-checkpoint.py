@@ -782,7 +782,7 @@ def _process_batch_upload(batch_id, records, upload_folder):
                             source = 'llm'
                             confidence = None
                             raw_text = llm_result.get('raw_text', '')
-                            model_raw_text = llm_result.get('raw_text', '')
+                            model_raw_text = llm_result.get('full_response', '')
                             input_tokens = llm_result.get('input_tokens')
                             output_tokens = llm_result.get('output_tokens')
                             total_tokens = llm_result.get('total_tokens')
@@ -1714,7 +1714,7 @@ def _execute_re_recognize(task_id, sync_log_id, full_path):
             reading_val = float(result['reading'])
             source = 'llm'
             raw_text = result.get('raw_text', '')
-            model_raw_text = result.get('raw_text', '')
+            model_raw_text = result.get('full_response', '')
             input_tokens = result.get('input_tokens')
             output_tokens = result.get('output_tokens')
             total_tokens = result.get('total_tokens')
