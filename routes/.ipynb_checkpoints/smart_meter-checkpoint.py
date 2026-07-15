@@ -303,8 +303,358 @@ def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_
 
 
 # ========== 后台处理函数 ==========
+# def _process_batch_upload(batch_id, records, upload_folder):
+#     """后台处理批次识别（在应用上下文中运行）"""
+#     print(f"[DEBUG] ===== 批次 {batch_id} 开始处理 =====")
+#     print(f"[DEBUG] 记录数: {len(records)}")
+#     sys.stdout.flush()
+    
+#     results = []
+#     success_count = 0
+#     failed_count = 0
+    
+#     try:
+#         current_model = get_current_model()
+#         print(f"[DEBUG] 当前模型配置: {current_model}")
+#         sys.stdout.flush()
+        
+#         for idx, rec in enumerate(records):
+#             print(f"[DEBUG] === 处理第 {idx+1}/{len(records)} 条记录 ===")
+#             sys.stdout.flush()
+            
+#             local_id = rec.get('local_id')
+#             room_id = rec.get('room_id')
+#             read_date = datetime.strptime(rec['read_date'], '%Y-%m-%d').date()
+#             point_id = rec.get('point_id')
+#             time_label = rec.get('time_label')
+#             manual_reading = rec.get('manual_reading')
+#             photo_base64 = rec.get('photo_base64')
+#             status = rec.get('status', 'pending_ocr')
+            
+#             print(f"[DEBUG] local_id: {local_id}, room_id: {room_id}, point_id: {point_id}")
+#             sys.stdout.flush()
+            
+#             # 更新状态为 processing
+#             log_entry = SmartSyncLog.query.filter_by(
+#                 batch_id=batch_id,
+#                 local_id=local_id
+#             ).first()
+#             if log_entry:
+#                 log_entry.status = 'processing'
+#                 db.session.commit()
+#                 print(f"[DEBUG] 已更新状态为 processing")
+#                 sys.stdout.flush()
+            
+#             result_item = {'local_id': local_id}
+#             photo_path = None
+#             full_path = None
+            
+#             # 保存图片
+#             print(f"[DEBUG] 开始保存图片...")
+#             sys.stdout.flush()
+#             if photo_base64:
+#                 photo_path = save_photo(photo_base64, batch_id, local_id)
+#                 if photo_path:
+#                     full_path = os.path.join(upload_folder, os.path.basename(photo_path))
+#                     print(f"[DEBUG] 图片保存成功: {full_path}, photo_path: {photo_path}")
+#                     sys.stdout.flush()
+#                     # ===== 关键修复：立即保存 photo_path 到 log_entry =====
+#                     if log_entry:
+#                         log_entry.photo_path = photo_path
+#                         db.session.commit()
+#                         print(f"[DEBUG] photo_path 已保存到 log_entry: {log_entry.photo_path}")
+#                         sys.stdout.flush()
+#                 else:
+#                     print(f"[DEBUG] 图片保存失败")
+#                     sys.stdout.flush()
+#             else:
+#                 print(f"[DEBUG] photo_base64 为空")
+#                 sys.stdout.flush()
+            
+#             if status == 'manual_confirmed' and manual_reading is not None:
+#                 # 手动输入
+#                 print(f"[DEBUG] 手动输入模式")
+#                 sys.stdout.flush()
+#                 reading = float(manual_reading)
+#                 source = 'manual'
+#                 raw_text = None
+#                 input_tokens = output_tokens = total_tokens = None
+#                 confidence = None
+#                 error = None
+#                 model_type = current_model
+                
+#                 record_id = save_to_meter_readings(
+#                     room_id, read_date, point_id, reading, source,
+#                     photo_path, confidence, batch_id, time_label,
+#                     model_type, input_tokens, output_tokens, total_tokens, raw_text
+#                 )
+                
+#                 if log_entry:
+#                     log_entry.status = 'manual'
+#                     log_entry.reading_value = reading
+#                     db.session.commit()
+                
+#                 success_count += 1
+#                 result_item.update({
+#                     'id': record_id,
+#                     'reading': reading,
+#                     'source': source,
+#                     'error': None
+#                 })
+#                 results.append(result_item)
+#                 continue
+            
+#             # ===== 识别流程 =====
+#             if not full_path or not os.path.exists(full_path):
+#                 print(f"[DEBUG] 图片不存在: {full_path}")
+#                 sys.stdout.flush()
+#                 result_item['error'] = '图片不存在或保存失败'
+#                 failed_count += 1
+#                 if log_entry:
+#                     log_entry.status = 'error'
+#                     log_entry.error_msg = '图片不存在或保存失败'
+#                     db.session.commit()
+#                 results.append(result_item)
+#                 continue
+            
+#             print(f"[DEBUG] 开始识别，当前模型: {current_model}")
+#             sys.stdout.flush()
+            
+#             try:
+#                 if current_model == 'llm':
+#                     print(f"[DEBUG] ===== 进入大模型分支 =====")
+#                     sys.stdout.flush()
+#                     try:
+#                         from utils.llm_client import ark_meter_recognize
+#                         print(f"[DEBUG] 调用大模型识别...")
+#                         sys.stdout.flush()
+                        
+#                         import concurrent.futures
+#                         llm_result = None
+#                         with concurrent.futures.ThreadPoolExecutor() as executor:
+#                             future = executor.submit(ark_meter_recognize, full_path)
+#                             try:
+#                                 llm_result = future.result(timeout=LLM_PROCESS_TIMEOUT)
+#                                 print(f"[DEBUG] 大模型返回结果: {llm_result}")
+#                                 sys.stdout.flush()
+#                             except concurrent.futures.TimeoutError:
+#                                 print(f"[DEBUG] 大模型识别超时 ({LLM_PROCESS_TIMEOUT}s)")
+#                                 sys.stdout.flush()
+#                                 result_item['error'] = '大模型识别超时'
+#                                 failed_count += 1
+#                                 if log_entry:
+#                                     log_entry.status = 'error'
+#                                     log_entry.error_msg = '大模型识别超时'
+#                                     db.session.commit()
+#                                 results.append(result_item)
+#                                 continue
+                        
+#                         if llm_result and llm_result.get('success'):
+#                             # reading = float(llm_result['reading'])
+#                             # source = 'llm'
+#                             # confidence = None
+#                             # raw_text = llm_result.get('raw_text', '')
+#                             # model_raw_text = llm_result.get('raw_text', '')
+#                             # input_tokens = llm_result.get('input_tokens')
+#                             # output_tokens = llm_result.get('output_tokens')
+#                             # total_tokens = llm_result.get('total_tokens')
+#                             # error = None
+#                             # model_type = 'llm'
+#                             # print(f"[DEBUG] 大模型识别成功，读数: {reading}, 完整输出长度: {len(model_raw_text)}")
+#                             # sys.stdout.flush()
+                            
+#                             reading = float(llm_result['reading'])
+#                             source = 'llm'
+#                             confidence = None
+#                             raw_text = llm_result.get('raw_text', '')
+#                             # ===== 使用 full_response 保存完整输出 =====
+#                             model_raw_text = llm_result.get('full_response', '') or llm_result.get('raw_text', '')
+#                             input_tokens = llm_result.get('input_tokens')
+#                             output_tokens = llm_result.get('output_tokens')
+#                             total_tokens = llm_result.get('total_tokens')
+#                             error = None
+#                             model_type = 'llm'
+#                             print(f"[DEBUG] 大模型识别成功，读数: {reading}")
+#                             print(f"[DEBUG] model_raw_text 长度: {len(model_raw_text) if model_raw_text else 0}")
+#                             sys.stdout.flush()
+#                         else:
+#                             error_msg = llm_result.get('error', '大模型识别失败') if llm_result else '大模型返回空结果'
+#                             print(f"[DEBUG] 大模型识别失败: {error_msg}")
+#                             sys.stdout.flush()
+#                             result_item['error'] = error_msg
+#                             failed_count += 1
+#                             if log_entry:
+#                                 log_entry.status = 'error'
+#                                 log_entry.error_msg = error_msg
+#                                 db.session.commit()
+#                             results.append(result_item)
+#                             continue
+#                     except ImportError as e:
+#                         print(f"[DEBUG] 导入 llm_client 失败: {e}")
+#                         sys.stdout.flush()
+#                         result_item['error'] = f'导入大模型客户端失败: {e}'
+#                         failed_count += 1
+#                         if log_entry:
+#                             log_entry.status = 'error'
+#                             log_entry.error_msg = f'导入大模型客户端失败: {e}'
+#                             db.session.commit()
+#                         results.append(result_item)
+#                         continue
+#                 else:
+#                     print(f"[DEBUG] ===== 进入 OCR 分支 =====")
+#                     sys.stdout.flush()
+#                     try:
+#                         from utils.ocr_client import scan_meter_image
+#                         print(f"[DEBUG] 调用 OCR 识别...")
+#                         sys.stdout.flush()
+#                         ocr_result = scan_meter_image(full_path)
+#                         print(f"[DEBUG] OCR 返回结果: {ocr_result}")
+#                         sys.stdout.flush()
+#                         if not ocr_result['success']:
+#                             result_item['error'] = ocr_result['error']
+#                             failed_count += 1
+#                             if log_entry:
+#                                 log_entry.status = 'error'
+#                                 log_entry.error_msg = ocr_result['error']
+#                                 db.session.commit()
+#                             results.append(result_item)
+#                             continue
+                        
+#                         raw_text = ocr_result['text']
+#                         room = Room.query.get(room_id)
+#                         if not room:
+#                             result_item['error'] = '房间不存在'
+#                             failed_count += 1
+#                             if log_entry:
+#                                 log_entry.status = 'error'
+#                                 log_entry.error_msg = '房间不存在'
+#                                 db.session.commit()
+#                             results.append(result_item)
+#                             continue
+                        
+#                         reading, norm_error = normalize_reading(raw_text, room.meter_type)
+#                         if norm_error:
+#                             result_item['error'] = norm_error
+#                             failed_count += 1
+#                             if log_entry:
+#                                 log_entry.status = 'error'
+#                                 log_entry.error_msg = norm_error
+#                                 db.session.commit()
+#                             results.append(result_item)
+#                             continue
+                        
+#                         validated_reading, val_warning = validate_reading(reading, room_id, read_date)
+#                         reading = validated_reading if validated_reading else reading
+#                         source = 'ai'
+#                         confidence = ocr_result.get('confidence', 0.8)
+#                         input_tokens = output_tokens = total_tokens = None
+#                         error = val_warning if val_warning else None
+#                         model_type = 'ocr'
+#                         model_raw_text = None
+#                         print(f"[DEBUG] OCR 识别成功，读数: {reading}")
+#                         sys.stdout.flush()
+#                     except ImportError as e:
+#                         print(f"[DEBUG] 导入 ocr_client 失败: {e}")
+#                         sys.stdout.flush()
+#                         result_item['error'] = f'导入OCR客户端失败: {e}'
+#                         failed_count += 1
+#                         if log_entry:
+#                             log_entry.status = 'error'
+#                             log_entry.error_msg = f'导入OCR客户端失败: {e}'
+#                             db.session.commit()
+#                         results.append(result_item)
+#                         continue
+                            
+#             except Exception as e:
+#                 print(f"[DEBUG] 识别异常: {str(e)}")
+#                 sys.stdout.flush()
+#                 import traceback
+#                 traceback.print_exc()
+#                 result_item['error'] = f'识别异常: {str(e)}'
+#                 failed_count += 1
+#                 if log_entry:
+#                     log_entry.status = 'error'
+#                     log_entry.error_msg = f'识别异常: {str(e)}'
+#                     db.session.commit()
+#                 results.append(result_item)
+#                 continue
+            
+#             # 写入数据库
+#             try:
+#                 record_id = save_to_meter_readings(
+#                     room_id, read_date, point_id, reading, source,
+#                     photo_path, confidence, batch_id, time_label,
+#                     model_type, input_tokens, output_tokens, total_tokens, model_raw_text
+#                 )
+                
+#                 if log_entry:
+#                     log_entry.status = 'success'
+#                     log_entry.reading_value = reading
+#                     log_entry.confidence = confidence
+#                     log_entry.raw_text = raw_text[:200] if raw_text else None
+#                     log_entry.model_type = model_type
+#                     log_entry.input_tokens = input_tokens
+#                     log_entry.output_tokens = output_tokens
+#                     log_entry.total_tokens = total_tokens
+#                     log_entry.model_raw_text = model_raw_text
+#                     db.session.commit()
+                
+#                 success_count += 1
+#                 result_item.update({
+#                     'id': record_id,
+#                     'reading': reading,
+#                     'source': source,
+#                     'error': None
+#                 })
+#                 results.append(result_item)
+#                 print(f"[DEBUG] 记录保存成功，ID: {record_id}")
+#                 sys.stdout.flush()
+                
+#             except Exception as e:
+#                 print(f"[DEBUG] 写入数据库失败: {str(e)}")
+#                 sys.stdout.flush()
+#                 result_item['error'] = f'写入数据库失败: {str(e)}'
+#                 failed_count += 1
+#                 if log_entry:
+#                     log_entry.status = 'error'
+#                     log_entry.error_msg = f'写入数据库失败: {str(e)}'
+#                     db.session.commit()
+#                 results.append(result_item)
+#                 continue
+            
+#             # 更新进度
+#             batch_status[batch_id]['completed'] = success_count
+#             batch_status[batch_id]['failed'] = failed_count
+#             print(f"[DEBUG] 当前进度: 成功 {success_count}, 失败 {failed_count}")
+#             sys.stdout.flush()
+        
+#         print(f"[DEBUG] ===== 批次 {batch_id} 处理完成 =====")
+#         print(f"[DEBUG] 最终结果: 成功 {success_count}, 失败 {failed_count}")
+#         sys.stdout.flush()
+#         batch_status[batch_id]['status'] = 'completed'
+#         batch_results[batch_id] = {
+#             'results': results,
+#             'summary': {
+#                 'total': len(records),
+#                 'success': success_count,
+#                 'failed': failed_count
+#             }
+#         }
+        
+#     except Exception as e:
+#         print(f"[DEBUG] ===== 批次 {batch_id} 异常 =====")
+#         print(f"[DEBUG] 异常: {str(e)}")
+#         sys.stdout.flush()
+#         import traceback
+#         traceback.print_exc()
+#         batch_status[batch_id]['status'] = 'failed'
+#         batch_status[batch_id]['error'] = str(e)
+
 def _process_batch_upload(batch_id, records, upload_folder):
-    """后台处理批次识别（在应用上下文中运行）"""
+    """
+    后台处理批次识别（图片已在 batch_upload 中保存）
+    records 包含字段：local_id, room_id, read_date, point_id, time_label, photo_path, manual_reading, status
+    """
     print(f"[DEBUG] ===== 批次 {batch_id} 开始处理 =====")
     print(f"[DEBUG] 记录数: {len(records)}")
     sys.stdout.flush()
@@ -322,57 +672,34 @@ def _process_batch_upload(batch_id, records, upload_folder):
             print(f"[DEBUG] === 处理第 {idx+1}/{len(records)} 条记录 ===")
             sys.stdout.flush()
             
-            local_id = rec.get('local_id')
-            room_id = rec.get('room_id')
+            local_id = rec['local_id']
+            room_id = rec['room_id']
             read_date = datetime.strptime(rec['read_date'], '%Y-%m-%d').date()
-            point_id = rec.get('point_id')
-            time_label = rec.get('time_label')
+            point_id = rec['point_id']
+            time_label = rec['time_label']
             manual_reading = rec.get('manual_reading')
-            photo_base64 = rec.get('photo_base64')
+            photo_path = rec.get('photo_path')
             status = rec.get('status', 'pending_ocr')
-            
-            print(f"[DEBUG] local_id: {local_id}, room_id: {room_id}, point_id: {point_id}")
-            sys.stdout.flush()
-            
-            # 更新状态为 processing
+
+            # 获取 log_entry
             log_entry = SmartSyncLog.query.filter_by(
                 batch_id=batch_id,
                 local_id=local_id
             ).first()
-            if log_entry:
-                log_entry.status = 'processing'
-                db.session.commit()
-                print(f"[DEBUG] 已更新状态为 processing")
-                sys.stdout.flush()
+            if not log_entry:
+                print(f"[DEBUG] 找不到 log_entry，跳过")
+                continue
+
+            # 更新状态为 processing
+            log_entry.status = 'processing'
+            db.session.commit()
+            print(f"[DEBUG] 已更新状态为 processing")
+            sys.stdout.flush()
             
             result_item = {'local_id': local_id}
-            photo_path = None
-            full_path = None
             
-            # 保存图片
-            print(f"[DEBUG] 开始保存图片...")
-            sys.stdout.flush()
-            if photo_base64:
-                photo_path = save_photo(photo_base64, batch_id, local_id)
-                if photo_path:
-                    full_path = os.path.join(upload_folder, os.path.basename(photo_path))
-                    print(f"[DEBUG] 图片保存成功: {full_path}, photo_path: {photo_path}")
-                    sys.stdout.flush()
-                    # ===== 关键修复：立即保存 photo_path 到 log_entry =====
-                    if log_entry:
-                        log_entry.photo_path = photo_path
-                        db.session.commit()
-                        print(f"[DEBUG] photo_path 已保存到 log_entry: {log_entry.photo_path}")
-                        sys.stdout.flush()
-                else:
-                    print(f"[DEBUG] 图片保存失败")
-                    sys.stdout.flush()
-            else:
-                print(f"[DEBUG] photo_base64 为空")
-                sys.stdout.flush()
-            
+            # 手动输入处理
             if status == 'manual_confirmed' and manual_reading is not None:
-                # 手动输入
                 print(f"[DEBUG] 手动输入模式")
                 sys.stdout.flush()
                 reading = float(manual_reading)
@@ -382,18 +709,16 @@ def _process_batch_upload(batch_id, records, upload_folder):
                 confidence = None
                 error = None
                 model_type = current_model
-                
+                model_raw_text = None
+
                 record_id = save_to_meter_readings(
                     room_id, read_date, point_id, reading, source,
                     photo_path, confidence, batch_id, time_label,
-                    model_type, input_tokens, output_tokens, total_tokens, raw_text
+                    model_type, input_tokens, output_tokens, total_tokens, model_raw_text
                 )
-                
-                if log_entry:
-                    log_entry.status = 'manual'
-                    log_entry.reading_value = reading
-                    db.session.commit()
-                
+                log_entry.status = 'manual'
+                log_entry.reading_value = reading
+                db.session.commit()
                 success_count += 1
                 result_item.update({
                     'id': record_id,
@@ -403,17 +728,21 @@ def _process_batch_upload(batch_id, records, upload_folder):
                 })
                 results.append(result_item)
                 continue
-            
+
             # ===== 识别流程 =====
+            # 检查图片是否存在
+            full_path = None
+            if photo_path:
+                full_path = os.path.join(upload_folder, os.path.basename(photo_path))
+            
             if not full_path or not os.path.exists(full_path):
                 print(f"[DEBUG] 图片不存在: {full_path}")
                 sys.stdout.flush()
                 result_item['error'] = '图片不存在或保存失败'
                 failed_count += 1
-                if log_entry:
-                    log_entry.status = 'error'
-                    log_entry.error_msg = '图片不存在或保存失败'
-                    db.session.commit()
+                log_entry.status = 'error'
+                log_entry.error_msg = '图片不存在或保存失败'
+                db.session.commit()
                 results.append(result_item)
                 continue
             
@@ -442,40 +771,24 @@ def _process_batch_upload(batch_id, records, upload_folder):
                                 sys.stdout.flush()
                                 result_item['error'] = '大模型识别超时'
                                 failed_count += 1
-                                if log_entry:
-                                    log_entry.status = 'error'
-                                    log_entry.error_msg = '大模型识别超时'
-                                    db.session.commit()
+                                log_entry.status = 'error'
+                                log_entry.error_msg = '大模型识别超时'
+                                db.session.commit()
                                 results.append(result_item)
                                 continue
                         
                         if llm_result and llm_result.get('success'):
-                            # reading = float(llm_result['reading'])
-                            # source = 'llm'
-                            # confidence = None
-                            # raw_text = llm_result.get('raw_text', '')
-                            # model_raw_text = llm_result.get('raw_text', '')
-                            # input_tokens = llm_result.get('input_tokens')
-                            # output_tokens = llm_result.get('output_tokens')
-                            # total_tokens = llm_result.get('total_tokens')
-                            # error = None
-                            # model_type = 'llm'
-                            # print(f"[DEBUG] 大模型识别成功，读数: {reading}, 完整输出长度: {len(model_raw_text)}")
-                            # sys.stdout.flush()
-                            
                             reading = float(llm_result['reading'])
                             source = 'llm'
                             confidence = None
                             raw_text = llm_result.get('raw_text', '')
-                            # ===== 使用 full_response 保存完整输出 =====
-                            model_raw_text = llm_result.get('full_response', '') or llm_result.get('raw_text', '')
+                            model_raw_text = llm_result.get('raw_text', '')
                             input_tokens = llm_result.get('input_tokens')
                             output_tokens = llm_result.get('output_tokens')
                             total_tokens = llm_result.get('total_tokens')
                             error = None
                             model_type = 'llm'
-                            print(f"[DEBUG] 大模型识别成功，读数: {reading}")
-                            print(f"[DEBUG] model_raw_text 长度: {len(model_raw_text) if model_raw_text else 0}")
+                            print(f"[DEBUG] 大模型识别成功，读数: {reading}, 完整输出长度: {len(model_raw_text)}")
                             sys.stdout.flush()
                         else:
                             error_msg = llm_result.get('error', '大模型识别失败') if llm_result else '大模型返回空结果'
@@ -483,10 +796,9 @@ def _process_batch_upload(batch_id, records, upload_folder):
                             sys.stdout.flush()
                             result_item['error'] = error_msg
                             failed_count += 1
-                            if log_entry:
-                                log_entry.status = 'error'
-                                log_entry.error_msg = error_msg
-                                db.session.commit()
+                            log_entry.status = 'error'
+                            log_entry.error_msg = error_msg
+                            db.session.commit()
                             results.append(result_item)
                             continue
                     except ImportError as e:
@@ -494,10 +806,21 @@ def _process_batch_upload(batch_id, records, upload_folder):
                         sys.stdout.flush()
                         result_item['error'] = f'导入大模型客户端失败: {e}'
                         failed_count += 1
-                        if log_entry:
-                            log_entry.status = 'error'
-                            log_entry.error_msg = f'导入大模型客户端失败: {e}'
-                            db.session.commit()
+                        log_entry.status = 'error'
+                        log_entry.error_msg = f'导入大模型客户端失败: {e}'
+                        db.session.commit()
+                        results.append(result_item)
+                        continue
+                    except Exception as e:
+                        print(f"[DEBUG] 大模型调用异常: {e}")
+                        sys.stdout.flush()
+                        import traceback
+                        traceback.print_exc()
+                        result_item['error'] = f'大模型调用异常: {str(e)}'
+                        failed_count += 1
+                        log_entry.status = 'error'
+                        log_entry.error_msg = f'大模型调用异常: {str(e)}'
+                        db.session.commit()
                         results.append(result_item)
                         continue
                 else:
@@ -513,10 +836,9 @@ def _process_batch_upload(batch_id, records, upload_folder):
                         if not ocr_result['success']:
                             result_item['error'] = ocr_result['error']
                             failed_count += 1
-                            if log_entry:
-                                log_entry.status = 'error'
-                                log_entry.error_msg = ocr_result['error']
-                                db.session.commit()
+                            log_entry.status = 'error'
+                            log_entry.error_msg = ocr_result['error']
+                            db.session.commit()
                             results.append(result_item)
                             continue
                         
@@ -525,21 +847,20 @@ def _process_batch_upload(batch_id, records, upload_folder):
                         if not room:
                             result_item['error'] = '房间不存在'
                             failed_count += 1
-                            if log_entry:
-                                log_entry.status = 'error'
-                                log_entry.error_msg = '房间不存在'
-                                db.session.commit()
+                            log_entry.status = 'error'
+                            log_entry.error_msg = '房间不存在'
+                            db.session.commit()
                             results.append(result_item)
                             continue
                         
+                        from utils.meter_processor import normalize_reading, validate_reading
                         reading, norm_error = normalize_reading(raw_text, room.meter_type)
                         if norm_error:
                             result_item['error'] = norm_error
                             failed_count += 1
-                            if log_entry:
-                                log_entry.status = 'error'
-                                log_entry.error_msg = norm_error
-                                db.session.commit()
+                            log_entry.status = 'error'
+                            log_entry.error_msg = norm_error
+                            db.session.commit()
                             results.append(result_item)
                             continue
                         
@@ -558,10 +879,21 @@ def _process_batch_upload(batch_id, records, upload_folder):
                         sys.stdout.flush()
                         result_item['error'] = f'导入OCR客户端失败: {e}'
                         failed_count += 1
-                        if log_entry:
-                            log_entry.status = 'error'
-                            log_entry.error_msg = f'导入OCR客户端失败: {e}'
-                            db.session.commit()
+                        log_entry.status = 'error'
+                        log_entry.error_msg = f'导入OCR客户端失败: {e}'
+                        db.session.commit()
+                        results.append(result_item)
+                        continue
+                    except Exception as e:
+                        print(f"[DEBUG] OCR 调用异常: {e}")
+                        sys.stdout.flush()
+                        import traceback
+                        traceback.print_exc()
+                        result_item['error'] = f'OCR调用异常: {str(e)}'
+                        failed_count += 1
+                        log_entry.status = 'error'
+                        log_entry.error_msg = f'OCR调用异常: {str(e)}'
+                        db.session.commit()
                         results.append(result_item)
                         continue
                             
@@ -572,10 +904,9 @@ def _process_batch_upload(batch_id, records, upload_folder):
                 traceback.print_exc()
                 result_item['error'] = f'识别异常: {str(e)}'
                 failed_count += 1
-                if log_entry:
-                    log_entry.status = 'error'
-                    log_entry.error_msg = f'识别异常: {str(e)}'
-                    db.session.commit()
+                log_entry.status = 'error'
+                log_entry.error_msg = f'识别异常: {str(e)}'
+                db.session.commit()
                 results.append(result_item)
                 continue
             
@@ -587,17 +918,16 @@ def _process_batch_upload(batch_id, records, upload_folder):
                     model_type, input_tokens, output_tokens, total_tokens, model_raw_text
                 )
                 
-                if log_entry:
-                    log_entry.status = 'success'
-                    log_entry.reading_value = reading
-                    log_entry.confidence = confidence
-                    log_entry.raw_text = raw_text[:200] if raw_text else None
-                    log_entry.model_type = model_type
-                    log_entry.input_tokens = input_tokens
-                    log_entry.output_tokens = output_tokens
-                    log_entry.total_tokens = total_tokens
-                    log_entry.model_raw_text = model_raw_text
-                    db.session.commit()
+                log_entry.status = 'success'
+                log_entry.reading_value = reading
+                log_entry.confidence = confidence
+                log_entry.raw_text = raw_text[:200] if raw_text else None
+                log_entry.model_type = model_type
+                log_entry.input_tokens = input_tokens
+                log_entry.output_tokens = output_tokens
+                log_entry.total_tokens = total_tokens
+                log_entry.model_raw_text = model_raw_text
+                db.session.commit()
                 
                 success_count += 1
                 result_item.update({
@@ -615,10 +945,9 @@ def _process_batch_upload(batch_id, records, upload_folder):
                 sys.stdout.flush()
                 result_item['error'] = f'写入数据库失败: {str(e)}'
                 failed_count += 1
-                if log_entry:
-                    log_entry.status = 'error'
-                    log_entry.error_msg = f'写入数据库失败: {str(e)}'
-                    db.session.commit()
+                log_entry.status = 'error'
+                log_entry.error_msg = f'写入数据库失败: {str(e)}'
+                db.session.commit()
                 results.append(result_item)
                 continue
             
@@ -650,8 +979,87 @@ def _process_batch_upload(batch_id, records, upload_folder):
         batch_status[batch_id]['status'] = 'failed'
         batch_status[batch_id]['error'] = str(e)
 
-
 # ========== 异步上传接口 ==========
+# @bp.route('/batch_upload', methods=['POST'])
+# def batch_upload():
+#     """快速接收图片数据，立即返回，后台异步识别"""
+#     print(f"[DEBUG] ===== batch_upload 被调用 =====")
+#     sys.stdout.flush()
+    
+#     data = request.get_json()
+#     records = data.get('records', [])
+#     print(f"[DEBUG] 接收到 {len(records)} 条记录")
+#     sys.stdout.flush()
+    
+#     if not records:
+#         return jsonify({'error': '无记录'}), 400
+
+#     batch_id = str(uuid.uuid4())
+#     uploaded_count = len(records)
+#     print(f"[DEBUG] 生成批次ID: {batch_id}")
+#     sys.stdout.flush()
+
+#     # 先创建所有日志记录，状态为 pending
+#     for rec in records:
+#         local_id = rec.get('local_id')
+#         room_id = rec.get('room_id')
+#         read_date = datetime.strptime(rec['read_date'], '%Y-%m-%d').date()
+#         point_id = rec.get('point_id')
+#         time_label = rec.get('time_label')
+        
+#         print(f"[DEBUG] 创建pending记录: room_id={room_id}, point_id={point_id}")
+#         sys.stdout.flush()
+
+#         log_entry = SmartSyncLog(
+#             batch_id=batch_id,
+#             local_id=local_id,
+#             room_id=room_id,
+#             read_date=read_date,
+#             point_id=point_id,
+#             time_label=time_label,
+#             source='ai',
+#             status='pending',
+#             created_at=datetime.now()
+#         )
+#         db.session.add(log_entry)
+#     db.session.commit()
+#     print(f"[DEBUG] 已创建 {len(records)} 条 pending 记录")
+#     sys.stdout.flush()
+
+#     # 记录批次状态
+#     batch_status[batch_id] = {
+#         'status': 'processing',
+#         'total': uploaded_count,
+#         'completed': 0,
+#         'failed': 0,
+#         'created_at': datetime.now().isoformat()
+#     }
+
+#     upload_folder = current_app.config.get('UPLOAD_FOLDER', './uploads')
+#     print(f"[DEBUG] upload_folder: {upload_folder}")
+#     sys.stdout.flush()
+
+#     # ===== 获取当前应用实例，在线程中创建上下文 =====
+#     app = current_app._get_current_object()
+#     print(f"[DEBUG] 启动后台线程...")
+#     sys.stdout.flush()
+    
+#     def run_with_context():
+#         with app.app_context():
+#             _process_batch_upload(batch_id, records, upload_folder)
+    
+#     thread = threading.Thread(target=run_with_context, daemon=True)
+#     thread.start()
+#     print(f"[DEBUG] 后台线程已启动")
+#     sys.stdout.flush()
+
+#     return jsonify({
+#         'status': 'ok',
+#         'batch_id': batch_id,
+#         'uploaded_count': uploaded_count,
+#         'message': f'已接收 {uploaded_count} 条记录，后台识别中'
+#     })
+
 @bp.route('/batch_upload', methods=['POST'])
 def batch_upload():
     """快速接收图片数据，立即返回，后台异步识别"""
@@ -671,17 +1079,33 @@ def batch_upload():
     print(f"[DEBUG] 生成批次ID: {batch_id}")
     sys.stdout.flush()
 
-    # 先创建所有日志记录，状态为 pending
+    upload_folder = current_app.config.get('UPLOAD_FOLDER', './uploads')
+    os.makedirs(upload_folder, exist_ok=True)
+
+    # ===== 第一步：立即保存所有图片 =====
+    processed_records = []
     for rec in records:
         local_id = rec.get('local_id')
         room_id = rec.get('room_id')
         read_date = datetime.strptime(rec['read_date'], '%Y-%m-%d').date()
         point_id = rec.get('point_id')
         time_label = rec.get('time_label')
-        
-        print(f"[DEBUG] 创建pending记录: room_id={room_id}, point_id={point_id}")
-        sys.stdout.flush()
+        photo_base64 = rec.get('photo_base64')
+        manual_reading = rec.get('manual_reading')
+        status = rec.get('status', 'pending_ocr')
 
+        # 保存图片
+        photo_path = None
+        if photo_base64:
+            photo_path = save_photo(photo_base64, batch_id, local_id)
+            if photo_path:
+                print(f"[DEBUG] 图片保存成功: {photo_path}")
+            else:
+                print(f"[DEBUG] 图片保存失败")
+        else:
+            print(f"[DEBUG] photo_base64 为空")
+
+        # 创建 pending 记录（含 photo_path）
         log_entry = SmartSyncLog(
             batch_id=batch_id,
             local_id=local_id,
@@ -689,11 +1113,25 @@ def batch_upload():
             read_date=read_date,
             point_id=point_id,
             time_label=time_label,
-            source='ai',
-            status='pending',
+            source='manual' if manual_reading is not None else 'ai',
+            status='pending',  # 初始状态
+            photo_path=photo_path,  # 直接保存路径
             created_at=datetime.now()
         )
         db.session.add(log_entry)
+
+        # 构建要传给后台线程的记录（不需要 photo_base64 了）
+        processed_records.append({
+            'local_id': local_id,
+            'room_id': room_id,
+            'read_date': rec['read_date'],
+            'point_id': point_id,
+            'time_label': time_label,
+            'manual_reading': manual_reading,
+            'photo_path': photo_path,  # 传递路径
+            'status': status,
+        })
+
     db.session.commit()
     print(f"[DEBUG] 已创建 {len(records)} 条 pending 记录")
     sys.stdout.flush()
@@ -707,18 +1145,14 @@ def batch_upload():
         'created_at': datetime.now().isoformat()
     }
 
-    upload_folder = current_app.config.get('UPLOAD_FOLDER', './uploads')
-    print(f"[DEBUG] upload_folder: {upload_folder}")
-    sys.stdout.flush()
-
-    # ===== 获取当前应用实例，在线程中创建上下文 =====
+    # ===== 第二步：启动后台线程（只负责识别） =====
     app = current_app._get_current_object()
     print(f"[DEBUG] 启动后台线程...")
     sys.stdout.flush()
     
     def run_with_context():
         with app.app_context():
-            _process_batch_upload(batch_id, records, upload_folder)
+            _process_batch_upload(batch_id, processed_records, upload_folder)
     
     thread = threading.Thread(target=run_with_context, daemon=True)
     thread.start()
@@ -729,7 +1163,7 @@ def batch_upload():
         'status': 'ok',
         'batch_id': batch_id,
         'uploaded_count': uploaded_count,
-        'message': f'已接收 {uploaded_count} 条记录，后台识别中'
+        'message': f'已接收 {uploaded_count} 条记录，图片已保存，后台识别中'
     })
 
 
@@ -1104,6 +1538,7 @@ def re_recognize(sync_log_id):
             output_tokens = result.get('output_tokens')
             total_tokens = result.get('total_tokens')
             confidence = None
+            print("refresh",model_raw_text)
         else:
             from utils.ocr_client import scan_meter_image
             ocr_result = scan_meter_image(full_path)
