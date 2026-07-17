@@ -109,6 +109,36 @@ def admin_records():
     ai_success = query.filter(SmartSyncLog.source == 'ai', SmartSyncLog.status == 'success').count()
     success_rate = round(ai_success / ai_total * 100, 1) if ai_total > 0 else 0
 
+    # ===== 2. Token 消耗统计（只统计大模型，且 status=success） =====
+    token_query = query.filter(
+        SmartSyncLog.model_type == 'llm',
+        SmartSyncLog.status == 'success'
+    )
+
+    token_stats = db.session.query(
+        func.sum(SmartSyncLog.input_tokens).label('total_input'),
+        func.sum(SmartSyncLog.output_tokens).label('total_output'),
+        func.sum(SmartSyncLog.total_tokens).label('total_tokens'),
+        func.count(SmartSyncLog.id).label('count')
+    ).filter(
+        SmartSyncLog.model_type == 'llm',
+        SmartSyncLog.status == 'success'
+    )
+
+    # 应用相同的筛选条件（房间、日期）
+    if room_id:
+        token_stats = token_stats.filter(SmartSyncLog.room_id == room_id)
+    if start_date:
+        token_stats = token_stats.filter(SmartSyncLog.read_date >= datetime.strptime(start_date, '%Y-%m-%d').date())
+    if end_date:
+        token_stats = token_stats.filter(SmartSyncLog.read_date <= datetime.strptime(end_date, '%Y-%m-%d').date())
+
+    token_result = token_stats.first()
+    total_input_tokens = token_result.total_input or 0 if token_result else 0
+    total_output_tokens = token_result.total_output or 0 if token_result else 0
+    total_tokens_sum = token_result.total_tokens or 0 if token_result else 0
+    llm_count = token_result.count or 0 if token_result else 0
+
     return render_template('smart_admin_records.html',
                            records=records,
                            pagination=pagination,
@@ -121,7 +151,12 @@ def admin_records():
                            success_count=success_count,
                            error_count=error_count,
                            manual_count=manual_count,
-                           success_rate=success_rate)
+                           success_rate=success_rate,
+                           # ===== 新增 Token 统计 =====
+                           total_input_tokens=total_input_tokens,
+                           total_output_tokens=total_output_tokens,
+                           total_tokens_sum=total_tokens_sum,
+                           llm_count=llm_count)
 
 
 # ========== API：获取房间列表 ==========

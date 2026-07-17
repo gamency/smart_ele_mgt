@@ -203,6 +203,26 @@
 
 <!-- 统计卡片 -->
 <div class="stats-grid stats-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px;">
+    <!-- <div class="stat-card card-primary" style="background:#4a6cf7;color:white;padding:16px 20px;border-radius:var(--radius-md);">
+        <div style="font-size:13px;opacity:0.8;">📊 总记录</div>
+        <div style="font-size:28px;font-weight:700;">{{ total_count }}</div>
+    </div>
+    <div class="stat-card card-success" style="background:#22c55e;color:white;padding:16px 20px;border-radius:var(--radius-md);">
+        <div style="font-size:13px;opacity:0.8;">✅ 识别成功</div>
+        <div style="font-size:28px;font-weight:700;">{{ success_count }}</div>
+    </div>
+    <div class="stat-card card-danger" style="background:#ef4444;color:white;padding:16px 20px;border-radius:var(--radius-md);">
+        <div style="font-size:13px;opacity:0.8;">❌ 识别失败</div>
+        <div style="font-size:28px;font-weight:700;">{{ error_count }}</div>
+    </div>
+    <div class="stat-card card-warning" style="background:#f59e0b;color:white;padding:16px 20px;border-radius:var(--radius-md);">
+        <div style="font-size:13px;opacity:0.8;">📈 AI成功率</div>
+        <div style="font-size:28px;font-weight:700;">{{ success_rate }}%</div>
+        <div style="font-size:11px;opacity:0.7;">（不含手动输入）</div>
+    </div> -->
+    <!-- 统计卡片 -->
+<!-- <div class="stats-grid stats-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px;"> -->
+    <!-- 原有卡片 -->
     <div class="stat-card card-primary" style="background:#4a6cf7;color:white;padding:16px 20px;border-radius:var(--radius-md);">
         <div style="font-size:13px;opacity:0.8;">📊 总记录</div>
         <div style="font-size:28px;font-weight:700;">{{ total_count }}</div>
@@ -219,6 +239,28 @@
         <div style="font-size:13px;opacity:0.8;">📈 AI成功率</div>
         <div style="font-size:28px;font-weight:700;">{{ success_rate }}%</div>
         <div style="font-size:11px;opacity:0.7;">（不含手动输入）</div>
+    </div>
+</div>
+
+<!-- ===== 新增：Token 消耗统计卡片 ===== -->
+<div class="stats-grid stats-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px;">
+    <div class="stat-card" style="background:#7c3aed;color:white;padding:16px 20px;border-radius:var(--radius-md);">
+        <div style="font-size:13px;opacity:0.8;">🤖 大模型调用次数</div>
+        <div style="font-size:28px;font-weight:700;">{{ llm_count }}</div>
+        <div style="font-size:11px;opacity:0.7;">（仅统计成功识别）</div>
+    </div>
+    <div class="stat-card" style="background:#0891b2;color:white;padding:16px 20px;border-radius:var(--radius-md);">
+        <div style="font-size:13px;opacity:0.8;">📥 输入 Token</div>
+        <div style="font-size:28px;font-weight:700;">{{ total_input_tokens }}</div>
+    </div>
+    <div class="stat-card" style="background:#059669;color:white;padding:16px 20px;border-radius:var(--radius-md);">
+        <div style="font-size:13px;opacity:0.8;">📤 输出 Token</div>
+        <div style="font-size:28px;font-weight:700;">{{ total_output_tokens }}</div>
+    </div>
+    <div class="stat-card" style="background:#d97706;color:white;padding:16px 20px;border-radius:var(--radius-md);">
+        <div style="font-size:13px;opacity:0.8;">🔢 总 Token 消耗</div>
+        <div style="font-size:28px;font-weight:700;">{{ total_tokens_sum }}</div>
+        <div style="font-size:11px;opacity:0.7;">平均 {{ (total_tokens_sum / llm_count)|round(0) if llm_count > 0 else 0 }} Token/次</div>
     </div>
 </div>
 
