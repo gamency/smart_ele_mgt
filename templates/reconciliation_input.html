@@ -1,48 +1,153 @@
 {% extends "base.html" %}
 
-{% block title %}录入供电局数据{% endblock %}
+{% block title %}录入/编辑供电局每日数据{% endblock %}
+
+{% block extra_head %}
+<style>
+    .form-container {
+        max-width: 600px;
+        margin: 0 auto;
+    }
+    .form-group {
+        margin-bottom: var(--space-4);
+    }
+    .form-group label {
+        display: block;
+        font-weight: 600;
+        font-size: var(--text-sm);
+        color: var(--text-secondary);
+        margin-bottom: var(--space-2);
+    }
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+        width: 100%;
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid var(--border-medium);
+        border-radius: var(--radius-md);
+        font-size: var(--text-base);
+        transition: all var(--transition-fast);
+        background: var(--bg-white);
+    }
+    .form-group input:focus,
+    .form-group select:focus,
+    .form-group textarea:focus {
+        border-color: var(--color-primary);
+        box-shadow: 0 0 0 3px rgba(26, 95, 63, 0.1);
+        outline: none;
+    }
+    .form-group .hint {
+        font-size: var(--text-sm);
+        color: var(--text-tertiary);
+        margin-top: var(--space-1);
+    }
+    .form-actions {
+        display: flex;
+        gap: var(--space-3);
+        margin-top: var(--space-5);
+        flex-wrap: wrap;
+    }
+    .form-actions .btn {
+        flex: 1;
+        min-width: 120px;
+        padding: var(--space-3) var(--space-4);
+        text-align: center;
+    }
+    .info-card {
+        background: var(--color-info-bg);
+        border: 1px solid rgba(59, 130, 246, 0.2);
+        border-radius: var(--radius-md);
+        padding: var(--space-4);
+        margin-top: var(--space-5);
+        font-size: var(--text-sm);
+        color: #1e40af;
+    }
+    .info-card ul {
+        margin: var(--space-2) 0 0 var(--space-5);
+        line-height: 1.8;
+    }
+    .existing-info {
+        background: var(--color-accent-bg);
+        border: 2px solid var(--color-accent);
+        border-radius: var(--radius-md);
+        padding: var(--space-4);
+        margin-top: var(--space-5);
+        font-size: var(--text-sm);
+        color: var(--color-accent);
+    }
+    .existing-info strong {
+        font-weight: 700;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="setup-box">
-    <h2>🔌 录入/编辑供电局每日数据</h2>
-    <p class="hint">从供电局APP获取每天的整栋总用电度数，录入后系统自动进行逐日比对</p>
+<div class="page-header">
+    <h1>🔌 录入/编辑供电局每日数据</h1>
+    <p class="subtitle">从供电局APP或短信获取整栋总用电度数，录入后系统自动进行逐日比对</p>
+</div>
 
-    <form method="post" action="{{ url_for('reconciliation.input_daily') }}">
-        <input type="hidden" name="next" value="{{ request.args.get('next', url_for('reconciliation.index')) }}">
+<div class="form-container">
+    <div class="card">
+        <form method="post" action="{{ url_for('reconciliation.input_daily') }}">
+            <input type="hidden" name="next" value="{{ request.args.get('next', url_for('reconciliation.index')) }}">
 
-        <label>
-            日期：
-            <input type="date" name="record_date" value="{{ prefill_date }}" required>
-        </label>
+            <!-- 日期 -->
+            <div class="form-group">
+                <label for="record_date">📅 日期</label>
+                <input type="date" id="record_date" name="record_date" 
+                       value="{{ prefill_date }}" required>
+                <div class="hint">选择需要录入供电局数据的日期</div>
+            </div>
 
-        <label>
-            总用电度数：
-            <input type="number" name="total_kwh" step="0.01" 
-                   value="{{ existing.total_kwh if existing else '' }}" required
-                   placeholder="例如：125.50">
-            <small style="display: block; margin-top: var(--space-2); color: var(--text-tertiary); font-size: var(--text-sm);">单位：度（kWh），从供电局APP或短信获取</small>
-        </label>
+            <!-- 总用电度数 -->
+            <div class="form-group">
+                <label for="total_kwh">⚡ 总用电度数</label>
+                <input type="number" id="total_kwh" name="total_kwh" step="0.01" 
+                       value="{{ existing.total_kwh if existing else '' }}" 
+                       required
+                       placeholder="例如：125.50">
+                <div class="hint">单位：度（kWh），从南方电网APP或短信获取</div>
+            </div>
 
-        <label>
-            备注：
-            <input type="text" name="note" 
-                   value="{{ existing.note if existing else '' }}"
-                   placeholder="例如：从南方电网APP获取">
-        </label>
+            <!-- 备注 -->
+            <div class="form-group">
+                <label for="note">📝 备注</label>
+                <input type="text" id="note" name="note" 
+                       value="{{ existing.note if existing else '' }}"
+                       placeholder="例如：从南方电网APP获取">
+                <div class="hint">可选，用于记录数据来源或其他信息</div>
+            </div>
 
-        <div class="form-actions">
-            <button type="submit" class="btn btn-primary">
-                {% if existing %}💾 更新数据{% else %}💾 录入数据{% endif %}
-            </button>
-            <a href="{{ url_for('reconciliation.index') }}" class="btn">取消</a>
+            <!-- 操作按钮 -->
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">
+                    {% if existing %}💾 更新数据{% else %}💾 录入数据{% endif %}
+                </button>
+                <a href="{{ url_for('reconciliation.index') }}" class="btn btn-secondary">取消</a>
+            </div>
+        </form>
+
+        <!-- 如果已有数据，显示信息 -->
+        {% if existing %}
+        <div class="existing-info">
+            <strong>📋 已有数据</strong><br>
+            上次更新：{{ existing.updated_at.strftime('%Y-%m-%d %H:%M') if existing.updated_at else '未知' }}
+            <br>
+            当前录入值：<strong>{{ existing.total_kwh }}</strong> 度
         </div>
-    </form>
+        {% endif %}
 
-    {% if existing %}
-    <div style="margin-top: var(--space-5); padding: var(--space-4); background: var(--color-accent-bg); border-radius: var(--radius-md); border: 2px solid var(--color-accent); font-size: var(--text-sm); color: var(--color-accent);">
-        <strong>📋 已有数据</strong><br>
-        上次更新：{{ existing.updated_at.strftime('%Y-%m-%d %H:%M') if existing.updated_at else '未知' }}
+        <!-- 帮助信息 -->
+        <div class="info-card">
+            <strong>💡 使用说明</strong>
+            <ul>
+                <li>每天最多录入一条数据，重复录入会更新当天记录</li>
+                <li>供电局数据通常从“南方电网”或“中国南方电网”APP获取</li>
+                <li>录入后，系统会自动与本人抄表数据进行逐日比对</li>
+                <li>如需批量录入，请使用“批量录入”功能</li>
+            </ul>
+        </div>
     </div>
-    {% endif %}
 </div>
 {% endblock %}
