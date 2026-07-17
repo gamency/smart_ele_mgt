@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}{% if edit_bill %}编辑{% else %}录入{% endif %}供电局区间账单{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{% if edit_bill %}✏️ 编辑{% else %}➕ 录入{% endif %}供电局区间账单</h1>
+    <p class="subtitle">{% if edit_bill %}修改已有账单记录{% else %}录入供电局出具的区间总电量账单{% endif %}</p>
+</div>
+
+<!-- 重叠警告 -->
+{% if overlap_warning %}
+<div class="recon-summary-bar danger" style="margin-bottom: var(--space-5);">
+    <span class="recon-icon">⚠️</span>
+    <span class="recon-text">
+        <strong>检测到区间重叠！</strong> 以下已有账单与当前区间存在重叠，录入后可能导致首页统计错乱。<br>
+        重叠记录：{% for o in overlap_warning %}ID={{ o.id }} ({{ o.period_start }}~{{ o.period_end }}, {{ o.total_kwh }}度){% if not loop.last %}；{% endif %}{% endfor %}
+    </span>
+</div>
+{% endif %}
+
+<!-- 编辑提示 -->
+{% if edit_bill %}
+<div class="recon-summary-bar warning" style="margin-bottom: var(--space-5);">
+    <span class="recon-icon">🔧</span>
+    <span class="recon-text">
+        正在编辑 ID={{ edit_bill.id }} 的账单记录。
+        {% if edit_bill.edit_count > 0 %}
+        该记录已被修改过 {{ edit_bill.edit_count }} 次，最后修改于 {{ edit_bill.updated_at.strftime('%Y-%m-%d %H:%M') }}。
+        {% endif %}
+    </span>
+</div>
+{% endif %}
+
+<!-- 表单卡片 - 居中 -->
+<div class="card" style="max-width: 600px; margin: 0 auto;">
+    <form method="post" action="{{ url_for('reconciliation.bill_input') }}">
+        {% if edit_bill %}
+        <input type="hidden" name="bill_id" value="{{ edit_bill.id }}">
+        {% endif %}
+
+        <div class="form-group">
+            <label for="period_start" style="display: block; font-weight: 600; font-size: var(--text-sm); color: var(--text-secondary); margin-bottom: var(--space-2);">区间开始日期</label>
+            <input type="date" id="period_start" name="period_start" required
+                value="{% if edit_bill %}{{ edit_bill.period_start }}{% endif %}"
+                style="width: 100%; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-medium); border-radius: var(--radius-md); font-size: var(--text-base); transition: all var(--transition-fast); background: var(--bg-white);"
+                onfocus="this.style.borderColor='var(--border-focus)'; this.style.boxShadow='0 0 0 3px rgba(26,95,63,0.1)';"
+                onblur="this.style.borderColor='var(--border-medium)'; this.style.boxShadow='none';">
+            <div class="hint" style="font-size: var(--text-sm); color: var(--text-tertiary); margin-top: var(--space-1);">选择账单周期的起始日期</div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: var(--space-4);">
+            <label for="period_end" style="display: block; font-weight: 600; font-size: var(--text-sm); color: var(--text-secondary); margin-bottom: var(--space-2);">区间结束日期</label>
+            <input type="date" id="period_end" name="period_end" required
+                value="{% if edit_bill %}{{ edit_bill.period_end }}{% endif %}"
+                style="width: 100%; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-medium); border-radius: var(--radius-md); font-size: var(--text-base); transition: all var(--transition-fast); background: var(--bg-white);"
+                onfocus="this.style.borderColor='var(--border-focus)'; this.style.boxShadow='0 0 0 3px rgba(26,95,63,0.1)';"
+                onblur="this.style.borderColor='var(--border-medium)'; this.style.boxShadow='none';">
+            <div class="hint" style="font-size: var(--text-sm); color: var(--text-tertiary); margin-top: var(--space-1);">选择账单周期的结束日期</div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: var(--space-4);">
+            <label for="total_kwh" style="display: block; font-weight: 600; font-size: var(--text-sm); color: var(--text-secondary); margin-bottom: var(--space-2);">总电量（度）</label>
+            <input type="number" id="total_kwh" name="total_kwh" step="0.1" required
+                value="{% if edit_bill %}{{ edit_bill.total_kwh }}{% endif %}"
+                placeholder="请输入供电局账单上的总电量"
+                style="width: 100%; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-medium); border-radius: var(--radius-md); font-size: var(--text-base); transition: all var(--transition-fast); background: var(--bg-white);"
+                onfocus="this.style.borderColor='var(--border-focus)'; this.style.boxShadow='0 0 0 3px rgba(26,95,63,0.1)';"
+                onblur="this.style.borderColor='var(--border-medium)'; this.style.boxShadow='none';">
+            <div class="hint" style="font-size: var(--text-sm); color: var(--text-tertiary); margin-top: var(--space-1);">单位：度（kWh），从供电局账单获取</div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: var(--space-4);">
+            <label for="note" style="display: block; font-weight: 600; font-size: var(--text-sm); color: var(--text-secondary); margin-bottom: var(--space-2);">备注</label>
+            <input type="text" id="note" name="note"
+                value="{% if edit_bill %}{{ edit_bill.note or '' }}{% endif %}"
+                placeholder="可选：填写备注信息"
+                style="width: 100%; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-medium); border-radius: var(--radius-md); font-size: var(--text-base); transition: all var(--transition-fast); background: var(--bg-white);"
+                onfocus="this.style.borderColor='var(--border-focus)'; this.style.boxShadow='0 0 0 3px rgba(26,95,63,0.1)';"
+                onblur="this.style.borderColor='var(--border-medium)'; this.style.boxShadow='none';">
+            <div class="hint" style="font-size: var(--text-sm); color: var(--text-tertiary); margin-top: var(--space-1);">可选，用于记录账单来源或其他信息</div>
+        </div>
+
+        <div class="form-actions" style="display: flex; gap: var(--space-3); margin-top: var(--space-5); flex-wrap: wrap;">
+            <button type="submit" class="btn btn-primary" style="flex: 1; min-width: 120px; padding: var(--space-3) var(--space-4); text-align: center;">
+                {% if edit_bill %}💾 保存修改{% else %}✅ 确认录入{% endif %}
+            </button>
+            <a href="{{ url_for('reconciliation.bill_history') }}" class="btn btn-secondary" style="flex: 1; min-width: 120px; padding: var(--space-3) var(--space-4); text-align: center;">📋 查看历史</a>
+        </div>
+    </form>
+</div>
+
+<!-- 录入提示 -->
+<div class="info-card" style="max-width: 600px; margin: var(--space-5) auto 0; background: var(--color-info-bg); border: 1px solid rgba(59,130,246,0.2); border-radius: var(--radius-md); padding: var(--space-4); font-size: var(--text-sm); color: #1e40af;">
+    <strong>💡 录入说明</strong>
+    <ul style="margin: var(--space-2) 0 0 var(--space-5); line-height: 1.8;">
+        <li>区间账单用于与系统统计的跨期用电进行对账</li>
+        <li>录入后会自动检测与已有账单的重叠情况</li>
+        <li>修改记录会自动保存到变更日志，支持追溯</li>
+        <li>如需查看所有历史记录，请点击“查看历史”</li>
+    </ul>
+</div>
+{% endblock %}
