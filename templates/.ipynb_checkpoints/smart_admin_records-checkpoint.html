@@ -150,7 +150,6 @@
         color: white;
         border-color: var(--color-primary);
     }
-    /* 顶部粘性分页 */
     .sticky-pagination {
         position: sticky;
         top: 0;
@@ -166,6 +165,74 @@
         padding: 2px 10px;
         font-size: var(--text-sm);
         border-radius: var(--radius-sm);
+    }
+    /* 历史记录样式 */
+    .history-item {
+        padding: 6px 8px;
+        border-bottom: 1px solid #f0f0f0;
+        font-size: 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .history-item:last-child {
+        border-bottom: none;
+    }
+    .history-item .current-badge {
+        background: #4A6CF7;
+        color: white;
+        padding: 0 8px;
+        border-radius: 10px;
+        font-size: 10px;
+        margin-left: 6px;
+    }
+    .history-item .status-icon {
+        margin-right: 4px;
+    }
+    .history-container {
+        max-height: 200px;
+        overflow-y: auto;
+        border: 1px solid #e2e8f0;
+        border-radius: 4px;
+        padding: 4px 0;
+        background: #fafafa;
+    }
+    .llm-output {
+        background: #f8fafc;
+        border-radius: 8px;
+        padding: 12px;
+        max-height: 200px;
+        overflow-y: auto;
+        font-family: monospace;
+        font-size: 12px;
+        white-space: pre-wrap;
+        word-break: break-all;
+        border: 1px solid #e2e8f0;
+        margin-top: 4px;
+    }
+    .llm-output.collapsed {
+        max-height: 60px;
+        overflow: hidden;
+        position: relative;
+    }
+    .llm-output.collapsed::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 30px;
+        background: linear-gradient(transparent, #f8fafc);
+    }
+    .llm-toggle {
+        color: #4A6CF7;
+        cursor: pointer;
+        font-size: 13px;
+        margin-top: 4px;
+        display: inline-block;
+    }
+    .llm-toggle:hover {
+        text-decoration: underline;
     }
 </style>
 {% endblock %}
@@ -197,7 +264,7 @@
     </div>
 </div>
 
-<!-- ===== 新增：Token 消耗统计卡片 ===== -->
+<!-- Token 统计卡片 -->
 <div class="stats-grid stats-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px;">
     <div class="stat-card" style="background:#7c3aed;color:white;padding:16px 20px;border-radius:var(--radius-md);">
         <div style="font-size:13px;opacity:0.8;">🤖 大模型调用次数</div>
@@ -257,7 +324,7 @@
     </form>
 </div>
 
-<!-- ===== 顶部粘性分页 ===== -->
+<!-- 顶部粘性分页 -->
 <div class="pagination-bar sticky-pagination">
     <span class="page-info">共 {{ pagination.total }} 条记录，第 {{ pagination.page }}/{{ pagination.pages }} 页</span>
     <div class="page-links">
@@ -475,8 +542,36 @@ function showDetail(recordId) {
                 `;
             }
 
+            // 照片
             if (data.photo_path) {
                 html += `<p><span class="label">照片：</span><br><img src="${data.photo_url}" style="max-width:100%;max-height:200px;border-radius:var(--radius-sm);margin-top:8px;"></p>`;
+            }
+
+            // ===== 历史记录 =====
+            if (data.history && data.history.length > 0) {
+                html += `<p><span class="label">📜 识别历史（共 ${data.history.length} 次）：</span></p>`;
+                html += `<div class="history-container">`;
+                data.history.forEach((h, idx) => {
+                    let isCurrent = h.is_current ? ' ⭐ 当前使用' : '';
+                    let statusIcon = h.status === 'success' ? '✅' : (h.status === 'error' ? '❌' : (h.status === 'processing' ? '🔄' : (h.status === 'pending' ? '⏳' : '✏️')));
+                    let statusText = h.status === 'success' ? '成功' : (h.status === 'error' ? '失败' : (h.status === 'processing' ? '识别中' : (h.status === 'pending' ? '等待' : '手动')));
+                    let modelLabel = h.model_type === 'llm' ? '大模型' : (h.model_type === 'ocr' ? 'OCR' : '手动');
+                    let timeStr = h.created_at ? h.created_at.replace('T', ' ').slice(0,16) : '未知';
+                    let readingVal = h.reading_value !== null && h.reading_value !== undefined ? h.reading_value : '—';
+                    html += `
+                        <div class="history-item">
+                            <span>
+                                ${statusIcon} ${statusText}
+                                ${isCurrent}
+                                <span style="color:#666;margin-left:8px;">读数: ${readingVal} 度</span>
+                                <span style="color:#999;margin-left:8px;">${modelLabel}</span>
+                                ${h.total_tokens ? `<span style="color:#999;margin-left:8px;">Token: ${h.total_tokens}</span>` : ''}
+                            </span>
+                            <span style="color:#999;font-size:11px;">${timeStr}</span>
+                        </div>
+                    `;
+                });
+                html += `</div>`;
             }
 
             html += `</div>`;
