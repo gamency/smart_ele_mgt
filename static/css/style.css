@@ -1232,3 +1232,10 @@ footer {
         padding: 4px 6px !important;
     }
 }
+
+.nav-links a.active {
+    background: rgba(255,255,255,0.2);
+    border-radius: 4px;
+    color: #fff;
+    font-weight: 600;
+}

@@ -12,15 +12,16 @@
     <nav class="navbar">
         <div class="nav-brand">🏠 用电管理系统</div>
         <div class="nav-links">
-            <a href="{{ url_for('main.index') }}">首页</a>
-            <a href="{{ url_for('smart_meter.photo') }}">📷 智能抄表</a>
-            <a href="{{ url_for('entry.index') }}">抄表录入</a>
-            <a href="{{ url_for('main.floor_stats') }}">楼层统计</a>
-            <a href="{{ url_for('admin.room_list') }}">电表管理</a>
-            <a href="{{ url_for('reconciliation.index') }}">🔌 供电局对账</a>
-            <!-- <a href="{{ url_for('reconciliation.bill_history') }}">📋 账单历史</a> -->
-            <a href="{{ url_for('smart_meter.admin_records') }}">📋 抄表记录</a>
-            <a href="{{ url_for('model_config.model_config_page') }}">⚙️ 模型配置</a>
+            {% set current_endpoint = request.endpoint %}
+            <a href="{{ url_for('main.index') }}" class="{% if current_endpoint == 'main.index' %}active{% endif %}">首页</a>
+            <a href="{{ url_for('smart_meter.photo') }}" class="{% if current_endpoint == 'smart_meter.photo' %}active{% endif %}">智能抄表</a>
+            <a href="{{ url_for('entry.index') }}" class="{% if current_endpoint == 'entry.index' %}active{% endif %}">抄表录入</a>
+            <a href="{{ url_for('main.floor_stats') }}" class="{% if current_endpoint == 'main.floor_stats' %}active{% endif %}">楼层统计</a>
+            <a href="{{ url_for('admin.room_list') }}" class="{% if current_endpoint == 'admin.room_list' %}active{% endif %}">电表管理</a>
+            <a href="{{ url_for('reconciliation.index') }}" class="{% if current_endpoint == 'reconciliation.index' %}active{% endif %}">供电局对账</a>
+            <a href="{{ url_for('reconciliation.bill_history') }}" class="{% if current_endpoint == 'reconciliation.bill_history' %}active{% endif %}">账单历史</a>
+            <a href="{{ url_for('smart_meter.admin_records') }}" class="{% if current_endpoint == 'smart_meter.admin_records' %}active{% endif %}">抄表记录</a>
+            <a href="{{ url_for('model_config.model_config_page') }}" class="{% if current_endpoint == 'model_config.model_config_page' %}active{% endif %}">模型配置</a>
         </div>
     </nav>
 
