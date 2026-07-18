@@ -119,7 +119,7 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-        margin-top: 20px;
+        margin-top: 16px;
         padding-top: 16px;
         border-top: 1px solid var(--border-light);
     }
@@ -150,47 +150,22 @@
         color: white;
         border-color: var(--color-primary);
     }
+    /* 顶部粘性分页 */
+    .sticky-pagination {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: #fff;
+        padding: 8px 16px;
+        border-bottom: 1px solid var(--border-light);
+        border-radius: var(--radius-md) var(--radius-md) 0 0;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+        margin-bottom: 0;
+    }
     .btn-sm {
         padding: 2px 10px;
         font-size: var(--text-sm);
         border-radius: var(--radius-sm);
-    }
-    .llm-output {
-        background: #f8fafc;
-        border-radius: 8px;
-        padding: 12px;
-        max-height: 200px;
-        overflow-y: auto;
-        font-family: monospace;
-        font-size: 12px;
-        white-space: pre-wrap;
-        word-break: break-all;
-        border: 1px solid #e2e8f0;
-        margin-top: 4px;
-    }
-    .llm-output.collapsed {
-        max-height: 60px;
-        overflow: hidden;
-        position: relative;
-    }
-    .llm-output.collapsed::after {
-        content: '';
-        position: absolute;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        height: 30px;
-        background: linear-gradient(transparent, #f8fafc);
-    }
-    .llm-toggle {
-        color: #4A6CF7;
-        cursor: pointer;
-        font-size: 13px;
-        margin-top: 4px;
-        display: inline-block;
-    }
-    .llm-toggle:hover {
-        text-decoration: underline;
     }
 </style>
 {% endblock %}
@@ -201,28 +176,8 @@
     <p class="subtitle">查看所有AI识别和手动输入的原始记录（历史审计）</p>
 </div>
 
-<!-- 统计卡片 -->
+<!-- 统计卡片（第一行：原有统计） -->
 <div class="stats-grid stats-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px;">
-    <!-- <div class="stat-card card-primary" style="background:#4a6cf7;color:white;padding:16px 20px;border-radius:var(--radius-md);">
-        <div style="font-size:13px;opacity:0.8;">📊 总记录</div>
-        <div style="font-size:28px;font-weight:700;">{{ total_count }}</div>
-    </div>
-    <div class="stat-card card-success" style="background:#22c55e;color:white;padding:16px 20px;border-radius:var(--radius-md);">
-        <div style="font-size:13px;opacity:0.8;">✅ 识别成功</div>
-        <div style="font-size:28px;font-weight:700;">{{ success_count }}</div>
-    </div>
-    <div class="stat-card card-danger" style="background:#ef4444;color:white;padding:16px 20px;border-radius:var(--radius-md);">
-        <div style="font-size:13px;opacity:0.8;">❌ 识别失败</div>
-        <div style="font-size:28px;font-weight:700;">{{ error_count }}</div>
-    </div>
-    <div class="stat-card card-warning" style="background:#f59e0b;color:white;padding:16px 20px;border-radius:var(--radius-md);">
-        <div style="font-size:13px;opacity:0.8;">📈 AI成功率</div>
-        <div style="font-size:28px;font-weight:700;">{{ success_rate }}%</div>
-        <div style="font-size:11px;opacity:0.7;">（不含手动输入）</div>
-    </div> -->
-    <!-- 统计卡片 -->
-<!-- <div class="stats-grid stats-grid-4" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px;"> -->
-    <!-- 原有卡片 -->
     <div class="stat-card card-primary" style="background:#4a6cf7;color:white;padding:16px 20px;border-radius:var(--radius-md);">
         <div style="font-size:13px;opacity:0.8;">📊 总记录</div>
         <div style="font-size:28px;font-weight:700;">{{ total_count }}</div>
@@ -300,6 +255,30 @@
         <button type="submit" class="btn btn-primary">🔍 筛选</button>
         <a href="{{ url_for('smart_meter.admin_records') }}" class="btn btn-secondary">↺ 重置</a>
     </form>
+</div>
+
+<!-- ===== 顶部粘性分页 ===== -->
+<div class="pagination-bar sticky-pagination">
+    <span class="page-info">共 {{ pagination.total }} 条记录，第 {{ pagination.page }}/{{ pagination.pages }} 页</span>
+    <div class="page-links">
+        {% if pagination.has_prev %}
+        <a href="{{ url_for('smart_meter.admin_records', page=pagination.prev_num, room_id=room_id, start_date=start_date, end_date=end_date, status=status_filter) }}">‹</a>
+        {% endif %}
+        {% for p in pagination.iter_pages() %}
+            {% if p %}
+                {% if p == pagination.page %}
+                    <span class="active">{{ p }}</span>
+                {% else %}
+                    <a href="{{ url_for('smart_meter.admin_records', page=p, room_id=room_id, start_date=start_date, end_date=end_date, status=status_filter) }}">{{ p }}</a>
+                {% endif %}
+            {% else %}
+                <span>…</span>
+            {% endif %}
+        {% endfor %}
+        {% if pagination.has_next %}
+        <a href="{{ url_for('smart_meter.admin_records', page=pagination.next_num, room_id=room_id, start_date=start_date, end_date=end_date, status=status_filter) }}">›</a>
+        {% endif %}
+    </div>
 </div>
 
 <!-- 记录列表 -->
@@ -386,16 +365,16 @@
                         {% endif %}
                     </td>
                     <td>
-    {% if record.photo_path %}
-    <img src="/{{ record.photo_path }}"
-         class="photo-thumb-sm"
-         onclick="showPhoto(this.src)"
-         alt="照片"
-         onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2260%22 height=%2260%22%3E%3Crect width=%2260%22 height=%2260%22 fill=%22%23f0f0f0%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22%23999%22 font-size=%2212%22%3E无%3C/text%3E%3C/svg%3E'">
-    {% else %}
-        <span style="color:var(--text-tertiary);font-size:12px;">无照片</span>
-    {% endif %}
-</td>
+                        {% if record.photo_path %}
+                        <img src="/{{ record.photo_path }}"
+                             class="photo-thumb-sm"
+                             onclick="showPhoto(this.src)"
+                             alt="照片"
+                             onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2260%22 height=%2260%22%3E%3Crect width=%2260%22 height=%2260%22 fill=%22%23f0f0f0%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22%23999%22 font-size=%2212%22%3E无%3C/text%3E%3C/svg%3E'">
+                        {% else %}
+                            <span style="color:var(--text-tertiary);font-size:12px;">无照片</span>
+                        {% endif %}
+                    </td>
                     <td>
                         <button class="btn btn-sm btn-primary" onclick="showDetail({{ record.id }})">详情</button>
                         <button class="btn btn-sm btn-warning" onclick="reRecognize({{ record.id }})">🔄 重新识别</button>
@@ -409,7 +388,7 @@
         </table>
     </div>
 
-    <!-- 分页 -->
+    <!-- 底部翻页 -->
     <div class="pagination-bar">
         <span class="page-info">共 {{ pagination.total }} 条记录，第 {{ pagination.page }}/{{ pagination.pages }} 页</span>
         <div class="page-links">
@@ -501,23 +480,6 @@ function showDetail(recordId) {
             }
 
             html += `</div>`;
-
-            if (data.history && data.history.length > 0) {
-                html += `<p><span class="label">识别历史：</span></p>`;
-                html += `<div style="max-height:200px;overflow-y:auto;border:1px solid #eee;border-radius:4px;padding:8px;">`;
-                data.history.forEach((h, idx) => {
-                    var isCurrent = h.is_current ? '⭐ ' : '';
-                    var statusIcon = h.status === 'success' ? '✅' : '❌';
-                    var statusText = h.status === 'success' ? '成功' : (h.status === 'error' ? '失败' : h.status);
-                    html += `<div style="padding:4px 0;border-bottom:1px solid #f0f0f0;font-size:12px;">
-                        ${isCurrent}${statusIcon} ${statusText} | 读数: ${h.reading_value !== null ? h.reading_value : '—'} | 
-                        模型: ${h.model_type || '未知'} | 
-                        时间: ${h.created_at ? h.created_at.replace('T', ' ').slice(0,16) : '未知'}
-                        ${h.error_msg ? ' | 错误: ' + h.error_msg : ''}
-                    </div>`;
-                });
-                html += `</div>`;
-            }
             content.innerHTML = html;
             document.getElementById('detailModal').style.display = 'flex';
         })
@@ -550,6 +512,15 @@ function closePhotoModal() {
     document.getElementById('photoModal').style.display = 'none';
 }
 
+// 点击外部关闭弹窗
+document.getElementById('detailModal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+});
+document.getElementById('photoModal').addEventListener('click', function(e) {
+    if (e.target === this) closePhotoModal();
+});
+
+// ===== 重新识别功能（异步） =====
 function reRecognize(recordId) {
     if (!confirm('确定要重新识别该记录吗？将会保存新的识别结果，历史记录可查看。')) {
         return;
@@ -618,13 +589,5 @@ function pollTaskStatus(taskId, btn) {
         });
     }, 2000); // 每2秒轮询一次
 }
-
-// 点击外部关闭弹窗
-document.getElementById('detailModal').addEventListener('click', function(e) {
-    if (e.target === this) closeModal();
-});
-document.getElementById('photoModal').addEventListener('click', function(e) {
-    if (e.target === this) closePhotoModal();
-});
 </script>
 {% endblock %}
