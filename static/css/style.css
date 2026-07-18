@@ -1233,9 +1233,25 @@ footer {
     }
 }
 
-.nav-links a.active {
+/* .nav-links a.active {
     background: rgba(255,255,255,0.2);
     border-radius: 4px;
     color: #fff;
     font-weight: 600;
+} */
+
+/* .nav-links a {
+    color: rgba(255,255,255,0.7);
 }
+
+.nav-links a.active {
+    color: rgba(255,255,255,0.7);
+    font-weight: 700;
+}
+
+.nav-links a.active {
+    background: #4A6CF7;
+    color: #fff;
+    border-radius: 6px;
+    padding: 4px 14px;
+} */
