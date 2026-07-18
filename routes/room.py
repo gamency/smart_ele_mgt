@@ -128,7 +128,7 @@ def detail(room_id):
 
         current += timedelta(days=1)
 
-    view = request.args.get('view', 'cumulative')
+    view = request.args.get('view', 'daily')
 
     return render_template('room_detail.html',
                          room=room,
