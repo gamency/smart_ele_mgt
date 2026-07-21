@@ -22,6 +22,7 @@
             <a href="{{ url_for('reconciliation.bill_history') }}" class="{% if current_endpoint == 'reconciliation.bill_history' %}active{% endif %}">账单历史</a>
             <a href="{{ url_for('smart_meter.admin_records') }}" class="{% if current_endpoint == 'smart_meter.admin_records' %}active{% endif %}">抄表记录</a>
             <a href="{{ url_for('model_config.model_config_page') }}" class="{% if current_endpoint == 'model_config.model_config_page' %}active{% endif %}">模型配置</a>
+            <a href="{{ url_for('water_meter.index') }}" class="{% if request.endpoint and request.endpoint.startswith('water_meter') %}active{% endif %}">💧 水表</a>
         </div>
     </nav>
 

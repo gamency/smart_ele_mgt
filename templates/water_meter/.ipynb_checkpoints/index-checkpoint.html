@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}水表管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>💧 水表管理</h1>
+    <p class="subtitle">冷水/热水 统一管理</p>
+</div>
+
+<div class="stats-grid stats-grid-3">
+    <div class="stat-card card-primary">
+        <div class="card-title">📊 总水表数</div>
+        <div class="card-value">{{ total_meters }}</div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-title">✅ 正常</div>
+        <div class="card-value">{{ active_meters }}</div>
+    </div>
+    <div class="stat-card card-warning">
+        <div class="card-title">📈 本月新增</div>
+        <div class="card-value">{{ new_this_month }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <h3>快速操作</h3>
+    <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <a href="{{ url_for('water_meter.smart_photo') }}" class="btn btn-primary">📷 智能抄表</a>
+        <a href="{{ url_for('water_meter.manual_input') }}" class="btn btn-secondary">✏️ 手动录入</a>
+        <a href="{{ url_for('water_meter.meter_list') }}" class="btn btn-secondary">📋 水表列表</a>
+        <a href="{{ url_for('water_meter.reading_list') }}" class="btn btn-secondary">📈 抄表记录</a>
+    </div>
+</div>
+{% endblock %}

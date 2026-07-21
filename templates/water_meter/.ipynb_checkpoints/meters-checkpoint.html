@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}水表列表{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📋 水表列表</h1>
+    <p class="subtitle">查看所有水表</p>
+    <a href="#" class="btn btn-primary" onclick="showAddMeter()">➕ 新增水表</a>
+</div>
+
+<div class="card">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>房间</th>
+                <th>类型</th>
+                <th>表号</th>
+                <th>初始读数</th>
+                <th>当前读数</th>
+                <th>最新抄表日</th>
+                <th>单价</th>
+                <th>状态</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for meter in meters %}
+            <tr>
+                <td>{{ meter.room.name }}</td>
+                <td>{{ '❄️ 冷水' if meter.resource_type == 'cold_water' else '🔥 热水' }}</td>
+                <td>{{ meter.meter_number or '-' }}</td>
+                <td>{{ meter.initial_reading }}</td>
+                <td>{{ meter.current_reading or '-' }}</td>
+                <td>{{ meter.current_reading_date.strftime('%Y-%m-%d') if meter.current_reading_date else '-' }}</td>
+                <td>¥{{ meter.unit_price or '-' }}</td>
+                <td>
+                    {% if meter.status == 'active' %}
+                        <span class="badge badge-success">✅ 正常</span>
+                    {% elif meter.status == 'inactive' %}
+                        <span class="badge badge-secondary">⏸️ 停用</span>
+                    {% else %}
+                        <span class="badge badge-warning">🔄 已换</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <button class="btn btn-sm btn-secondary" onclick="editMeter({{ meter.id }})">编辑</button>
+                    <button class="btn btn-sm btn-warning" onclick="replaceMeter({{ meter.id }})">换表</button>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
