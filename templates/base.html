@@ -26,6 +26,7 @@
             <a href="{{ url_for('tenancy.index') }}" class="{% if request.endpoint and request.endpoint.startswith('tenancy') %}active{% endif %}">🏠 租约</a>
             <a href="{{ url_for('billing.index') }}" class="{% if request.endpoint and request.endpoint.startswith('billing') %}active{% endif %}">📋 账单</a>
             <a href="{{ url_for('financial.index') }}" class="{% if request.endpoint and request.endpoint.startswith('financial') %}active{% endif %}">📊 财务对账</a>
+            <a href="{{ url_for('expenses.public_index') }}" class="{% if request.endpoint and request.endpoint.startswith('expenses') %}active{% endif %}">📋 支出</a>
         </div>
     </nav>
 

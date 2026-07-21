@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+
+{% block title %}维修费{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🔧 维修费管理</h1>
+    <p class="subtitle">记录房屋维修费用</p>
+    <a href="{{ url_for('expenses.repair_create') }}" class="btn btn-primary">➕ 新增维修费</a>
+</div>
+
+<div class="filter-bar">
+    <form method="get" style="display:contents;">
+        <div class="form-group">
+            <label>房间</label>
+            <select name="room_id">
+                <option value="">全部</option>
+                {% for room in rooms %}
+                <option value="{{ room.id }}" {% if room_id == room.id %}selected{% endif %}>{{ room.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>年份</label>
+            <input type="number" name="year" value="{{ year }}" style="width:80px;">
+        </div>
+        <div class="form-group">
+            <label>月份</label>
+            <input type="number" name="month" value="{{ month }}" style="width:60px;" min="1" max="12">
+        </div>
+        <button type="submit" class="btn btn-primary">🔍 筛选</button>
+        <a href="{{ url_for('expenses.repair_index') }}" class="btn btn-secondary">↺ 重置</a>
+    </form>
+</div>
+
+<div class="stats-grid stats-grid-3">
+    <div class="stat-card card-primary">
+        <div class="card-title">合计</div>
+        <div class="card-value">¥{{ "%.2f"|format(total) }}</div>
+    </div>
+    <div class="stat-card card-danger">
+        <div class="card-title">房东承担</div>
+        <div class="card-value">¥{{ "%.2f"|format(landlord_total) }}</div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-title">租客承担</div>
+        <div class="card-value">¥{{ "%.2f"|format(tenant_total) }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <table class="data-table">
+        <thead>
+            <tr><th>日期</th><th>房间</th><th>项目</th><th>金额</th><th>承担方</th><th>维修师傅</th><th>备注</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+            {% for e in expenses %}
+            <tr>
+                <td>{{ e.repair_date.strftime('%Y-%m-%d') }}</td>
+                <td>{{ e.room.name if e.room else '-' }}</td>
+                <td>{{ e.repair_item }}</td>
+                <td>¥{{ "%.2f"|format(e.amount) }}</td>
+                <td>{{ '房东' if e.cost_owner == 'landlord' else '租客' }}</td>
+                <td>{{ e.repair_person or '-' }}</td>
+                <td>{{ e.note or '-' }}</td>
+                <td>
+                    <form method="post" action="{{ url_for('expenses.repair_delete', expense_id=e.id) }}" style="display:inline;" onsubmit="return confirm('确认删除？')">
+                        <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" style="text-align:center;color:#999;">暂无记录</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

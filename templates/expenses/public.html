@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block title %}公共支出{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📋 公共支出</h1>
+    <p class="subtitle">电梯维保、网络费、公共水电等</p>
+    <a href="{{ url_for('expenses.public_create') }}" class="btn btn-primary">➕ 新增支出</a>
+</div>
+
+<div class="filter-bar">
+    <form method="get" style="display:contents;">
+        <div class="form-group">
+            <label>年份</label>
+            <input type="number" name="year" value="{{ year }}" style="width:80px;">
+        </div>
+        <div class="form-group">
+            <label>月份</label>
+            <input type="number" name="month" value="{{ month }}" style="width:60px;" min="1" max="12">
+        </div>
+        <button type="submit" class="btn btn-primary">🔍 筛选</button>
+        <a href="{{ url_for('expenses.public_index') }}" class="btn btn-secondary">↺ 重置</a>
+    </form>
+</div>
+
+<div class="stats-grid stats-grid-3">
+    <div class="stat-card card-primary">
+        <div class="card-title">合计</div>
+        <div class="card-value">¥{{ "%.2f"|format(total) }}</div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-title">本月</div>
+        <div class="card-value">¥{{ "%.2f"|format(expenses|selectattr('expense_date', 'ge', now.replace(day=1).date())|sum(attribute='amount')) }}</div>
+    </div>
+    <div class="stat-card card-warning">
+        <div class="card-title">记录数</div>
+        <div class="card-value">{{ expenses|length }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <table class="data-table">
+        <thead>
+            <tr><th>日期</th><th>类型</th><th>金额</th><th>备注</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+            {% for e in expenses %}
+            <tr>
+                <td>{{ e.expense_date.strftime('%Y-%m-%d') }}</td>
+                <td>
+                    {% if e.expense_type == 'elevator_maintenance' %}🔧 电梯维保
+                    {% elif e.expense_type == 'network' %}🌐 网络费
+                    {% elif e.expense_type == 'public_water' %}💧 公共水费
+                    {% elif e.expense_type == 'public_electric' %}⚡ 公共电费
+                    {% else %}📝 其他{% endif %}
+                </td>
+                <td>¥{{ "%.2f"|format(e.amount) }}</td>
+                <td>{{ e.note or '-' }}</td>
+                <td><button class="btn btn-sm btn-danger" onclick="if(confirm('确认删除？')){fetch('/expenses/public/{{ e.id }}/delete',{method:'POST'}).then(()=>location.reload());}">删除</button></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" style="text-align:center;color:#999;">暂无记录</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

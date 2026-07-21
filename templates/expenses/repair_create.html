@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}新增维修费{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>➕ 新增维修费</h1>
+</div>
+
+<div class="card" style="max-width:500px;margin:0 auto;">
+    <form method="post">
+        <div class="form-group">
+            <label>房间</label>
+            <select name="room_id" class="form-control">
+                <option value="">不限</option>
+                {% for room in rooms %}
+                <option value="{{ room.id }}">{{ room.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>租客姓名</label>
+            <input type="text" name="tenant_name" class="form-control" placeholder="可选">
+        </div>
+        <div class="form-group">
+            <label>维修项目</label>
+            <input type="text" name="repair_item" class="form-control" required>
+        </div>
+        <div class="form-group">
+            <label>金额（元）</label>
+            <input type="number" name="amount" step="0.01" class="form-control" required>
+        </div>
+        <div class="form-group">
+            <label>承担方</label>
+            <select name="cost_owner" class="form-control">
+                <option value="landlord">房东</option>
+                <option value="tenant">租客</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>日期</label>
+            <input type="date" name="repair_date" class="form-control" value="{{ now.strftime('%Y-%m-%d') }}" required>
+        </div>
+        <div class="form-group">
+            <label>维修师傅</label>
+            <input type="text" name="repair_person" class="form-control" placeholder="可选">
+        </div>
+        <div class="form-group">
+            <label>备注</label>
+            <textarea name="note" class="form-control" rows="2"></textarea>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">💾 保存</button>
+            <a href="{{ url_for('expenses.repair_index') }}" class="btn btn-secondary">取消</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
