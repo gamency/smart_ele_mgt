@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+
+{% block title %}财务对账总览{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📊 财务对账总览</h1>
+    <p class="subtitle">应收 vs 实收 缺口分析</p>
+</div>
+
+<div class="filter-bar">
+    <form id="filterForm" style="display:contents;">
+        <div class="form-group">
+            <label>年份</label>
+            <select name="year" id="yearSelect">
+                {% for y in range(2024, 2027) %}
+                <option value="{{ y }}" {% if y == now.year %}selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>月份（留空为全年）</label>
+            <select name="month" id="monthSelect">
+                <option value="">全年</option>
+                {% for m in range(1, 13) %}
+                <option value="{{ m }}" {% if m == now.month %}selected{% endif %}>{{ m }}月</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">🔍 查询</button>
+        <a href="{{ url_for('financial.index') }}" class="btn btn-secondary">↺ 重置</a>
+    </form>
+</div>
+
+<!-- 汇总卡片 -->
+<div id="summaryCards">
+    <div class="stats-grid stats-grid-3">
+        <div class="stat-card card-primary">
+            <div class="card-title">应收合计</div>
+            <div class="card-value" id="totalReceivable">--</div>
+        </div>
+        <div class="stat-card card-success">
+            <div class="card-title">实收合计</div>
+            <div class="card-value" id="totalReceived">--</div>
+        </div>
+        <div class="stat-card card-danger" id="gapCard">
+            <div class="card-title">缺口</div>
+            <div class="card-value" id="totalGap">--</div>
+            <div class="card-desc" id="overdueCount"></div>
+        </div>
+    </div>
+</div>
+
+<!-- 趋势图 -->
+<div class="card">
+    <h3>📈 月度趋势</h3>
+    <div style="position:relative; height:300px;">
+        <canvas id="trendChart"></canvas>
+    </div>
+</div>
+
+<!-- 房间缺口明细 -->
+<div class="card">
+    <h3>📋 各房间缺口明细</h3>
+    <div style="overflow-x:auto;">
+        <table class="data-table" id="roomTable">
+            <thead>
+                <tr>
+                    <th>房间</th>
+                    <th>应收</th>
+                    <th>实收</th>
+                    <th>缺口</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="roomTableBody">
+                <tr><td colspan="6" style="text-align:center;color:#999;">加载中...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 逾期账单明细 -->
+<div class="card">
+    <h3>🔴 逾期未收账单</h3>
+    <div style="overflow-x:auto;">
+        <table class="data-table" id="overdueTable">
+            <thead>
+                <tr>
+                    <th>房间</th>
+                    <th>月份</th>
+                    <th>合计</th>
+                    <th>已收</th>
+                    <th>缺口</th>
+                    <th>逾期天数</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="overdueTableBody">
+                <tr><td colspan="7" style="text-align:center;color:#999;">加载中...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+let trendChart = null;
+
+document.getElementById('filterForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    loadData();
+});
+
+function loadData() {
+    const year = document.getElementById('yearSelect').value;
+    const month = document.getElementById('monthSelect').value;
+    const url = `/financial/api/overview?year=${year}${month ? '&month=' + month : ''}`;
+    
+    fetch(url)
+        .then(r => r.json())
+        .then(data => {
+            // 更新汇总卡片
+            document.getElementById('totalReceivable').textContent = '¥' + data.total_receivable.toFixed(2);
+            document.getElementById('totalReceived').textContent = '¥' + data.total_received.toFixed(2);
+            document.getElementById('totalGap').textContent = '¥' + data.gap.toFixed(2);
+            document.getElementById('overdueCount').textContent = '逾期 ' + data.overdue_count + ' 条';
+            
+            // 缺口卡片颜色
+            const gapCard = document.getElementById('gapCard');
+            if (data.gap > 0) {
+                gapCard.className = 'stat-card card-danger';
+            } else {
+                gapCard.className = 'stat-card card-success';
+            }
+            
+            // 更新房间表格
+            const tbody = document.getElementById('roomTableBody');
+            if (data.room_details.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#999;">暂无数据</td></tr>';
+            } else {
+                tbody.innerHTML = data.room_details.map(r => `
+                    <tr>
+                        <td><strong>${r.room_name}</strong></td>
+                        <td>¥${r.total_receivable.toFixed(2)}</td>
+                        <td>¥${r.total_received.toFixed(2)}</td>
+                        <td class="${r.gap > 0 ? 'text-danger' : 'text-success'}">¥${r.gap.toFixed(2)}</td>
+                        <td>${r.gap > 0 ? '<span class="badge badge-danger">有缺口</span>' : '<span class="badge badge-success">已结清</span>'}</td>
+                        <td><a href="#" class="btn btn-sm btn-primary" onclick="loadBreakdown(${r.room_id})">查看明细</a></td>
+                    </tr>
+                `).join('');
+            }
+            
+            // 更新趋势图
+            updateTrendChart(data.trend);
+            
+            // 加载逾期明细
+            loadOverdue();
+        })
+        .catch(err => console.error(err));
+}
+
+function updateTrendChart(trend) {
+    const ctx = document.getElementById('trendChart').getContext('2d');
+    if (trendChart) {
+        trendChart.destroy();
+    }
+    if (trend.length === 0) {
+        document.getElementById('trendChart').parentElement.innerHTML = '<div style="text-align:center;padding:40px 0;color:#999;">暂无趋势数据</div>';
+        return;
+    }
+    trendChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: trend.map(t => t.month),
+            datasets: [
+                {
+                    label: '应收',
+                    data: trend.map(t => t.receivable),
+                    borderColor: 'rgb(52, 152, 219)',
+                    backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                    fill: true
+                },
+                {
+                    label: '实收',
+                    data: trend.map(t => t.received),
+                    borderColor: 'rgb(46, 204, 113)',
+                    backgroundColor: 'rgba(46, 204, 113, 0.1)',
+                    fill: true
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'bottom' }
+            },
+            scales: {
+                y: { beginAtZero: true }
+            }
+        }
+    });
+}
+
+function loadOverdue() {
+    const url = '/financial/api/breakdown';
+    fetch(url)
+        .then(r => r.json())
+        .then(data => {
+            const tbody = document.getElementById('overdueTableBody');
+            if (data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#999;">🎉 没有逾期账单</td></tr>';
+                return;
+            }
+            tbody.innerHTML = data.map(b => `
+                <tr>
+                    <td><strong>${b.room_name}</strong></td>
+                    <td>${b.bill_month}</td>
+                    <td>¥${b.total_amount.toFixed(2)}</td>
+                    <td>¥${b.paid.toFixed(2)}</td>
+                    <td class="text-danger">¥${b.gap.toFixed(2)}</td>
+                    <td>${b.days_overdue > 0 ? b.days_overdue + ' 天' : '-'}</td>
+                    <td><a href="#" class="btn btn-sm btn-primary" onclick="alert('待实现：标记已收')">标记已收</a></td>
+                </tr>
+            `).join('');
+        })
+        .catch(err => console.error(err));
+}
+
+function loadBreakdown(roomId) {
+    // 跳转到房间详情或弹出明细
+    alert(`查看房间 ${roomId} 的详细缺口（待实现跳转）`);
+}
+
+// 初始加载
+document.addEventListener('DOMContentLoaded', loadData);
+</script>
+{% endblock %}

@@ -25,6 +25,7 @@
             <a href="{{ url_for('water_meter.index') }}" class="{% if request.endpoint and request.endpoint.startswith('water_meter') %}active{% endif %}">💧 水表</a>
             <a href="{{ url_for('tenancy.index') }}" class="{% if request.endpoint and request.endpoint.startswith('tenancy') %}active{% endif %}">🏠 租约</a>
             <a href="{{ url_for('billing.index') }}" class="{% if request.endpoint and request.endpoint.startswith('billing') %}active{% endif %}">📋 账单</a>
+            <a href="{{ url_for('financial.index') }}" class="{% if request.endpoint and request.endpoint.startswith('financial') %}active{% endif %}">📊 财务对账</a>
         </div>
     </nav>
 
