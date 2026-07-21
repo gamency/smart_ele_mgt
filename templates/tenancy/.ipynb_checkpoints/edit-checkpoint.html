@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}编辑租约{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>✏️ 编辑租约</h1>
+    <p class="subtitle">{{ tenancy.room.name }} - {{ tenancy.tenant_name or '未命名租客' }}</p>
+</div>
+
+<div class="card" style="max-width: 600px; margin: 0 auto;">
+    <form method="post" action="{{ url_for('tenancy.update', tenancy_id=tenancy.id) }}">
+        <div class="form-group">
+            <label>租客姓名</label>
+            <input type="text" name="tenant_name" class="form-control" value="{{ tenancy.tenant_name or '' }}" required>
+        </div>
+
+        <div class="form-group">
+            <label>租客电话</label>
+            <input type="text" name="tenant_phone" class="form-control" value="{{ tenancy.tenant_phone or '' }}">
+        </div>
+
+        <div class="form-group">
+            <label>起始日期</label>
+            <input type="date" name="start_date" class="form-control" value="{{ tenancy.start_date.strftime('%Y-%m-%d') }}" required>
+        </div>
+
+        <div class="form-group">
+            <label>结束日期（留空表示进行中）</label>
+            <input type="date" name="end_date" class="form-control" value="{{ tenancy.end_date.strftime('%Y-%m-%d') if tenancy.end_date else '' }}">
+        </div>
+
+        <div class="form-group">
+            <label>月租金（元）</label>
+            <input type="number" name="monthly_rent" step="0.01" class="form-control" value="{{ tenancy.monthly_rent }}" required>
+        </div>
+
+        <div class="form-group">
+            <label>押金（元）</label>
+            <input type="number" name="deposit" step="0.01" class="form-control" value="{{ tenancy.deposit or '' }}">
+        </div>
+
+        <div class="form-group">
+            <label>出账模式</label>
+            <select name="billing_mode" class="form-control">
+                <option value="monthly" {% if tenancy.billing_mode == 'monthly' %}selected{% endif %}>自然月</option>
+                <option value="term" {% if tenancy.billing_mode == 'term' %}selected{% endif %}>租期周期</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>备注</label>
+            <textarea name="note" class="form-control" rows="2">{{ tenancy.note or '' }}</textarea>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">💾 更新租约</button>
+            <a href="{{ url_for('tenancy.detail', tenancy_id=tenancy.id) }}" class="btn btn-secondary">取消</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

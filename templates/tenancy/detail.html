@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}租约详情{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📋 租约详情</h1>
+    <p class="subtitle">{{ tenancy.room.name }} - {{ tenancy.tenant_name or '未命名租客' }}</p>
+</div>
+
+<div class="stats-grid stats-grid-3">
+    <div class="stat-card card-primary">
+        <div class="card-title">月租金</div>
+        <div class="card-value">¥{{ "%.2f"|format(tenancy.monthly_rent) }}</div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-title">押金</div>
+        <div class="card-value">¥{{ "%.2f"|format(tenancy.deposit or 0) }}</div>
+    </div>
+    <div class="stat-card card-warning">
+        <div class="card-title">状态</div>
+        <div class="card-value" style="font-size:20px;">
+            {% if tenancy.status == 'active' %}✅ 进行中
+            {% elif tenancy.status == 'ended' %}已结束
+            {% else %}⏳ 待生效{% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h3>📋 基本信息</h3>
+    <table class="data-table">
+        <tr><td style="width:120px;font-weight:600;">房间</td><td>{{ tenancy.room.name }}</td></tr>
+        <tr><td style="font-weight:600;">租客</td><td>{{ tenancy.tenant_name or '-' }}</td></tr>
+        <tr><td style="font-weight:600;">电话</td><td>{{ tenancy.tenant_phone or '-' }}</td></tr>
+        <tr><td style="font-weight:600;">租期</td><td>{{ tenancy.start_date.strftime('%Y-%m-%d') }} ~ {% if tenancy.end_date %}{{ tenancy.end_date.strftime('%Y-%m-%d') }}{% else %}进行中{% endif %}</td></tr>
+        <tr><td style="font-weight:600;">月租金</td><td>¥{{ "%.2f"|format(tenancy.monthly_rent) }}</td></tr>
+        <tr><td style="font-weight:600;">押金</td><td>¥{{ "%.2f"|format(tenancy.deposit or 0) }}</td></tr>
+        <tr><td style="font-weight:600;">出账模式</td><td>{{ '自然月' if tenancy.billing_mode == 'monthly' else '租期周期' }}</td></tr>
+        <tr><td style="font-weight:600;">备注</td><td>{{ tenancy.note or '-' }}</td></tr>
+    </table>
+</div>
+
+<div class="card">
+    <h3>📊 收租记录</h3>
+    <table class="data-table">
+        <thead>
+            <tr><th>周期</th><th>应收</th><th>实收</th><th>状态</th></tr>
+        </thead>
+        <tbody>
+            {% for bill in tenancy.rent_bills|sort(attribute='period_start', reverse=True) %}
+            <tr>
+                <td>{{ bill.period_start.strftime('%Y-%m-%d') }} ~ {{ bill.period_end.strftime('%Y-%m-%d') }}</td>
+                <td>¥{{ "%.2f"|format(bill.total_amount) }}</td>
+                <td>
+                    {% set paid = bill.payment_records|sum(attribute='amount') %}
+                    ¥{{ "%.2f"|format(paid) }}
+                </td>
+                <td>
+                    {% if bill.status == 'paid' %}<span class="badge badge-success">已收</span>
+                    {% elif bill.status == 'partial' %}<span class="badge badge-warning">部分</span>
+                    {% else %}<span class="badge badge-danger">未收</span>{% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" style="text-align:center;color:#999;">暂无收租记录</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="form-actions">
+    <a href="{{ url_for('tenancy.index') }}" class="btn btn-secondary">← 返回列表</a>
+    <a href="{{ url_for('tenancy.edit', tenancy_id=tenancy.id) }}" class="btn btn-primary">✏️ 编辑</a>
+    {% if tenancy.status == 'active' %}
+    <a href="{{ url_for('tenancy.end', tenancy_id=tenancy.id) }}" class="btn btn-warning" onclick="return confirm('确认终止该租约？')">终止租约</a>
+    {% endif %}
+</div>
+{% endblock %}

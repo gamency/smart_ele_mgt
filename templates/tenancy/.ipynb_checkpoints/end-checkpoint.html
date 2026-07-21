@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}终止租约{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>⏹️ 终止租约</h1>
+    <p class="subtitle">{{ tenancy.room.name }} - {{ tenancy.tenant_name or '未命名租客' }}</p>
+</div>
+
+<div class="card" style="max-width: 500px; margin: 0 auto;">
+    <form method="post">
+        <div class="form-group">
+            <label>租约信息</label>
+            <p><strong>租客：</strong>{{ tenancy.tenant_name }}</p>
+            <p><strong>租期：</strong>{{ tenancy.start_date.strftime('%Y-%m-%d') }} ~ 至今</p>
+            <p><strong>月租金：</strong>¥{{ "%.2f"|format(tenancy.monthly_rent) }}</p>
+        </div>
+        <div class="form-group">
+            <label>终止日期</label>
+            <input type="date" name="end_date" class="form-control" value="{{ today.strftime('%Y-%m-%d') }}" required>
+            <small class="text-muted">系统将自动计算截至该日的水电费和租金</small>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-danger">确认终止</button>
+            <a href="{{ url_for('tenancy.detail', tenancy_id=tenancy.id) }}" class="btn btn-secondary">取消</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
