@@ -32,18 +32,30 @@ def store():
     room_id = request.form.get('room_id', type=int)
     tenant_name = request.form.get('tenant_name')
     tenant_phone = request.form.get('tenant_phone')
-    start_date = datetime.strptime(request.form.get('start_date'), '%Y-%m-%d').date()
-    end_date = request.form.get('end_date')
-    if end_date:
-        end_date = datetime.strptime(end_date, '%Y-%m-%d').date()
+    start_date_str = request.form.get('start_date')
+    end_date_str = request.form.get('end_date')
     monthly_rent = request.form.get('monthly_rent', type=float)
-    deposit = request.form.get('deposit', type=float)
+    deposit_str = request.form.get('deposit')
     billing_mode = request.form.get('billing_mode', 'monthly')
     note = request.form.get('note')
 
-    if not all([room_id, tenant_name, start_date, monthly_rent]):
+    if not all([room_id, tenant_name, start_date_str, monthly_rent]):
         flash('请填写完整信息', 'danger')
         return redirect(url_for('tenancy.create'))
+
+    start_date = datetime.strptime(start_date_str, '%Y-%m-%d').date()
+    
+    # 处理结束日期
+    if end_date_str and end_date_str.strip():
+        end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date()
+    else:
+        end_date = None
+    
+    # 处理押金
+    if deposit_str and deposit_str.strip():
+        deposit = float(deposit_str)
+    else:
+        deposit = None
 
     tenancy = TenancyRecord(
         room_id=room_id,
@@ -86,11 +98,27 @@ def update(tenancy_id):
     
     tenancy.tenant_name = request.form.get('tenant_name')
     tenancy.tenant_phone = request.form.get('tenant_phone')
-    tenancy.start_date = datetime.strptime(request.form.get('start_date'), '%Y-%m-%d').date()
-    end_date = request.form.get('end_date')
-    tenancy.end_date = datetime.strptime(end_date, '%Y-%m-%d').date() if end_date else None
-    tenancy.monthly_rent = request.form.get('monthly_rent', type=float)
-    tenancy.deposit = request.form.get('deposit', type=float)
+    
+    start_date_str = request.form.get('start_date')
+    if start_date_str:
+        tenancy.start_date = datetime.strptime(start_date_str, '%Y-%m-%d').date()
+    
+    end_date_str = request.form.get('end_date')
+    if end_date_str and end_date_str.strip():
+        tenancy.end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date()
+    else:
+        tenancy.end_date = None
+    
+    monthly_rent = request.form.get('monthly_rent', type=float)
+    if monthly_rent is not None:
+        tenancy.monthly_rent = monthly_rent
+    
+    deposit_str = request.form.get('deposit')
+    if deposit_str and deposit_str.strip():
+        tenancy.deposit = float(deposit_str)
+    else:
+        tenancy.deposit = None
+    
     tenancy.billing_mode = request.form.get('billing_mode', 'monthly')
     tenancy.note = request.form.get('note')
     tenancy.updated_at = datetime.now()
