@@ -49,6 +49,7 @@ class MeterReading(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
     updated_by = db.Column(db.String(50), default='system')
+    confidence = db.Column(db.Float)
     
     # ===== 新增字段 =====
     resource_type = db.Column(db.String(20), default='electric')  # electric / cold_water / hot_water

@@ -45,13 +45,11 @@ def store():
 
     start_date = datetime.strptime(start_date_str, '%Y-%m-%d').date()
     
-    # 处理结束日期
     if end_date_str and end_date_str.strip():
         end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date()
     else:
         end_date = None
     
-    # 处理押金
     if deposit_str and deposit_str.strip():
         deposit = float(deposit_str)
     else:
@@ -125,7 +123,7 @@ def update(tenancy_id):
 
     db.session.commit()
     flash('租约已更新', 'success')
-    return redirect(url_for('tenancy.detail', tenancy_id=tenancy_id))
+    return redirect(url_for('tenancy.detail', tenancy_id=tenancy.id))
 
 
 @bp.route('/<int:tenancy_id>/end', methods=['GET', 'POST'])
@@ -134,14 +132,17 @@ def end(tenancy_id):
     tenancy = TenancyRecord.query.get_or_404(tenancy_id)
     
     if request.method == 'POST':
-        # 结算水电和租金
-        end_date = datetime.strptime(request.form.get('end_date'), '%Y-%m-%d').date()
-        tenancy.end_date = end_date
-        tenancy.status = 'ended'
-        tenancy.updated_at = datetime.now()
-        
-        # TODO: 自动生成退租结算单
-        flash('租约已终止', 'success')
-        return redirect(url_for('tenancy.detail', tenancy_id=tenancy.id))
+        end_date_str = request.form.get('end_date')
+        if end_date_str:
+            end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date()
+            tenancy.end_date = end_date
+            tenancy.status = 'ended'
+            tenancy.updated_at = datetime.now()
+            db.session.commit()
+            flash('租约已终止', 'success')
+            return redirect(url_for('tenancy.detail', tenancy_id=tenancy.id))
+        else:
+            flash('请选择终止日期', 'danger')
+            return render_template('tenancy/end.html', tenancy=tenancy, today=datetime.now().date())
     
-    return render_template('tenancy/end.html', tenancy=tenancy)
+    return render_template('tenancy/end.html', tenancy=tenancy, today=datetime.now().date())
