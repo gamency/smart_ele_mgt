@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}账单详情{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📋 账单详情</h1>
+    <p class="subtitle">{{ bill.room.name }} - {{ bill.bill_month }}</p>
+</div>
+
+<div class="stats-grid stats-grid-3">
+    <div class="stat-card card-primary">
+        <div class="card-title">总金额</div>
+        <div class="card-value">¥{{ "%.2f"|format(bill.total_amount) }}</div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-title">状态</div>
+        <div class="card-value" style="font-size:20px;">
+            {% if bill.status == 'paid' %}✅ 已收
+            {% elif bill.status == 'partial' %}🟡 部分
+            {% else %}🔴 未收{% endif %}
+        </div>
+    </div>
+    <div class="stat-card card-info">
+        <div class="card-title">租客</div>
+        <div class="card-value" style="font-size:20px;">{{ bill.tenancy.tenant_name if bill.tenancy else '无' }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <h3>📊 费用明细</h3>
+    <table class="data-table">
+        <tr><td style="width:150px;font-weight:600;">房租</td><td>¥{{ "%.2f"|format(bill.rent_amount) }}</td></tr>
+        <tr><td style="font-weight:600;">电费</td><td>¥{{ "%.2f"|format(bill.electricity_amount) }}</td></tr>
+        <tr><td style="font-weight:600;">冷水费</td><td>¥{{ "%.2f"|format(bill.cold_water_amount) }}</td></tr>
+        <tr><td style="font-weight:600;">热水费</td><td>¥{{ "%.2f"|format(bill.hot_water_amount) }}</td></tr>
+        <tr><td style="font-weight:600;">公共分摊</td><td>¥{{ "%.2f"|format(bill.public_share_amount) }}</td></tr>
+        <tr><td style="font-weight:600;font-size:18px;">合计</td><td><strong>¥{{ "%.2f"|format(bill.total_amount) }}</strong></td></tr>
+    </table>
+</div>
+
+<div class="card">
+    <h3>💰 收款记录</h3>
+    <table class="data-table">
+        <thead>
+            <tr><th>金额</th><th>收款日期</th><th>方式</th><th>备注</th></tr>
+        </thead>
+        <tbody>
+            {% for payment in bill.payment_records %}
+            <tr>
+                <td>¥{{ "%.2f"|format(payment.amount) }}</td>
+                <td>{{ payment.payment_date.strftime('%Y-%m-%d') if payment.payment_date else '-' }}</td>
+                <td>{{ payment.payment_method or '手动' }}</td>
+                <td>{{ payment.note or '' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" style="text-align:center;color:#999;">暂无收款记录</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="form-actions">
+    <a href="{{ url_for('billing.index', year=bill.bill_month.split('-')[0]|int, month=bill.bill_month.split('-')[1]|int) }}" class="btn btn-secondary">← 返回列表</a>
+    {% if bill.status != 'paid' %}
+    <form method="post" action="{{ url_for('billing.mark_paid', bill_id=bill.id) }}" style="display:inline;" onsubmit="return confirm('确认标记为已收？')">
+        <button type="submit" class="btn btn-success">✅ 标记已收</button>
+    </form>
+    <form method="post" action="{{ url_for('billing.partial_paid', bill_id=bill.id) }}" style="display:inline;" onsubmit="return confirm('确认部分收款？')">
+        <input type="number" name="amount" step="0.01" placeholder="部分金额" style="width:120px; padding:6px; border:1px solid #ddd; border-radius:4px;">
+        <button type="submit" class="btn btn-warning">部分收款</button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}生成账单{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📊 生成月度账单</h1>
+    <p class="subtitle">为指定房间或所有房间生成某月账单</p>
+</div>
+
+<div class="card" style="max-width:500px;margin:0 auto;">
+    <form method="post">
+        <div class="form-group">
+            <label>年份</label>
+            <select name="year" class="form-control">
+                {% for y in range(today.year-1, today.year+2) %}
+                <option value="{{ y }}" {% if y == today.year %}selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>月份</label>
+            <select name="month" class="form-control">
+                {% for m in range(1, 13) %}
+                <option value="{{ m }}" {% if m == today.month %}selected{% endif %}>{{ m }}月</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>房间（留空为所有房间）</label>
+            <select name="room_id" class="form-control">
+                <option value="">所有房间</option>
+                {% for room in rooms %}
+                <option value="{{ room.id }}">{{ room.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">📊 生成账单</button>
+            <a href="{{ url_for('billing.index') }}" class="btn btn-secondary">取消</a>
+        </div>
+    </form>
+</div>
+
+<div class="card" style="margin-top:20px;">
+    <h3>💡 说明</h3>
+    <ul>
+        <li>账单基于该月份有效租约和抄表数据自动计算</li>
+        <li>房租按实际租用天数折算（如月中入住/退租）</li>
+        <li>水电费基于该月内抄表记录差值计算</li>
+        <li>已存在的账单不会重复生成</li>
+    </ul>
+</div>
+{% endblock %}

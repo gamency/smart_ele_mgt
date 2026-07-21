@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}账单管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📋 账单管理</h1>
+    <p class="subtitle">查看每月账单</p>
+</div>
+
+<div class="filter-bar">
+    <form method="get" style="display:contents;">
+        <div class="form-group">
+            <label>年份</label>
+            <select name="year">
+                {% for y in range(2024, 2027) %}
+                <option value="{{ y }}" {% if year == y %}selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>月份</label>
+            <select name="month">
+                {% for m in range(1, 13) %}
+                <option value="{{ m }}" {% if month == m %}selected{% endif %}>{{ m }}月</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>房间</label>
+            <select name="room_id">
+                <option value="">全部</option>
+                {% for room in rooms %}
+                <option value="{{ room.id }}" {% if room_id == room.id %}selected{% endif %}>{{ room.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">🔍 查看</button>
+        <a href="{{ url_for('billing.index') }}" class="btn btn-secondary">↺ 重置</a>
+    </form>
+</div>
+
+<div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+        <h3>{{ year }}年{{ month }}月 账单</h3>
+        <form method="post" action="{{ url_for('billing.generate') }}" style="display:inline;">
+            <input type="hidden" name="year" value="{{ year }}">
+            <input type="hidden" name="month" value="{{ month }}">
+            <button type="submit" class="btn btn-primary">🔄 生成/刷新账单</button>
+        </form>
+    </div>
+    
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>房间</th>
+                <th>租客</th>
+                <th>房租</th>
+                <th>电费</th>
+                <th>冷水费</th>
+                <th>热水费</th>
+                <th>公共分摊</th>
+                <th>合计</th>
+                <th>状态</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for bill in bills %}
+            <tr>
+                <td><strong>{{ bill.room.name }}</strong></td>
+                <td>{{ bill.tenancy.tenant_name if bill.tenancy else '-' }}</td>
+                <td>¥{{ "%.2f"|format(bill.rent_amount) }}</td>
+                <td>¥{{ "%.2f"|format(bill.electricity_amount) }}</td>
+                <td>¥{{ "%.2f"|format(bill.cold_water_amount) }}</td>
+                <td>¥{{ "%.2f"|format(bill.hot_water_amount) }}</td>
+                <td>¥{{ "%.2f"|format(bill.public_share_amount) }}</td>
+                <td><strong>¥{{ "%.2f"|format(bill.total_amount) }}</strong></td>
+                <td>
+                    {% if bill.status == 'paid' %}
+                        <span class="badge badge-success">已收</span>
+                    {% elif bill.status == 'partial' %}
+                        <span class="badge badge-warning">部分</span>
+                    {% else %}
+                        <span class="badge badge-danger">未收</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <a href="{{ url_for('billing.detail', bill_id=bill.id) }}" class="btn btn-sm btn-primary">详情</a>
+                    {% if bill.status != 'paid' %}
+                    <form method="post" action="{{ url_for('billing.mark_paid', bill_id=bill.id) }}" style="display:inline;" onsubmit="return confirm('确认标记为已收？')">
+                        <button type="submit" class="btn btn-sm btn-success">标记已收</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="10" style="text-align:center;color:#999;">暂无账单</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

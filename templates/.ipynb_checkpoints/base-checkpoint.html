@@ -24,6 +24,7 @@
             <a href="{{ url_for('model_config.model_config_page') }}" class="{% if current_endpoint == 'model_config.model_config_page' %}active{% endif %}">模型配置</a>
             <a href="{{ url_for('water_meter.index') }}" class="{% if request.endpoint and request.endpoint.startswith('water_meter') %}active{% endif %}">💧 水表</a>
             <a href="{{ url_for('tenancy.index') }}" class="{% if request.endpoint and request.endpoint.startswith('tenancy') %}active{% endif %}">🏠 租约</a>
+            <a href="{{ url_for('billing.index') }}" class="{% if request.endpoint and request.endpoint.startswith('billing') %}active{% endif %}">📋 账单</a>
         </div>
     </nav>
 
