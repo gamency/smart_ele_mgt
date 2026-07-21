@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from models import db, MeterReading, DailyStat, MeterPoint, MeterChange, Room, PowerCompanyDaily,SmartReading
+from models import db, MeterReading, DailyStat, MeterPoint, MeterChange, Room, PowerCompanyDaily
 
 from sqlalchemy import func, and_
 

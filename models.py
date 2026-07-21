@@ -1,7 +1,10 @@
+# models.py
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
 
 db = SQLAlchemy()
+
+# ========== 现有表（扩展） ==========
 
 class Room(db.Model):
     __tablename__ = 'rooms'
@@ -15,15 +18,20 @@ class Room(db.Model):
     status = db.Column(db.String(20), default='active')
     sort_order = db.Column(db.Integer, default=0)
     created_at = db.Column(db.DateTime, default=datetime.now)
+    
+    # ===== 新增字段 =====
+    cost_owner = db.Column(db.String(20), default='tenant')  # tenant / landlord / public
 
     readings = db.relationship('MeterReading', backref='room', lazy=True, cascade='all, delete-orphan')
     daily_stats = db.relationship('DailyStat', backref='room', lazy=True, cascade='all, delete-orphan')
     changes = db.relationship('MeterChange', backref='room', lazy=True, cascade='all, delete-orphan')
-    
-    # 在 Room 模型中增加
-    meter_type = db.Column(db.String(20), default='mechanical')  # mechanical / digital
-    last_reading = db.Column(db.Float, nullable=True)
-    last_reading_date = db.Column(db.Date, nullable=True)
+    # 新关系
+    meters = db.relationship('Meter', backref='room', lazy=True)
+    tenancy_records = db.relationship('TenancyRecord', backref='room', lazy=True)
+    rent_bills = db.relationship('RentBill', backref='room', lazy=True)
+    payment_records = db.relationship('PaymentRecord', backref='room', lazy=True)
+    deposit_records = db.relationship('DepositRecord', backref='room', lazy=True)
+    repair_expenses = db.relationship('RepairExpense', backref='room', lazy=True)
 
 class MeterPoint(db.Model):
     __tablename__ = 'meter_points'
@@ -41,24 +49,16 @@ class MeterReading(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
     updated_by = db.Column(db.String(50), default='system')
-    current_sync_log_id = db.Column(db.Integer, db.ForeignKey('smart_sync_logs.id'))
-    current_sync_log = db.relationship('SmartSyncLog', foreign_keys=[current_sync_log_id])
-
-    # room = db.relationship('Room', backref='readings')
-    current_sync_log = db.relationship('SmartSyncLog', foreign_keys=[current_sync_log_id])
-
-    # ====== 新增字段（智能抄表用） ======
-    source = db.Column(db.String(20), default='manual')   # 'manual' / 'ai'
-    photo_path = db.Column(db.String(200))                 # 照片存储路径
-    confidence = db.Column(db.Float)                       # OCR置信度
-    batch_id = db.Column(db.String(36))                    # 同步批次号
-    time_label = db.Column(db.String(20))                  # 时段标签
     
-    model_type = db.Column(db.String(20), default='ocr')
-    input_tokens = db.Column(db.Integer)
-    output_tokens = db.Column(db.Integer)
-    total_tokens = db.Column(db.Integer)
-    model_raw_text = db.Column(db.Text)
+    # ===== 新增字段 =====
+    resource_type = db.Column(db.String(20), default='electric')  # electric / cold_water / hot_water
+    meter_id = db.Column(db.Integer, db.ForeignKey('meters.id'))
+    photo_path = db.Column(db.String(200))
+    source = db.Column(db.String(20), default='manual')
+    confirmed = db.Column(db.Boolean, default=True)
+
+    # 关系
+    meter = db.relationship('Meter', backref='readings')
 
 class DailyStat(db.Model):
     __tablename__ = 'daily_stats'
@@ -72,6 +72,8 @@ class DailyStat(db.Model):
     cumulative_kwh = db.Column(db.Float, default=0)
     status = db.Column(db.String(20), default='missing')
     estimation_note = db.Column(db.String(200), default='')
+    # ===== 新增字段 =====
+    resource_type = db.Column(db.String(20), default='electric')
 
     __table_args__ = (db.UniqueConstraint('room_id', 'stat_date', name='uix_room_date'),)
 
@@ -85,20 +87,18 @@ class MeterChange(db.Model):
     reason = db.Column(db.String(200))
     created_at = db.Column(db.DateTime, default=datetime.now)
 
-# ==================== 供电局区间总账单表（增强版）====================
 class PowerCompanyBill(db.Model):
     __tablename__ = 'power_company_bills'
     id = db.Column(db.Integer, primary_key=True)
     period_start = db.Column(db.Date, nullable=False)
     period_end = db.Column(db.Date, nullable=False)
     total_kwh = db.Column(db.Float, nullable=False)
-    input_date = db.Column(db.DateTime, default=datetime.now)  # 改为 DateTime 精确到秒
+    input_date = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
-    updated_by = db.Column(db.String(50), default='system')  # 操作人
-    edit_count = db.Column(db.Integer, default=0)  # 修改次数
+    updated_by = db.Column(db.String(50), default='system')
+    edit_count = db.Column(db.Integer, default=0)
     note = db.Column(db.String(200))
 
-# ==================== 供电局每日度数表（逐日明细）====================
 class PowerCompanyDaily(db.Model):
     __tablename__ = 'power_company_daily'
     id = db.Column(db.Integer, primary_key=True)
@@ -120,6 +120,168 @@ class ChangeLog(db.Model):
     changed_by = db.Column(db.String(50))
     changed_at = db.Column(db.DateTime, default=datetime.now)
     reason = db.Column(db.String(200))
+
+
+# ========== 新增表 ==========
+
+class ResourceType(db.Model):
+    __tablename__ = 'resource_types'
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(20), unique=True, nullable=False)  # electric / cold_water / hot_water
+    name = db.Column(db.String(50), nullable=False)
+    unit = db.Column(db.String(10))  # 度 / 吨
+    default_price = db.Column(db.Float)
+    sort_order = db.Column(db.Integer, default=0)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+
+class Meter(db.Model):
+    __tablename__ = 'meters'
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
+    resource_type = db.Column(db.String(20), nullable=False)  # electric / cold_water / hot_water
+    meter_number = db.Column(db.String(50))
+    initial_reading = db.Column(db.Float, default=0)
+    current_reading = db.Column(db.Float)
+    current_reading_date = db.Column(db.Date)
+    unit_price = db.Column(db.Float)  # 可覆盖默认单价
+    status = db.Column(db.String(20), default='active')  # active / inactive / replaced
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+
+class MeterReplacement(db.Model):
+    __tablename__ = 'meter_replacements'
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
+    old_meter_id = db.Column(db.Integer, db.ForeignKey('meters.id'), nullable=False)
+    new_meter_id = db.Column(db.Integer, db.ForeignKey('meters.id'), nullable=False)
+    old_final_reading = db.Column(db.Float)
+    new_initial_reading = db.Column(db.Float)
+    replacement_date = db.Column(db.Date, nullable=False)
+    reason = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=datetime.now)
+
+class ExternalBill(db.Model):
+    __tablename__ = 'external_bills'
+    id = db.Column(db.Integer, primary_key=True)
+    resource_type = db.Column(db.String(20), nullable=False)  # electric / cold_water / hot_water
+    period_start = db.Column(db.Date, nullable=False)
+    period_end = db.Column(db.Date, nullable=False)
+    total_usage = db.Column(db.Float)
+    total_amount = db.Column(db.Float)
+    bill_date = db.Column(db.Date)
+    note = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+
+class TenancyRecord(db.Model):
+    __tablename__ = 'tenancy_records'
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
+    tenant_name = db.Column(db.String(100))
+    tenant_phone = db.Column(db.String(20))
+    start_date = db.Column(db.Date, nullable=False)
+    end_date = db.Column(db.Date)  # NULL 表示进行中
+    monthly_rent = db.Column(db.Float, nullable=False)
+    deposit = db.Column(db.Float)
+    billing_mode = db.Column(db.String(20), default='monthly')  # monthly / term
+    status = db.Column(db.String(20), default='active')  # active / ended / pending
+    note = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+
+    # 关联
+    payments = db.relationship('PaymentRecord', backref='tenancy', lazy=True)
+    rent_bills = db.relationship('RentBill', backref='tenancy', lazy=True)
+    deposits = db.relationship('DepositRecord', backref='tenancy', lazy=True)
+
+class RentBill(db.Model):
+    __tablename__ = 'rent_bills'
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
+    tenancy_id = db.Column(db.Integer, db.ForeignKey('tenancy_records.id'))
+    bill_month = db.Column(db.String(7), nullable=False)  # 2026-07
+    period_start = db.Column(db.Date, nullable=False)
+    period_end = db.Column(db.Date, nullable=False)
+    rent_amount = db.Column(db.Float, default=0)
+    electricity_amount = db.Column(db.Float, default=0)
+    cold_water_amount = db.Column(db.Float, default=0)
+    hot_water_amount = db.Column(db.Float, default=0)
+    public_share_amount = db.Column(db.Float, default=0)
+    other_amount = db.Column(db.Float, default=0)
+    total_amount = db.Column(db.Float, default=0)
+    status = db.Column(db.String(20), default='pending')  # pending / partial / paid / waived
+    generated_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+
+class PaymentRecord(db.Model):
+    __tablename__ = 'payment_records'
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
+    bill_id = db.Column(db.Integer, db.ForeignKey('rent_bills.id'))
+    tenancy_id = db.Column(db.Integer, db.ForeignKey('tenancy_records.id'))
+    amount = db.Column(db.Float, nullable=False)
+    payment_date = db.Column(db.Date)
+    payment_method = db.Column(db.String(20))  # cash / wechat / alipay / bank
+    note = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=datetime.now)
+
+class DepositRecord(db.Model):
+    __tablename__ = 'deposit_records'
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
+    tenancy_id = db.Column(db.Integer, db.ForeignKey('tenancy_records.id'), nullable=False)
+    amount = db.Column(db.Float, nullable=False)
+    received_date = db.Column(db.Date, nullable=False)
+    refund_date = db.Column(db.Date)
+    refund_amount = db.Column(db.Float)
+    deduction_note = db.Column(db.String(200))
+    status = db.Column(db.String(20), default='active')  # active / refunded / partial
+    created_at = db.Column(db.DateTime, default=datetime.now)
+
+class PublicExpense(db.Model):
+    __tablename__ = 'public_expenses'
+    id = db.Column(db.Integer, primary_key=True)
+    expense_type = db.Column(db.String(30), nullable=False)  # elevator_maintenance / network / public_water / public_electric / other
+    amount = db.Column(db.Float, nullable=False)
+    expense_date = db.Column(db.Date, nullable=False)
+    note = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+
+class RepairExpense(db.Model):
+    __tablename__ = 'repair_expenses'
+    id = db.Column(db.Integer, primary_key=True)
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'))
+    tenant_name = db.Column(db.String(100))
+    repair_item = db.Column(db.String(100), nullable=False)
+    amount = db.Column(db.Float, nullable=False)
+    cost_owner = db.Column(db.String(20), default='landlord')  # landlord / tenant
+    repair_date = db.Column(db.Date, nullable=False)
+    repair_person = db.Column(db.String(100))
+    note = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+
+class ModelVersion(db.Model):
+    __tablename__ = 'model_versions'
+    id = db.Column(db.Integer, primary_key=True)
+    model_type = db.Column(db.String(20), nullable=False)  # ocr / llm / local_yolo
+    version = db.Column(db.String(20), nullable=False)
+    description = db.Column(db.String(200))
+    is_current = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+
+class TrainingDataset(db.Model):
+    __tablename__ = 'training_dataset'
+    id = db.Column(db.Integer, primary_key=True)
+    reading_id = db.Column(db.Integer, db.ForeignKey('meter_readings.id'))
+    room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'))
+    resource_type = db.Column(db.String(20))
+    image_path = db.Column(db.String(200))
+    label_reading = db.Column(db.Float)
+    is_correct = db.Column(db.Boolean)
+    is_used_for_training = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=datetime.now)
 
 # 新建 SmartReading 模型
 class SmartReading(db.Model):
