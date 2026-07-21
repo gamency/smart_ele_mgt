@@ -190,7 +190,7 @@ def api_replace_meter(meter_id):
 
 @bp.route('/api/readings', methods=['POST'])
 def api_add_reading():
-    """手动录入水表读数"""
+    """手动录入水表读数（自动创建水表）"""
     data = request.get_json()
     room_id = data.get('room_id')
     resource_type = data.get('resource_type')
@@ -201,7 +201,7 @@ def api_add_reading():
     if not all([room_id, resource_type, reading_value, reading_date]):
         return jsonify({'error': '参数不完整'}), 400
     
-    # 查找或创建水表
+    # 查找水表
     meter = None
     if meter_id:
         meter = Meter.query.get(meter_id)
@@ -212,8 +212,20 @@ def api_add_reading():
             status='active'
         ).first()
     
+    # 如果找不到，自动创建
     if not meter:
-        return jsonify({'error': '未找到对应水表，请先创建'}), 404
+        meter = Meter(
+            room_id=room_id,
+            resource_type=resource_type,
+            meter_number=f"auto_{datetime.now().strftime('%Y%m%d%H%M%S')}",
+            initial_reading=reading_value,
+            current_reading=reading_value,
+            current_reading_date=datetime.strptime(reading_date, '%Y-%m-%d').date(),
+            unit_price=None,
+            status='active'
+        )
+        db.session.add(meter)
+        db.session.flush()  # 获取 id
     
     read_date = datetime.strptime(reading_date, '%Y-%m-%d').date()
     
@@ -221,7 +233,7 @@ def api_add_reading():
     reading = MeterReading(
         room_id=room_id,
         reading_date=read_date,
-        point_id=0,  # 水表不区分时间点
+        point_id=0,
         reading_value=reading_value,
         resource_type=resource_type,
         meter_id=meter.id,
@@ -237,7 +249,7 @@ def api_add_reading():
     meter.updated_at = datetime.now()
     
     db.session.commit()
-    return jsonify({'status': 'ok', 'id': reading.id})
+    return jsonify({'status': 'ok', 'id': reading.id, 'meter_created': True})
 
 
 @bp.route('/api/readings', methods=['GET'])

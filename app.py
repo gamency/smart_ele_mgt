@@ -27,6 +27,7 @@ def create_app():
     from routes.smart_meter import bp as smart_bp
     from routes.model_config import bp as model_config_bp
     from routes.water_meter import bp as water_meter_bp   # 新增
+    from routes.tenancy import bp as tenancy_bp
 
     
     app.register_blueprint(smart_bp)
@@ -39,6 +40,7 @@ def create_app():
     app.register_blueprint(recon_bp)  # 注册对账蓝图
     app.register_blueprint(model_config_bp)
     app.register_blueprint(water_meter_bp)   # 新增
+    app.register_blueprint(tenancy_bp)
 
     return app
 

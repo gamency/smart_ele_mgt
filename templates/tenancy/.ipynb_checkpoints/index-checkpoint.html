@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}租约管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🏠 租约管理</h1>
+    <p class="subtitle">查看和管理所有租约</p>
+    <a href="{{ url_for('tenancy.create') }}" class="btn btn-primary">➕ 新增租约</a>
+</div>
+
+<div class="card">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>房间</th>
+                <th>租客</th>
+                <th>电话</th>
+                <th>起租日</th>
+                <th>结束日</th>
+                <th>月租金</th>
+                <th>押金</th>
+                <th>状态</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for t in tenancies %}
+            <tr>
+                <td>{{ t.room.name }}</td>
+                <td>{{ t.tenant_name }}</td>
+                <td>{{ t.tenant_phone or '-' }}</td>
+                <td>{{ t.start_date.strftime('%Y-%m-%d') }}</td>
+                <td>{{ t.end_date.strftime('%Y-%m-%d') if t.end_date else '进行中' }}</td>
+                <td>¥{{ t.monthly_rent }}</td>
+                <td>¥{{ t.deposit }}</td>
+                <td>
+                    {% if t.status == 'active' %}
+                        <span class="badge badge-success">✅ 进行中</span>
+                    {% elif t.status == 'ended' %}
+                        <span class="badge badge-secondary">已终止</span>
+                    {% else %}
+                        <span class="badge badge-warning">{{ t.status }}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <a href="{{ url_for('tenancy.detail', tenancy_id=t.id) }}" class="btn btn-sm btn-primary">详情</a>
+                    <a href="{{ url_for('tenancy.edit', tenancy_id=t.id) }}" class="btn btn-sm btn-secondary">编辑</a>
+                    {% if t.status == 'active' %}
+                    <form method="post" action="{{ url_for('tenancy.terminate', tenancy_id=t.id) }}" style="display:inline;">
+                        <button type="submit" class="btn btn-sm btn-warning" onclick="return confirm('确认终止该租约？')">终止</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
