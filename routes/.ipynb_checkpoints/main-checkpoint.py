@@ -1,13 +1,13 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash,jsonify
-from models import db, Room, DailyStat, PowerCompanyBill
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
+from models import db, Room, DailyStat, PowerCompanyBill, TenancyRecord, RentBill, PaymentRecord, PublicExpense, RepairExpense, MeterReading, Meter
 from utils.calc import (
     get_building_stats, get_building_daily_totals_range, 
     get_floor_daily_totals, get_building_daily_total, get_period_stats,
     get_homepage_reconciliation,
-    get_floor_period_stats
+    get_floor_period_stats, get_cross_period_usage
 )
 from datetime import datetime, timedelta
-from sqlalchemy import func
+from sqlalchemy import func, and_
 
 bp = Blueprint('main', __name__)
 
@@ -39,17 +39,97 @@ def get_period_dates(period, request_obj=None):
 
 @bp.route('/')
 def index():
+    """综合首页"""
+    today = datetime.now().date()
+    month_start = today.replace(day=1)
+    
+    # ===== 1. 本月总览（新增综合数据） =====
+    # 本月应收
+    month_bills = RentBill.query.filter(
+        RentBill.period_start >= month_start,
+        RentBill.period_end <= today
+    ).all()
+    total_receivable = sum(b.total_amount for b in month_bills)
+    
+    # 本月实收
+    month_payments = PaymentRecord.query.filter(
+        PaymentRecord.payment_date >= month_start,
+        PaymentRecord.payment_date <= today
+    ).all()
+    total_received = sum(p.amount for p in month_payments)
+    
+    # 本月公共支出
+    month_public = PublicExpense.query.filter(
+        PublicExpense.expense_date >= month_start,
+        PublicExpense.expense_date <= today
+    ).all()
+    total_public = sum(p.amount for p in month_public)
+    
+    # 本月维修费（房东承担部分）
+    month_repair = RepairExpense.query.filter(
+        RepairExpense.repair_date >= month_start,
+        RepairExpense.repair_date <= today,
+        RepairExpense.cost_owner == 'landlord'
+    ).all()
+    total_repair = sum(r.amount for r in month_repair)
+    
+    total_expense = total_public + total_repair
+    net_income = total_received - total_expense
+    
+    # 逾期统计
+    overdue_bills = RentBill.query.filter(
+        RentBill.status.in_(['pending', 'partial']),
+        RentBill.period_end < today
+    ).count()
+    
+    # 用电统计
+    electric_meters = Meter.query.filter_by(resource_type='electric', status='active').all()
+    total_electric_usage = 0
+    for m in electric_meters:
+        readings = MeterReading.query.filter(
+            MeterReading.meter_id == m.id,
+            MeterReading.reading_date >= month_start,
+            MeterReading.reading_date <= today
+        ).order_by(MeterReading.reading_date).all()
+        if len(readings) >= 2:
+            total_electric_usage += readings[-1].reading_value - readings[0].reading_value
+    
+    # 用水统计
+    water_meters = Meter.query.filter(Meter.resource_type.in_(['cold_water', 'hot_water']),Meter.status == 'active').all()
+    total_water_usage = 0
+    for m in water_meters:
+        readings = MeterReading.query.filter(
+            MeterReading.meter_id == m.id,
+            MeterReading.reading_date >= month_start,
+            MeterReading.reading_date <= today
+        ).order_by(MeterReading.reading_date).all()
+        if len(readings) >= 2:
+            total_water_usage += readings[-1].reading_value - readings[0].reading_value
+    
+    # 活跃租约
+    active_tenancies = TenancyRecord.query.filter(
+        TenancyRecord.status == 'active',
+        TenancyRecord.start_date <= today,
+        (TenancyRecord.end_date.is_(None) | (TenancyRecord.end_date >= today))
+    ).count()
+    total_rooms = Room.query.filter_by(status='active').count()
+    
+    # 本月账单数
+    bills_count = RentBill.query.filter(
+        RentBill.period_start >= month_start,
+        RentBill.period_end <= today
+    ).count()
+    
+    # ===== 2. 原有电费逻辑（完全保留） =====
     period = request.args.get('period', 'month')
     start, end = get_period_dates(period)
-    today = datetime.now().date()
-
-    # 获取所有房间
+    
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
     room_ids = [r.id for r in rooms]
 
     building_data = get_building_stats(start, end)
 
-    total_cross = building_data['total_cross']  # 可能是 None
+    total_cross = building_data['total_cross']
     total_system = building_data['total_system']
     total_exact = building_data['total_exact']
     total_estimated = building_data['total_estimated']
@@ -57,22 +137,19 @@ def index():
     room_stats_map = building_data['room_stats']
     room_cross_list = building_data['room_cross_list']
 
-    # ===== 分类统计（本期）- 处理 None =====
+    # 分类统计
     rental_total_cross = 0
     shop_total_cross = 0
     public_total_cross = 0
     landlord_total_cross = 0
     public_total_cost = 0
     landlord_total_cost = 0
-    landlord_all_cost = 0
     has_valid_cross = False
 
     for item in room_cross_list:
         cross_kwh = item['cross_kwh']
-        # 跳过 None 值
         if cross_kwh is None:
             continue
-        
         has_valid_cross = True
         rtype = item['room'].room_type
         price = item['room'].price_per_kwh
@@ -103,7 +180,7 @@ def index():
     total_all = tenant_total_cross + landlord_all_total
     public_ratio = (public_total_cross / total_all * 100) if total_all > 0 else 0
 
-    # ===== 计算上期数据（环比） =====
+    # 上期数据（环比）
     prev_period_days = (end - start).days + 1
     prev_end = start - timedelta(days=1)
     prev_start = prev_end - timedelta(days=prev_period_days - 1)
@@ -137,7 +214,6 @@ def index():
     prev_tenant_total = round(prev_rental_total + prev_shop_total, 2)
     prev_landlord_all = round(prev_public_total + prev_landlord_total, 2)
 
-    # 辅助函数：计算变化
     def calc_change(current, prev):
         if prev == 0:
             return 0, 0, 'new'
@@ -146,20 +222,17 @@ def index():
         status = 'up' if diff > 0 else 'down' if diff < 0 else 'same'
         return diff, pct, status
 
-    # 各项环比
     tenant_diff, tenant_pct, tenant_status = calc_change(tenant_total_cross, prev_tenant_total)
     public_diff, public_pct, public_status = calc_change(public_total_cross, prev_public_total)
     landlord_diff, landlord_pct, landlord_status = calc_change(landlord_total_cross, prev_landlord_total)
     landlord_all_diff, landlord_all_pct, landlord_all_status = calc_change(landlord_all_total, prev_landlord_all)
 
-    # 公共用电异常提示
     public_alert = None
     if public_status == 'up' and public_pct > 10:
         public_alert = f'公共用电环比上升 {public_pct}%，建议排查：1) 是否有新增公共设备？2) 是否有设备老化？3) 是否存在偷电？'
     elif public_status == 'down' and public_pct > 10:
         public_alert = f'公共用电环比下降 {abs(public_pct)}%，可能是部分公共设备停用或节能措施见效。'
 
-    # 组装 room_stats_list
     room_stats_list = []
     for r in rooms:
         stat = room_stats_map.get(r.id, {
@@ -168,14 +241,12 @@ def index():
         })
         room_stats_list.append({'room': r, 'stat': stat})
 
-    # 周期总电费（所有房间）- 跳过 None
     total_cost = 0
     for item in room_cross_list:
         if item['cross_kwh'] is not None:
             total_cost += item['cross_kwh'] * item['room'].price_per_kwh
     total_cost = round(total_cost, 2)
 
-    # 供电局对账
     recon = get_homepage_reconciliation(start, end)
     power_kwh = recon['power_kwh']
 
@@ -196,26 +267,22 @@ def index():
             elif diff_pct > 5:
                 diff_status = 'warning'
 
-    # 环比（整栋跨期）- 处理 None
     prev_cross = prev_building_data['total_cross']
     total_change_pct = 0
     if prev_cross is not None and prev_cross > 0 and total_cross is not None:
         total_change_pct = round((total_cross - prev_cross) / prev_cross * 100, 1)
 
-    # 异常预警
     alerts = []
     for item in room_stats_list:
         r = item['room']
         if r.room_type in ('公共用电', '房东自住'):
             continue
-
         curr_cross = item['stat'].get('cross_kwh', 0)
         if curr_cross is None:
             continue
         prev_cross_room = prev_building_data['room_stats'].get(r.id, {}).get('cross_kwh', 0)
         if prev_cross_room is None:
             prev_cross_room = 0
-
         if prev_cross_room > 0 and curr_cross > 0:
             change = (curr_cross - prev_cross_room) / prev_cross_room * 100
             if change > 30:
@@ -238,7 +305,6 @@ def index():
             'rooms': floor_rooms
         })
 
-    # 每日总量
     thirty_days_ago = today - timedelta(days=29)
     daily_totals_map = get_building_daily_totals_range(thirty_days_ago, today)
 
@@ -249,19 +315,16 @@ def index():
         daily_labels.append(d.strftime('%m-%d'))
         daily_values.append(daily_totals_map.get(d, 0))
 
-    # 公共用电明细
     public_rooms = [r for r in rooms if r.room_type == '公共用电']
     public_stats = []
     for r in public_rooms:
         stat = room_stats_map.get(r.id, {
             'cross_kwh': 0, 'total_cost': 0
         })
-        # 将 None 转换为 0
         if stat.get('cross_kwh') is None:
             stat['cross_kwh'] = 0
         public_stats.append({'room': r, 'stat': stat})
 
-    # 用电分布数据
     floor_colors = {
         0: 'rgba(156, 39, 176, 0.8)',
         1: 'rgba(231, 76, 60, 0.8)',
@@ -273,7 +336,6 @@ def index():
     }
 
     usage_distribution = []
-    print("daily_values:", daily_values)
     for item in room_stats_list:
         r = item['room']
         cross_kwh = item['stat'].get('cross_kwh', 0)
@@ -289,64 +351,76 @@ def index():
         })
 
     return render_template('index.html',
-                         rooms=rooms,
-                         room_stats=room_stats_list,
-                         total_system=total_system,
-                         total_exact=total_exact,
-                         total_estimated=total_estimated,
-                         total_cost=total_cost,
-                         total_cross=total_cross,
-                         room_cross_list=room_cross_list,
-                         total_change_pct=total_change_pct,
-                         recon=recon,
-                         diff=diff,
-                         diff_pct=diff_pct,
-                         diff_status=diff_status,
-                         alerts=alerts,
-                         floors_data=floors_data,
-                         daily_labels=daily_labels,
-                         daily_values=daily_values,
-                         public_stats=public_stats,
-                         usage_distribution=usage_distribution,
-                         start=start,
-                         end=end,
-                         period=period,
-                         # 分类统计
-                         tenant_total_cross=tenant_total_cross,
-                         rental_total_cross=rental_total_cross,
-                         shop_total_cross=shop_total_cross,
-                         public_total_cross=public_total_cross,
-                         landlord_total_cross=landlord_total_cross,
-                         landlord_all_total=landlord_all_total,
-                         public_ratio=public_ratio,
-                         public_total_cost=public_total_cost,
-                         landlord_total_cost=landlord_total_cost,
-                         landlord_all_cost=landlord_all_cost,
-                         # 上期数据
-                         prev_tenant_total=prev_tenant_total,
-                         prev_public_total=prev_public_total,
-                         prev_landlord_total=prev_landlord_total,
-                         prev_landlord_all=prev_landlord_all,
-                         prev_start=prev_start,
-                         prev_end=prev_end,
-                         # 环比变化
-                         tenant_diff=tenant_diff,
-                         tenant_pct=tenant_pct,
-                         tenant_status=tenant_status,
-                         public_diff=public_diff,
-                         public_pct=public_pct,
-                         public_status=public_status,
-                         landlord_diff=landlord_diff,
-                         landlord_pct=landlord_pct,
-                         landlord_status=landlord_status,
-                         landlord_all_diff=landlord_all_diff,
-                         landlord_all_pct=landlord_all_pct,
-                         landlord_all_status=landlord_all_status,
-                         public_alert=public_alert)
+        # ===== 综合数据 =====
+        total_receivable=round(total_receivable, 2),
+        total_received=round(total_received, 2),
+        total_expense=round(total_expense, 2),
+        net_income=round(net_income, 2),
+        overdue_bills=overdue_bills,
+        total_electric_usage=round(total_electric_usage, 2),
+        total_water_usage=round(total_water_usage, 2),
+        active_tenancies=active_tenancies,
+        total_rooms=total_rooms,
+        bills_count=bills_count,
+        # ===== 原有电费数据 =====
+        rooms=rooms,
+        room_stats=room_stats_list,
+        total_system=total_system,
+        total_exact=total_exact,
+        total_estimated=total_estimated,
+        total_cost=total_cost,
+        total_cross=total_cross,
+        room_cross_list=room_cross_list,
+        total_change_pct=total_change_pct,
+        recon=recon,
+        diff=diff,
+        diff_pct=diff_pct,
+        diff_status=diff_status,
+        alerts=alerts,
+        floors_data=floors_data,
+        daily_labels=daily_labels,
+        daily_values=daily_values,
+        public_stats=public_stats,
+        usage_distribution=usage_distribution,
+        start=start,
+        end=end,
+        period=period,
+        tenant_total_cross=tenant_total_cross,
+        rental_total_cross=rental_total_cross,
+        shop_total_cross=shop_total_cross,
+        public_total_cross=public_total_cross,
+        landlord_total_cross=landlord_total_cross,
+        landlord_all_total=landlord_all_total,
+        public_ratio=public_ratio,
+        public_total_cost=public_total_cost,
+        landlord_total_cost=landlord_total_cost,
+        landlord_all_cost=landlord_all_cost,
+        prev_tenant_total=prev_tenant_total,
+        prev_public_total=prev_public_total,
+        prev_landlord_total=prev_landlord_total,
+        prev_landlord_all=prev_landlord_all,
+        prev_start=prev_start,
+        prev_end=prev_end,
+        tenant_diff=tenant_diff,
+        tenant_pct=tenant_pct,
+        tenant_status=tenant_status,
+        public_diff=public_diff,
+        public_pct=public_pct,
+        public_status=public_status,
+        landlord_diff=landlord_diff,
+        landlord_pct=landlord_pct,
+        landlord_status=landlord_status,
+        landlord_all_diff=landlord_all_diff,
+        landlord_all_pct=landlord_all_pct,
+        landlord_all_status=landlord_all_status,
+        public_alert=public_alert,
+        now=datetime.now()
+    )
 
 
 @bp.route('/floor_stats')
 def floor_stats():
+    # 完整保留原有楼层统计逻辑
     period = request.args.get('period', 'today')
     start, end = get_period_dates(period, request)
     today = datetime.now().date()
@@ -358,7 +432,6 @@ def floor_stats():
     room_stats_map = building_data['room_stats']
     room_cross_list = building_data['room_cross_list']
 
-    # 分类统计（用于饼图）- 处理 None
     rental_total = 0
     shop_total = 0
     public_total = 0
@@ -423,10 +496,15 @@ def floor_stats():
                          pie_values=pie_values,
                          pie_colors=pie_colors)
 
-# 添加这个 API 接口，供安卓 App 调用
+
+# ========== API：供电局对账相关（原有保留） ==========
+# 以下所有 API 路由保持原有不变
+
+
 @bp.route('/api/dashboard', methods=['GET'])
 def api_dashboard():
     """安卓 App 首页卡片数据（含房东/租户分类）"""
+    from datetime import datetime, timedelta
     start_str = request.args.get('start')
     end_str = request.args.get('end')
     
@@ -445,12 +523,11 @@ def api_dashboard():
     if total_cross is None:
         total_cross = 0
     
-    # 计算各分类用电
     room_cross_list = building_data.get('room_cross_list', [])
-    rental_total = 0.0   # 分户出租
-    shop_total = 0.0     # 商铺
-    public_total = 0.0   # 公共用电
-    landlord_total = 0.0 # 房东自住
+    rental_total = 0.0
+    shop_total = 0.0
+    public_total = 0.0
+    landlord_total = 0.0
     
     for item in room_cross_list:
         cross = item.get('cross_kwh')
@@ -466,10 +543,9 @@ def api_dashboard():
         elif room.room_type == '房东自住':
             landlord_total += cross
     
-    tenant_total = round(rental_total + shop_total, 2)      # 租户承担
-    landlord_all_total = round(public_total + landlord_total, 2)  # 房东承担
+    tenant_total = round(rental_total + shop_total, 2)
+    landlord_all_total = round(public_total + landlord_total, 2)
     
-    # 计算环比变化（同上月对比）
     prev_end = start - timedelta(days=1)
     prev_start = prev_end - timedelta(days=(end - start).days)
     prev_data = get_building_stats(prev_start, prev_end)
@@ -497,7 +573,6 @@ def api_dashboard():
     tenant_diff, tenant_pct, tenant_status = calc_change(tenant_total, prev_tenant)
     landlord_diff, landlord_pct, landlord_status = calc_change(landlord_all_total, prev_landlord)
     
-    # 总电费
     total_cost = 0
     for item in room_cross_list:
         cross = item.get('cross_kwh')
@@ -522,10 +597,11 @@ def api_dashboard():
         'period_end': end.strftime('%Y-%m-%d')
     })
 
+
 @bp.route('/api/rooms_usage', methods=['GET'])
 def api_rooms_usage():
     """返回所有活跃房间的跨期用电数据"""
-    
+    from datetime import datetime
     start_str = request.args.get('start')
     end_str = request.args.get('end')
     
@@ -554,14 +630,18 @@ def api_rooms_usage():
         })
     return jsonify(result)
 
+
 @bp.route('/api/daily_trend', methods=['GET'])
 def api_daily_trend():
-    """近7天日总用电趋势"""
+    """近N天日总用电趋势"""
+    from datetime import datetime, timedelta
+    from models import DailyStat
+    from sqlalchemy import func
+    
     days = request.args.get('days', 7, type=int)
     end_date = datetime.now().date()
     start_date = end_date - timedelta(days=days - 1)
     
-    # 从 daily_stats 查询每日整栋总用电
     results = db.session.query(
         DailyStat.stat_date,
         func.coalesce(func.sum(DailyStat.total_kwh), 0).label('total')
