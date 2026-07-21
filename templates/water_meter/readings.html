@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}水表抄表记录{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📈 水表抄表记录</h1>
+    <p class="subtitle">查看所有水表读数历史</p>
+</div>
+
+<div class="filter-bar">
+    <form method="get" style="display:contents;">
+        <div class="form-group">
+            <label>房间</label>
+            <select name="room_id">
+                <option value="">全部</option>
+                {% for room in rooms %}
+                <option value="{{ room.id }}" {% if room_id == room.id %}selected{% endif %}>{{ room.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>从</label>
+            <input type="date" name="start_date" value="{{ start_date }}">
+        </div>
+        <div class="form-group">
+            <label>到</label>
+            <input type="date" name="end_date" value="{{ end_date }}">
+        </div>
+        <button type="submit" class="btn btn-primary">🔍 筛选</button>
+        <a href="{{ url_for('water_meter.reading_list') }}" class="btn btn-secondary">↺ 重置</a>
+    </form>
+</div>
+
+<div class="card">
+    <table class="data-table">
+        <thead>
+            <tr><th>房间</th><th>类型</th><th>读数</th><th>日期</th><th>来源</th></tr>
+        </thead>
+        <tbody>
+            {% for r in readings %}
+            <tr>
+                <td>{{ r.room.name }}</td>
+                <td>{{ '❄️ 冷水' if r.resource_type == 'cold_water' else '🔥 热水' }}</td>
+                <td>{{ r.reading_value }}</td>
+                <td>{{ r.reading_date.strftime('%Y-%m-%d') }}</td>
+                <td>{{ r.source }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" style="text-align:center;color:#999;">暂无记录</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

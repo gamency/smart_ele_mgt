@@ -55,7 +55,7 @@ def manual_input():
     """手动录入（水表）"""
     rooms = Room.query.filter_by(status='active').all()
     resource_types = ResourceType.query.filter(ResourceType.code.in_(['cold_water', 'hot_water'])).all()
-    return render_template('water_meter/manual_input.html', rooms=rooms, resource_types=resource_types)
+    return render_template('water_meter/manual_input.html', rooms=rooms, resource_types=resource_types, now=datetime.now())
 
 
 # ========== API 路由 ==========

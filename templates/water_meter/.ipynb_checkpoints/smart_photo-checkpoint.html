@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+
+{% block title %}智能抄表 - 水表{% endblock %}
+
+{% block extra_head %}
+<style>
+    .photo-container { max-width: 600px; margin: 0 auto; }
+    .room-selector {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 16px;
+        padding: 12px 16px;
+        background: var(--color-gray-50);
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-light);
+        flex-wrap: wrap;
+    }
+    .room-selector select { flex: 1; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-medium); font-size: var(--text-base); }
+    .camera-area {
+        border: 2px dashed var(--border-medium);
+        border-radius: var(--radius-md);
+        padding: 40px 20px;
+        text-align: center;
+        background: #f8fafc;
+        margin-bottom: 16px;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+    .camera-area:hover { border-color: var(--color-primary); background: #f1f5f9; }
+    .camera-area input[type="file"] { display: none; }
+    .camera-area .icon { font-size: 64px; display: block; margin-bottom: 10px; }
+    .modal-overlay {
+        position: fixed;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        background: rgba(0,0,0,0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+        padding: 16px;
+    }
+    .modal-box {
+        background: white;
+        max-width: 500px;
+        width: 100%;
+        border-radius: var(--radius-md);
+        padding: 20px;
+        max-height: 95vh;
+        overflow-y: auto;
+    }
+    .modal-box .thumb { width: 100%; height: auto; border-radius: var(--radius-sm); }
+    .hidden { display: none !important; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="photo-container">
+    <h1>📷 智能抄表（水表）</h1>
+    <p class="subtitle">拍照识别水表读数</p>
+
+    <div class="room-selector">
+        <label style="font-weight:500;">选择房间：</label>
+        <select id="roomSelect">
+            <option value="">— 请选择 —</option>
+            {% for room in rooms %}
+            <option value="{{ room.id }}">{{ room.name }} ({{ '公共' if room.floor == 0 else room.floor ~ '层' }})</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="room-selector">
+        <label style="font-weight:500;">水表类型：</label>
+        <select id="resourceTypeSelect">
+            <option value="cold_water">❄️ 冷水表</option>
+            <option value="hot_water">🔥 热水表</option>
+        </select>
+    </div>
+
+    <div class="camera-area" id="cameraArea">
+        <span class="icon">📸</span>
+        <p>点击拍照</p>
+        <p class="hint">将水表读数对准画面中央</p>
+        <input type="file" id="fileInput" accept="image/*" capture="environment">
+    </div>
+
+    <div id="pendingList">
+        <h3>已拍记录 (<span id="countBadge">0</span>)</h3>
+        <div id="pendingItems"></div>
+    </div>
+</div>
+
+<!-- 确认弹窗 -->
+<div id="actionModal" class="modal-overlay hidden">
+    <div class="modal-box">
+        <h3>📋 确认水表读数</h3>
+        <img id="modalImg" class="thumb" alt="照片">
+        <div style="margin:12px 0;">
+            <label>读数：</label>
+            <input type="number" id="modalReading" step="0.01" placeholder="输入或确认读数" style="width:100%; padding:8px; border:1px solid #ddd; border-radius:4px;">
+        </div>
+        <div style="display:flex; gap:10px; justify-content:flex-end;">
+            <button class="btn btn-secondary" onclick="closeModal()">取消</button>
+            <button class="btn btn-primary" onclick="saveReading()">💾 保存</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentFileData = null;
+let currentRoomId = null;
+let currentResourceType = 'cold_water';
+
+document.addEventListener('DOMContentLoaded', function() {
+    const fileInput = document.getElementById('fileInput');
+    const cameraArea = document.getElementById('cameraArea');
+    
+    cameraArea.addEventListener('click', function() {
+        const roomId = parseInt(document.getElementById('roomSelect').value);
+        if (!roomId) {
+            alert('请先选择房间');
+            return;
+        }
+        currentRoomId = roomId;
+        currentResourceType = document.getElementById('resourceTypeSelect').value;
+        fileInput.click();
+    });
+
+    fileInput.addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(ev) {
+            currentFileData = ev.target.result;
+            document.getElementById('modalImg').src = currentFileData;
+            document.getElementById('actionModal').classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+        fileInput.value = '';
+    });
+
+    // 加载已拍记录（本地存储）
+    renderPendingList();
+});
+
+function closeModal() {
+    document.getElementById('actionModal').classList.add('hidden');
+    currentFileData = null;
+}
+
+function saveReading() {
+    const reading = parseFloat(document.getElementById('modalReading').value);
+    if (isNaN(reading) || reading < 0) {
+        alert('请输入有效读数');
+        return;
+    }
+    // 调用后端API保存
+    fetch('/water/api/readings', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            room_id: currentRoomId,
+            resource_type: currentResourceType,
+            reading_value: reading,
+            reading_date: new Date().toISOString().slice(0,10)
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            alert('✅ 保存成功');
+            closeModal();
+            renderPendingList();
+        } else {
+            alert('保存失败：' + data.error);
+        }
+    })
+    .catch(err => alert('请求异常：' + err.message));
+}
+
+function renderPendingList() {
+    // 暂时显示空，可后续添加本地缓存列表
+    document.getElementById('pendingItems').innerHTML = '<p style="color:var(--text-tertiary);">暂无记录</p>';
+    document.getElementById('countBadge').textContent = '0';
+}
+</script>
+{% endblock %}

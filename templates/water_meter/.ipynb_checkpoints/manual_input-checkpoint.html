@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}手动录入 - 水表{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>✏️ 手动录入水表读数</h1>
+    <p class="subtitle">选择房间和水表类型，输入当前读数</p>
+</div>
+
+<div class="card" style="max-width:500px; margin:0 auto;">
+    <form id="manualForm">
+        <div class="form-group">
+            <label>房间</label>
+            <select id="roomSelect" required class="form-control">
+                <option value="">选择房间</option>
+                {% for room in rooms %}
+                <option value="{{ room.id }}">{{ room.name }} ({{ '公共' if room.floor == 0 else room.floor ~ '层' }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label>水表类型</label>
+            <select id="resourceTypeSelect" required class="form-control">
+                <option value="cold_water">❄️ 冷水表</option>
+                <option value="hot_water">🔥 热水表</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>读数</label>
+            <input type="number" id="readingInput" step="0.01" required class="form-control" placeholder="请输入当前读数">
+        </div>
+        <div class="form-group">
+            <label>抄表日期</label>
+            <input type="date" id="dateInput" required class="form-control" value="{{ now.strftime('%Y-%m-%d') }}">
+        </div>
+        <button type="submit" class="btn btn-primary">💾 保存</button>
+    </form>
+</div>
+
+<script>
+document.getElementById('manualForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const roomId = parseInt(document.getElementById('roomSelect').value);
+    const resourceType = document.getElementById('resourceTypeSelect').value;
+    const reading = parseFloat(document.getElementById('readingInput').value);
+    const readingDate = document.getElementById('dateInput').value;
+
+    if (!roomId || isNaN(reading) || !readingDate) {
+        alert('请填写完整信息');
+        return;
+    }
+
+    fetch('/water/api/readings', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            room_id: roomId,
+            resource_type: resourceType,
+            reading_value: reading,
+            reading_date: readingDate
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            alert('✅ 保存成功');
+            document.getElementById('readingInput').value = '';
+        } else {
+            alert('保存失败：' + data.error);
+        }
+    })
+    .catch(err => alert('请求异常：' + err.message));
+});
+</script>
+{% endblock %}
