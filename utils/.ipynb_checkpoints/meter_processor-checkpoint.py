@@ -49,6 +49,63 @@ def normalize_reading(raw_text, meter_type):
 
     return reading, None
 
+def normalize_reading_by_type(raw_text, resource_type, meter_type='mechanical'):
+    """
+    根据资源类型规整读数
+    - electric: 保留小数点（电表）
+    - cold_water / hot_water: 取整数（水表）
+    
+    参数:
+        raw_text: OCR/LLM 识别的原始文本
+        resource_type: 'electric' | 'cold_water' | 'hot_water'
+        meter_type: 'mechanical' | 'digital' (仅对电表有效)
+    
+    返回:
+        (reading: float, error_msg: str)
+    """
+    if not raw_text:
+        return None, "未识别到数字"
+    
+    # 提取第一个有效的数字（含小数点）
+    # 匹配类似: 123, 123.45, .123, 123. 等
+    match = re.search(r'(\d+\.?\d*)', raw_text.strip())
+    if not match:
+        # 如果没匹配到，尝试提取纯数字
+        digits = ''.join([c for c in raw_text if c.isdigit()])
+        if not digits:
+            return None, "未识别到数字"
+        raw_number = digits
+    else:
+        raw_number = match.group(1)
+    
+    # 如果是电表
+    if resource_type == 'electric':
+        # 如果有小数点，直接使用
+        if '.' in raw_number:
+            return float(raw_number), None
+        else:
+            # 没有小数点：机械表最后一位为小数
+            if meter_type == 'mechanical' and len(raw_number) >= 2:
+                int_part = raw_number[:-1]
+                dec_part = raw_number[-1]
+                return float(f"{int_part}.{dec_part}"), None
+            else:
+                return float(raw_number), None
+    
+    # 如果是水表（冷水/热水）
+    else:
+        # 如果有小数点，取整数部分
+        if '.' in raw_number:
+            int_part = raw_number.split('.')[0]
+            if int_part:
+                return float(int_part), None
+            else:
+                # 如果是 ".123" 这种情况，返回 0
+                return 0.0, None
+        else:
+            # 没有小数点，直接返回整数
+            return float(raw_number), None
+
 
 def validate_reading(reading, room_id, read_date):
     """

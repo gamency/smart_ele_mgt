@@ -239,6 +239,7 @@
 <script src="{{ url_for('static', filename='js/smart.js') }}"></script>
 
 <script>
+    var ADMIN_RECORDS_URL = "{{ url_for('smart_meter.admin_records') }}";
     // ========== 全局状态 ==========
     let currentRoomId = null;
     let rawImageData = null;
@@ -635,65 +636,73 @@ async function confirmManual() {
     };
 
     // ===== 同步功能（覆盖 smart.js 的 syncRecords） =====
-    window.syncRecords = async function() {
-        const records = getPendingRecords();
-        const pending = records.filter(r => !r.synced);
-        if (pending.length === 0) {
-            alert('没有待同步的记录');
-            return;
-        }
-        const btn = document.getElementById('syncBtn');
-        btn.disabled = true;
-        btn.textContent = '⏳ 同步中...';
-        document.getElementById('syncStatus').textContent = '⏳ 同步中...';
+// ===== 水表同步功能（异步上传，立即返回） =====
+// ===== 水表同步功能（异步上传，立即返回） =====
+window.syncRecords = async function() {
+    const records = getPendingRecords();
+    const pending = records.filter(r => !r.synced);
+    if (pending.length === 0) {
+        alert('没有待同步的记录');
+        return;
+    }
 
-        try {
-            const modelResp = await fetch('/api/config/model');
-            const modelData = await modelResp.json();
-            const modelType = modelData.model_type || 'ocr';
+    const btn = document.getElementById('syncBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ 提交中...';
+    document.getElementById('syncStatus').textContent = '⏳ 提交中...';
 
-            // 确保每条记录都有 resource_type
-            const recordsToSync = pending.map(r => {
-                if (!r.resource_type) r.resource_type = currentResourceType;
+    try {
+        // 使用 batch_upload（异步接口，立即返回）
+        const resp = await fetch(API_BASE + '/api/smart/batch_upload', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ 
+                records: pending.map(r => ({
+                    local_id: r.local_id,
+                    room_id: r.room_id,
+                    read_date: r.read_date,
+                    point_id: r.point_id || 0,
+                    time_label: r.time_label || '抄表',
+                    photo_base64: originalImageCache[r.local_id] || r.photo_base64,
+                    manual_reading: r.manual_reading || null,
+                    status: r.status || 'pending_ocr',
+                    resource_type: r.resource_type || currentResourceType
+                }))
+            })
+        });
+        
+        const result = await resp.json();
+        if (result.status === 'ok') {
+            // 标记所有记录为已同步
+            const updated = records.map(r => {
+                const isPending = pending.some(p => p.local_id === r.local_id);
+                if (isPending) {
+                    r.synced = true;
+                    r.batch_id = result.batch_id;
+                }
                 return r;
             });
-
-            const resp = await fetch(API_BASE + '/api/smart/batch_sync', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ 
-                    records: recordsToSync,
-                    model_type: modelType
-                })
-            });
-            const result = await resp.json();
-            if (result.batch_id) {
-                localStorage.setItem(SYNC_BATCH_PREFIX + result.batch_id, JSON.stringify(result));
-                const updated = records.map(r => {
-                    const res = result.results.find(item => item.local_id === r.local_id);
-                    if (res) {
-                        r.synced = true;
-                        r.server_id = res.id || null;
-                        r.error = res.error || null;
-                        if (res.reading !== undefined) r.reading = res.reading;
-                    }
-                    return r;
-                });
-                savePendingRecords(updated);
-                document.getElementById('syncStatus').textContent = '✅ 同步成功！跳转复核...';
-                window.location.href = API_BASE + '/api/smart/review?batch_id=' + result.batch_id;
-            } else {
-                throw new Error(result.error || '同步失败');
-            }
-        } catch (e) {
-            alert('同步失败：' + e.message);
-            document.getElementById('syncStatus').textContent = '❌ 同步失败，请重试';
-        } finally {
-            btn.disabled = false;
-            btn.textContent = '🔄 一键同步';
+            savePendingRecords(updated);
+            
+            // 清理缓存
+            pending.forEach(r => delete originalImageCache[r.local_id]);
+            
+            document.getElementById('syncStatus').textContent = '✅ 已提交，后台识别中...';
+            alert(`✅ 已提交 ${pending.length} 条记录，后台识别中。\n请稍后到"抄表记录"页面查看识别结果。`);
+            
+            // ===== 使用正确的URL跳转 =====
+            window.location.href = ADMIN_RECORDS_URL || '/api/smart/admin/records';
+        } else {
+            throw new Error(result.error || '提交失败');
         }
-    };
-
+    } catch (e) {
+        alert('提交失败：' + e.message);
+        document.getElementById('syncStatus').textContent = '❌ 提交失败，请重试';
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '🔄 一键同步';
+    }
+};
     // 暴露到全局
     window.confirmQuick = confirmQuick;
     window.confirmManual = confirmManual;

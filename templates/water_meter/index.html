@@ -32,6 +32,8 @@
         <a href="{{ url_for('water_meter.reading_list') }}" class="btn btn-secondary">📈 抄表记录</a>
         <a href="{{ url_for('water_meter.smart_photo', type='cold_water') }}" class="btn btn-primary">📷 智能抄表（冷水）</a>
         <a href="{{ url_for('water_meter.smart_photo', type='hot_water') }}" class="btn btn-primary">📷 智能抄表（热水）</a>
+        <a href="{{ url_for('smart_meter.admin_records') }}" class="btn btn-secondary">📋 抄表记录</a>
+
     </div>
 </div>
 {% endblock %}

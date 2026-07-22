@@ -1,7 +1,7 @@
 # routes/smart_meter.py
 from flask import Blueprint, request, jsonify, current_app, render_template
 from models import db, Room, MeterReading, SystemConfig, SmartSyncLog, Meter
-from utils.meter_processor import normalize_reading, validate_reading
+from utils.meter_processor import normalize_reading, normalize_reading_by_type, validate_reading
 from utils.ocr_client import scan_meter_image
 import uuid, os, base64
 from datetime import datetime
@@ -10,6 +10,8 @@ import time
 import sys
 from config import CONNECT_TIMEOUT, READ_TIMEOUT, LLM_PROCESS_TIMEOUT
 from utils.calc import recalculate_from_date
+from sqlalchemy import func, and_   # 添加这一行
+
 
 bp = Blueprint('smart_meter', __name__, url_prefix='/api/smart')
 
@@ -42,29 +44,33 @@ def admin_records():
     page = request.args.get('page', 1, type=int)
     per_page = 20
 
-    from sqlalchemy import func, and_
-
+    # 子查询：每个分组的最新记录ID
     subquery = db.session.query(
         SmartSyncLog.room_id,
         SmartSyncLog.read_date,
         SmartSyncLog.point_id,
-        func.max(SmartSyncLog.created_at).label('max_created_at')
+        SmartSyncLog.resource_type,
+        func.max(SmartSyncLog.id).label('max_id')
     ).group_by(
         SmartSyncLog.room_id,
         SmartSyncLog.read_date,
-        SmartSyncLog.point_id
+        SmartSyncLog.point_id,
+        SmartSyncLog.resource_type
     ).subquery()
 
+    # 主查询：只取每个分组的最新记录
     query = db.session.query(SmartSyncLog).join(
         subquery,
         and_(
+            SmartSyncLog.id == subquery.c.max_id,
             SmartSyncLog.room_id == subquery.c.room_id,
             SmartSyncLog.read_date == subquery.c.read_date,
             SmartSyncLog.point_id == subquery.c.point_id,
-            SmartSyncLog.created_at == subquery.c.max_created_at
+            SmartSyncLog.resource_type == subquery.c.resource_type
         )
     )
 
+    # 应用筛选条件
     if room_id:
         query = query.filter(SmartSyncLog.room_id == room_id)
     if start_date:
@@ -87,8 +93,8 @@ def admin_records():
         page=page, per_page=per_page, error_out=False
     )
     records = pagination.items
-    rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
 
+    # 统计信息
     total_count = query.count()
     success_count = query.filter(SmartSyncLog.status == 'success').count()
     error_count = query.filter(SmartSyncLog.status == 'error').count()
@@ -98,10 +104,7 @@ def admin_records():
     ai_success = query.filter(SmartSyncLog.source == 'ai', SmartSyncLog.status == 'success').count()
     success_rate = round(ai_success / ai_total * 100, 1) if ai_total > 0 else 0
 
-    token_query = query.filter(
-        SmartSyncLog.model_type == 'llm',
-        SmartSyncLog.status == 'success'
-    )
+    # Token 统计
     token_stats = db.session.query(
         func.sum(SmartSyncLog.input_tokens).label('total_input'),
         func.sum(SmartSyncLog.output_tokens).label('total_output'),
@@ -123,6 +126,8 @@ def admin_records():
     total_output_tokens = token_result.total_output or 0 if token_result else 0
     total_tokens_sum = token_result.total_tokens or 0 if token_result else 0
     llm_count = token_result.count or 0 if token_result else 0
+
+    rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
 
     return render_template('smart_admin_records.html',
                            records=records,
@@ -146,16 +151,23 @@ def admin_records():
 @bp.route('/rooms', methods=['GET'])
 def get_rooms():
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
-    return jsonify([{
-        'id': r.id,
-        'name': r.name,
-        'floor': r.floor,
-        'room_type': r.room_type,
-        'meter_type': r.meter_type,  # 新增
-        'last_reading': r.last_reading,
-        'last_reading_date': r.last_reading_date.strftime('%Y-%m-%d') if r.last_reading_date else None,
-        'price_per_kwh': r.price_per_kwh
-    } for r in rooms])
+    result = []
+    for r in rooms:
+        # 获取该房间的活跃电表（electric）
+        meter = Meter.query.filter_by(room_id=r.id, resource_type='electric', status='active').first()
+        last_reading = meter.current_reading if meter else None
+        last_reading_date = meter.current_reading_date.strftime('%Y-%m-%d') if meter and meter.current_reading_date else None
+        result.append({
+            'id': r.id,
+            'name': r.name,
+            'floor': r.floor,
+            'room_type': r.room_type,
+            'meter_type': getattr(r, 'meter_type', 'mechanical'),
+            'last_reading': last_reading,
+            'last_reading_date': last_reading_date,
+            'price_per_kwh': r.price_per_kwh
+        })
+    return jsonify(result)
 
 # ========== 辅助：保存照片 ==========
 def save_photo(photo_base64, batch_id, local_id):
@@ -634,30 +646,42 @@ def get_recent_records():
 @bp.route('/record_detail/<int:record_id>')
 def record_detail(record_id):
     record = SmartSyncLog.query.get_or_404(record_id)
-    history = SmartSyncLog.query.filter(
-        SmartSyncLog.room_id == record.room_id,
-        SmartSyncLog.read_date == record.read_date,
-        SmartSyncLog.point_id == record.point_id
-    ).order_by(SmartSyncLog.created_at.desc()).all()
-
-    history_list = []
-    for h in history:
-        history_list.append({
-            'id': h.id,
-            'reading_value': h.reading_value,
-            'status': h.status,
-            'error_msg': h.error_msg,
-            'source': h.source,
-            'model_type': h.model_type,
-            'total_tokens': h.total_tokens,
-            'created_at': h.created_at.isoformat() if h.created_at else None,
-            'is_current': h.id == record.current_sync_log_id if hasattr(record, 'current_sync_log_id') else False,
-            'model_raw_text': h.model_raw_text,
-        })
-    point_names = {0: '00:00', 10: '10:00', 12: '12:00', 15: '15:00', 18: '18:00', 21: '21:00', 24: '24:00'}
-
+    
     room = Room.query.get(record.room_id)
     room_name = room.name if room else '未知房间'
+    
+    point_names = {0:'00:00', 10:'10:00', 12:'12:00', 15:'15:00', 18:'18:00', 21:'21:00', 24:'24:00'}
+    
+    # 解析历史记录
+    history_list = []
+    if record.model_raw_text:
+        import json
+        try:
+            parsed = json.loads(record.model_raw_text)
+            if isinstance(parsed, list):
+                history_list = parsed
+            else:
+                history_list = [{'old_raw': record.model_raw_text}]
+        except:
+            history_list = [{'old_raw': record.model_raw_text}]
+    
+    # 当前记录作为最后一条历史（使用 created_at，如果有 updated_at 则用它）
+    timestamp = record.updated_at.isoformat() if hasattr(record, 'updated_at') and record.updated_at else record.created_at.isoformat()
+    current_entry = {
+        'timestamp': timestamp,
+        'reading': record.reading_value,
+        'status': record.status,
+        'model_type': record.model_type,
+        'confidence': record.confidence,
+        'source': record.source,
+        'tokens': {
+            'input': record.input_tokens,
+            'output': record.output_tokens,
+            'total': record.total_tokens
+        } if record.model_type == 'llm' else None,
+        'is_current': True
+    }
+    history_list.append(current_entry)
 
     return jsonify({
         'room_name': room_name,
@@ -679,8 +703,9 @@ def record_detail(record_id):
         'total_tokens': record.total_tokens,
         'full_response': record.model_raw_text,
         'history': history_list,
-        'current_sync_log_id': record.current_sync_log_id if hasattr(record, 'current_sync_log_id') else None
+        'current_sync_log_id': record.id
     })
+
 
 # ========== API：更新读数 ==========
 @bp.route('/update_reading', methods=['POST'])
@@ -979,9 +1004,195 @@ def re_recognize(sync_log_id):
     })
 
 # ========== 后台执行重新识别 ==========
+# def _execute_re_recognize(task_id, sync_log_id, full_path):
+#     try:
+#         re_recognize_tasks[task_id]['status'] = 'processing'
+#         log = SmartSyncLog.query.get(sync_log_id)
+#         if not log:
+#             re_recognize_tasks[task_id]['status'] = 'failed'
+#             re_recognize_tasks[task_id]['error'] = '记录不存在'
+#             return
+
+#         room = Room.query.get(log.room_id)
+#         if not room:
+#             re_recognize_tasks[task_id]['status'] = 'failed'
+#             re_recognize_tasks[task_id]['error'] = '房间不存在'
+#             return
+
+#         resource_type = getattr(log, 'resource_type', 'electric')
+#         current_model = get_current_model()
+
+#         if current_model == 'llm':
+#             from utils.llm_client import ark_meter_recognize
+#             result = ark_meter_recognize(full_path)
+#             if not result.get('success'):
+#                 re_recognize_tasks[task_id]['status'] = 'failed'
+#                 re_recognize_tasks[task_id]['error'] = result.get('error', '识别失败')
+#                 failed_log = SmartSyncLog(
+#                     batch_id=str(uuid.uuid4()),
+#                     local_id=f"re_fail_{uuid.uuid4().hex[:8]}",
+#                     room_id=log.room_id,
+#                     read_date=log.read_date,
+#                     point_id=log.point_id,
+#                     time_label=log.time_label,
+#                     photo_path=log.photo_path,
+#                     source='llm',
+#                     status='error',
+#                     error_msg=result.get('error', '识别失败'),
+#                     model_type='llm',
+#                     created_at=datetime.now(),
+#                     resource_type=resource_type
+#                 )
+#                 db.session.add(failed_log)
+#                 db.session.commit()
+#                 return
+
+#             raw_text = result.get('raw_text', '')
+#             reading_val, norm_error = normalize_reading_by_type(raw_text, resource_type, room.meter_type)
+#             if norm_error:
+#                 re_recognize_tasks[task_id]['status'] = 'failed'
+#                 re_recognize_tasks[task_id]['error'] = norm_error
+#                 return
+
+#             source = 'llm'
+#             model_raw_text = result.get('full_response', '')
+#             input_tokens = result.get('input_tokens')
+#             output_tokens = result.get('output_tokens')
+#             total_tokens = result.get('total_tokens')
+#             confidence = None
+#             model_type = 'llm'
+
+#         else:
+#             from utils.ocr_client import scan_meter_image
+#             ocr_result = scan_meter_image(full_path)
+#             if not ocr_result['success']:
+#                 re_recognize_tasks[task_id]['status'] = 'failed'
+#                 re_recognize_tasks[task_id]['error'] = ocr_result.get('error', 'OCR识别失败')
+#                 failed_log = SmartSyncLog(
+#                     batch_id=str(uuid.uuid4()),
+#                     local_id=f"re_fail_{uuid.uuid4().hex[:8]}",
+#                     room_id=log.room_id,
+#                     read_date=log.read_date,
+#                     point_id=log.point_id,
+#                     time_label=log.time_label,
+#                     photo_path=log.photo_path,
+#                     source='ai',
+#                     status='error',
+#                     error_msg=ocr_result.get('error', 'OCR识别失败'),
+#                     model_type='ocr',
+#                     created_at=datetime.now(),
+#                     resource_type=resource_type
+#                 )
+#                 db.session.add(failed_log)
+#                 db.session.commit()
+#                 return
+
+#             raw_text = ocr_result['text']
+#             reading_val, norm_error = normalize_reading_by_type(raw_text, resource_type, room.meter_type)
+#             if norm_error:
+#                 re_recognize_tasks[task_id]['status'] = 'failed'
+#                 re_recognize_tasks[task_id]['error'] = norm_error
+#                 return
+
+#             if resource_type == 'electric':
+#                 validated_reading, val_warning = validate_reading(reading_val, log.room_id, log.read_date)
+#                 reading_val = validated_reading if validated_reading else reading_val
+#             source = 'ai'
+#             confidence = ocr_result.get('confidence', 0.8)
+#             model_raw_text = None
+#             input_tokens = output_tokens = total_tokens = None
+#             model_type = 'ocr'
+
+#         photo_rel_path = os.path.basename(full_path)
+#         photo_with_dir = f"uploads/{photo_rel_path}"
+
+#         new_log = SmartSyncLog(
+#             batch_id=str(uuid.uuid4()),
+#             local_id=f"re_{uuid.uuid4().hex[:8]}",
+#             room_id=log.room_id,
+#             read_date=log.read_date,
+#             point_id=log.point_id,
+#             time_label=log.time_label,
+#             photo_path=photo_with_dir,
+#             source=source,
+#             status='success',
+#             reading_value=reading_val,
+#             confidence=confidence,
+#             raw_text=raw_text[:200] if raw_text else None,
+#             model_type=current_model,
+#             input_tokens=input_tokens,
+#             output_tokens=output_tokens,
+#             total_tokens=total_tokens,
+#             model_raw_text=model_raw_text,
+#             created_at=datetime.now(),
+#             resource_type=resource_type
+#         )
+#         db.session.add(new_log)
+#         db.session.commit()
+
+#         reading = MeterReading.query.filter_by(
+#             room_id=log.room_id,
+#             reading_date=log.read_date,
+#             point_id=log.point_id
+#         ).first()
+
+#         if reading:
+#             reading.reading_value = reading_val
+#             reading.updated_at = datetime.now()
+#             reading.updated_by = f'smart_{source}'
+#             reading.source = source
+#             reading.confidence = confidence
+#             reading.model_type = current_model
+#             reading.input_tokens = input_tokens
+#             reading.output_tokens = output_tokens
+#             reading.total_tokens = total_tokens
+#             reading.model_raw_text = model_raw_text
+#             reading.current_sync_log_id = new_log.id
+#             if not reading.photo_path:
+#                 reading.photo_path = photo_with_dir
+#         else:
+#             reading = MeterReading(
+#                 room_id=log.room_id,
+#                 reading_date=log.read_date,
+#                 point_id=log.point_id,
+#                 reading_value=reading_val,
+#                 updated_by=f'smart_{source}',
+#                 source=source,
+#                 confidence=confidence,
+#                 model_type=current_model,
+#                 input_tokens=input_tokens,
+#                 output_tokens=output_tokens,
+#                 total_tokens=total_tokens,
+#                 model_raw_text=model_raw_text,
+#                 current_sync_log_id=new_log.id,
+#                 photo_path=photo_with_dir,
+#                 resource_type=resource_type
+#             )
+#             db.session.add(reading)
+
+#         db.session.commit()
+#         recalculate_from_date(log.room_id, log.read_date)
+
+#         re_recognize_tasks[task_id]['status'] = 'completed'
+#         re_recognize_tasks[task_id]['result'] = {
+#             'id': reading.id,
+#             'reading_value': reading_val,
+#             'source': source,
+#             'model_type': current_model,
+#             'sync_log_id': new_log.id
+#         }
+
+#     except Exception as e:
+#         import traceback
+#         traceback.print_exc()
+#         re_recognize_tasks[task_id]['status'] = 'failed'
+#         re_recognize_tasks[task_id]['error'] = str(e)
+
 def _execute_re_recognize(task_id, sync_log_id, full_path):
     try:
         re_recognize_tasks[task_id]['status'] = 'processing'
+        
+        # 获取要更新的记录
         log = SmartSyncLog.query.get(sync_log_id)
         if not log:
             re_recognize_tasks[task_id]['status'] = 'failed'
@@ -995,38 +1206,29 @@ def _execute_re_recognize(task_id, sync_log_id, full_path):
             return
 
         resource_type = getattr(log, 'resource_type', 'electric')
+        meter_type = getattr(room, 'meter_type', 'mechanical')
         current_model = get_current_model()
 
+        # 执行识别
         if current_model == 'llm':
             from utils.llm_client import ark_meter_recognize
             result = ark_meter_recognize(full_path)
             if not result.get('success'):
                 re_recognize_tasks[task_id]['status'] = 'failed'
                 re_recognize_tasks[task_id]['error'] = result.get('error', '识别失败')
-                failed_log = SmartSyncLog(
-                    batch_id=str(uuid.uuid4()),
-                    local_id=f"re_fail_{uuid.uuid4().hex[:8]}",
-                    room_id=log.room_id,
-                    read_date=log.read_date,
-                    point_id=log.point_id,
-                    time_label=log.time_label,
-                    photo_path=log.photo_path,
-                    source='llm',
-                    status='error',
-                    error_msg=result.get('error', '识别失败'),
-                    model_type='llm',
-                    created_at=datetime.now(),
-                    resource_type=resource_type
-                )
-                db.session.add(failed_log)
+                log.status = 'error'
+                log.error_msg = result.get('error', '识别失败')
                 db.session.commit()
                 return
 
             raw_text = result.get('raw_text', '')
-            reading_val, norm_error = normalize_reading_by_type(raw_text, resource_type, room.meter_type)
+            reading, norm_error = normalize_reading_by_type(raw_text, resource_type, meter_type)
             if norm_error:
                 re_recognize_tasks[task_id]['status'] = 'failed'
                 re_recognize_tasks[task_id]['error'] = norm_error
+                log.status = 'error'
+                log.error_msg = norm_error
+                db.session.commit()
                 return
 
             source = 'llm'
@@ -1036,125 +1238,139 @@ def _execute_re_recognize(task_id, sync_log_id, full_path):
             total_tokens = result.get('total_tokens')
             confidence = None
             model_type = 'llm'
-
         else:
-            from utils.ocr_client import scan_meter_image
             ocr_result = scan_meter_image(full_path)
             if not ocr_result['success']:
                 re_recognize_tasks[task_id]['status'] = 'failed'
                 re_recognize_tasks[task_id]['error'] = ocr_result.get('error', 'OCR识别失败')
-                failed_log = SmartSyncLog(
-                    batch_id=str(uuid.uuid4()),
-                    local_id=f"re_fail_{uuid.uuid4().hex[:8]}",
-                    room_id=log.room_id,
-                    read_date=log.read_date,
-                    point_id=log.point_id,
-                    time_label=log.time_label,
-                    photo_path=log.photo_path,
-                    source='ai',
-                    status='error',
-                    error_msg=ocr_result.get('error', 'OCR识别失败'),
-                    model_type='ocr',
-                    created_at=datetime.now(),
-                    resource_type=resource_type
-                )
-                db.session.add(failed_log)
+                log.status = 'error'
+                log.error_msg = ocr_result.get('error', 'OCR识别失败')
                 db.session.commit()
                 return
 
             raw_text = ocr_result['text']
-            reading_val, norm_error = normalize_reading_by_type(raw_text, resource_type, room.meter_type)
+            reading, norm_error = normalize_reading_by_type(raw_text, resource_type, meter_type)
             if norm_error:
                 re_recognize_tasks[task_id]['status'] = 'failed'
                 re_recognize_tasks[task_id]['error'] = norm_error
+                log.status = 'error'
+                log.error_msg = norm_error
+                db.session.commit()
                 return
 
+            # 只对电表做校验
             if resource_type == 'electric':
-                validated_reading, val_warning = validate_reading(reading_val, log.room_id, log.read_date)
-                reading_val = validated_reading if validated_reading else reading_val
+                validated_reading, val_warning = validate_reading(reading, log.room_id, log.read_date)
+                reading = validated_reading if validated_reading else reading
+            else:
+                val_warning = None
+
             source = 'ai'
             confidence = ocr_result.get('confidence', 0.8)
-            model_raw_text = None
             input_tokens = output_tokens = total_tokens = None
             model_type = 'ocr'
+            model_raw_text = None
 
-        photo_rel_path = os.path.basename(full_path)
-        photo_with_dir = f"uploads/{photo_rel_path}"
+        # ===== 关键：累积历史记录到 model_raw_text =====
+        # 如果原来有内容，追加历史
+        history_entry = {
+            'timestamp': datetime.now().isoformat(),
+            'reading': log.reading_value,
+            'status': log.status,
+            'model_type': log.model_type,
+            'confidence': log.confidence,
+            'source': log.source,
+            'tokens': {
+                'input': log.input_tokens,
+                'output': log.output_tokens,
+                'total': log.total_tokens
+            } if log.model_type == 'llm' else None
+        }
+        
+        old_history = log.model_raw_text or ''
+        if old_history:
+            # 尝试解析为JSON列表，如果失败则当作纯文本
+            try:
+                import json
+                history_list = json.loads(old_history) if old_history.startswith('[') else [{'old_raw': old_history}]
+                if not isinstance(history_list, list):
+                    history_list = [{'old_raw': old_history}]
+                history_list.append(history_entry)
+                new_history = json.dumps(history_list, ensure_ascii=False)
+            except:
+                # 如果解析失败，简单追加
+                new_history = old_history + '\n---\n' + str(history_entry)
+        else:
+            import json
+            new_history = json.dumps([history_entry], ensure_ascii=False)
 
-        new_log = SmartSyncLog(
-            batch_id=str(uuid.uuid4()),
-            local_id=f"re_{uuid.uuid4().hex[:8]}",
-            room_id=log.room_id,
-            read_date=log.read_date,
-            point_id=log.point_id,
-            time_label=log.time_label,
-            photo_path=photo_with_dir,
-            source=source,
-            status='success',
-            reading_value=reading_val,
-            confidence=confidence,
-            raw_text=raw_text[:200] if raw_text else None,
-            model_type=current_model,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            total_tokens=total_tokens,
-            model_raw_text=model_raw_text,
-            created_at=datetime.now(),
-            resource_type=resource_type
-        )
-        db.session.add(new_log)
+        # ===== 更新当前记录 =====
+        log.status = 'success'
+        log.reading_value = reading
+        log.confidence = confidence
+        log.raw_text = raw_text[:200] if raw_text else None
+        log.model_type = model_type
+        log.input_tokens = input_tokens
+        log.output_tokens = output_tokens
+        log.total_tokens = total_tokens
+        log.model_raw_text = new_history  # 累积历史
+        log.error_msg = None
+        log.updated_at = datetime.now()
         db.session.commit()
 
-        reading = MeterReading.query.filter_by(
+        # 更新 MeterReading
+        existing_reading = MeterReading.query.filter_by(
             room_id=log.room_id,
             reading_date=log.read_date,
-            point_id=log.point_id
+            point_id=log.point_id,
+            resource_type=resource_type
         ).first()
 
-        if reading:
-            reading.reading_value = reading_val
-            reading.updated_at = datetime.now()
-            reading.updated_by = f'smart_{source}'
-            reading.source = source
-            reading.confidence = confidence
-            reading.model_type = current_model
-            reading.input_tokens = input_tokens
-            reading.output_tokens = output_tokens
-            reading.total_tokens = total_tokens
-            reading.model_raw_text = model_raw_text
-            reading.current_sync_log_id = new_log.id
-            if not reading.photo_path:
-                reading.photo_path = photo_with_dir
+        if existing_reading:
+            existing_reading.reading_value = reading
+            existing_reading.updated_at = datetime.now()
+            existing_reading.updated_by = f'smart_{source}'
+            existing_reading.source = source
+            existing_reading.confidence = confidence
+            existing_reading.model_type = model_type
+            existing_reading.input_tokens = input_tokens
+            existing_reading.output_tokens = output_tokens
+            existing_reading.total_tokens = total_tokens
+            existing_reading.model_raw_text = new_history
+            existing_reading.current_sync_log_id = log.id
         else:
-            reading = MeterReading(
+            # 如果没有，创建新的
+            new_reading = MeterReading(
                 room_id=log.room_id,
                 reading_date=log.read_date,
                 point_id=log.point_id,
-                reading_value=reading_val,
+                reading_value=reading,
                 updated_by=f'smart_{source}',
                 source=source,
                 confidence=confidence,
-                model_type=current_model,
+                model_type=model_type,
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
                 total_tokens=total_tokens,
-                model_raw_text=model_raw_text,
-                current_sync_log_id=new_log.id,
-                photo_path=photo_with_dir,
+                model_raw_text=new_history,
+                current_sync_log_id=log.id,
+                photo_path=log.photo_path,
                 resource_type=resource_type
             )
-            db.session.add(reading)
-
+            db.session.add(new_reading)
         db.session.commit()
-        recalculate_from_date(log.room_id, log.read_date)
+
+        # 只有电表才触发日统计重算
+        if resource_type == 'electric':
+            recalculate_from_date(log.room_id, log.read_date)
 
         re_recognize_tasks[task_id]['status'] = 'completed'
         re_recognize_tasks[task_id]['result'] = {
-            'id': reading.id,
-            'reading_value': reading_val,
+            'id': log.id,
+            'reading_value': reading,
             'source': source,
-            'model_type': current_model,
-            'sync_log_id': new_log.id
+            'model_type': model_type,
+            'sync_log_id': log.id
         }
 
     except Exception as e:
@@ -1162,6 +1378,15 @@ def _execute_re_recognize(task_id, sync_log_id, full_path):
         traceback.print_exc()
         re_recognize_tasks[task_id]['status'] = 'failed'
         re_recognize_tasks[task_id]['error'] = str(e)
+        # 如果出错，把当前记录标记为错误
+        try:
+            log = SmartSyncLog.query.get(sync_log_id)
+            if log:
+                log.status = 'error'
+                log.error_msg = str(e)
+                db.session.commit()
+        except:
+            pass
 
 # ========== 查询重新识别任务状态 ==========
 @bp.route('/re_recognize_status/<task_id>', methods=['GET'])

@@ -91,7 +91,7 @@ def ark_meter_recognize(img_path: str, model_id: str = None):
         raw_response: dict
     """
     print("send to llm")
-    prompt = """识别电能表屏幕读数，只输出最终完整的读数数字，要注意小数点的部分，禁止任何文字、单位、公式、解释、换行、空格。"""
+    prompt = """识别仪表屏幕上的读数，输出所有可见的数字，包括小数点。只输出数字和小数点，不要任何其他文字、单位或解释。"""
 
     retry_strategy = Retry(
         total=MAX_RETRY,

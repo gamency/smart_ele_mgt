@@ -59,8 +59,16 @@ class MeterReading(db.Model):
     source = db.Column(db.String(20), default='manual')
     confirmed = db.Column(db.Boolean, default=True)
 
+    model_type = db.Column(db.String(20), default='ocr')   # ocr / llm / manual
+    input_tokens = db.Column(db.Integer)
+    output_tokens = db.Column(db.Integer)
+    total_tokens = db.Column(db.Integer)
+    model_raw_text = db.Column(db.Text)
+
     # 关系
     meter = db.relationship('Meter', backref='readings')
+    current_sync_log_id = db.Column(db.Integer, db.ForeignKey('smart_sync_logs.id'))
+
 
 class DailyStat(db.Model):
     __tablename__ = 'daily_stats'
@@ -331,6 +339,7 @@ class SmartSyncLog(db.Model):
     raw_text = db.Column(db.String(200))
     confidence = db.Column(db.Float)
     created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
     model_type = db.Column(db.String(20), default='ocr')
     input_tokens = db.Column(db.Integer)
     output_tokens = db.Column(db.Integer)
