@@ -44,10 +44,20 @@ def reading_list():
 
 @bp.route('/smart')
 def smart_photo():
-    """智能抄表（水表）"""
-    rooms = Room.query.filter_by(status='active').all()
-    resource_types = ResourceType.query.filter(ResourceType.code.in_(['cold_water', 'hot_water'])).all()
-    return render_template('water_meter/smart_photo.html', rooms=rooms, resource_types=resource_types)
+    """智能抄表（水表）- 复用电表智能识别逻辑"""
+    resource_type = request.args.get('type', 'cold_water')
+    if resource_type not in ['cold_water', 'hot_water']:
+        resource_type = 'cold_water'
+    
+    resource_name = '冷水' if resource_type == 'cold_water' else '热水'
+    
+    # 获取房间列表（用于下拉选择）
+    rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
+    
+    return render_template('water_meter/smart_photo.html', 
+                         rooms=rooms,
+                         resource_type=resource_type,
+                         resource_name=resource_name)
 
 
 @bp.route('/manual')

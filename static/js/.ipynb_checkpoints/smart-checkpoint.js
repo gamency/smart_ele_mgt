@@ -4,6 +4,32 @@ const ROOM_CACHE_KEY = 'roomCache';
 const RECORDS_KEY = 'smartRecords';
 const SYNC_BATCH_PREFIX = 'sync_batch_';
 
+// ========== 原始图片缓存（内存） ==========
+let originalImageCache = {};
+
+// ========== 图片压缩工具（仅用于存储） ==========
+function compressImage(dataUrl, maxWidth = 400, maxHeight = 400, quality = 0.6) {
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = function() {
+            let width = img.width;
+            let height = img.height;
+            if (width > maxWidth || height > maxHeight) {
+                const ratio = Math.min(maxWidth / width, maxHeight / height);
+                width = Math.round(width * ratio);
+                height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = dataUrl;
+    });
+}
+
 // ========== 工具函数 ==========
 function getPendingRecords() {
     return JSON.parse(localStorage.getItem(RECORDS_KEY) || '[]');
@@ -22,7 +48,6 @@ function generateLocalId() {
     return Date.now() + '_' + Math.random().toString(36).slice(2,6);
 }
 
-// ===== 归属规则（返回对象，包含 point_id 和 label） =====
 function getNearestPointId(photoTime) {
     const minutes = photoTime.getHours() * 60 + photoTime.getMinutes();
     if (minutes >= 0 && minutes < 300) return { point_id: 1, label: '夜间' };
@@ -31,8 +56,7 @@ function getNearestPointId(photoTime) {
     if (minutes >= 810 && minutes < 990) return { point_id: 4, label: '下午' };
     if (minutes >= 990 && minutes < 1170) return { point_id: 5, label: '傍晚' };
     if (minutes >= 1170 && minutes < 1350) return { point_id: 6, label: '晚上' };
-    if (minutes >= 1350 && minutes <= 1440) return { point_id: 7, label: '深夜' };
-    return { point_id: 1, label: '夜间' }; // 兜底
+    return { point_id: 7, label: '深夜' };
 }
 
 function getPointName(pointId) {
@@ -76,19 +100,43 @@ function populateRoomSelect(rooms) {
             const room = getRoomById(id);
             const info = document.getElementById('roomInfo');
             if (room) {
-                info.textContent = '上月读数：' + (room.last_reading !== null ? room.last_reading + ' 度' : '无');
+                info.textContent = '上次读数：' + (room.last_reading !== null ? room.last_reading + ' 度' : '无');
             }
         } else {
-            document.getElementById('roomInfo').textContent = '上月读数：--';
+            document.getElementById('roomInfo').textContent = '上次读数：--';
         }
     });
 }
 
-// ========== 添加记录（带错误处理） ==========
-function addRecord(record) {
+// ========== 添加记录（异步，存储压缩版 + 缓存原图） ==========
+async function addRecord(record) {
     try {
         let records = getPendingRecords();
-        // 限制最多10条未同步记录
+        const localId = generateLocalId();
+        
+        // ✅ 确保 room_id 被保留
+        const newRecord = {
+            local_id: localId,
+            room_id: record.room_id,          // 关键
+            read_date: record.read_date,
+            read_time: record.read_time || '',
+            point_id: record.point_id || 0,
+            time_label: record.time_label || '',
+            photo_base64: record.photo_base64,
+            manual_reading: record.manual_reading || null,
+            status: record.status || 'pending_ocr',
+            resource_type: record.resource_type || 'electric',
+            synced: false
+        };
+
+        // 缓存原始图片
+        if (newRecord.photo_base64) {
+            originalImageCache[localId] = newRecord.photo_base64;
+            const compressed = await compressImage(newRecord.photo_base64, 400, 400, 0.6);
+            newRecord.photo_base64 = compressed;
+        }
+
+        // 限制未同步记录数量
         const MAX_RECORDS = 10;
         const unsynced = records.filter(r => !r.synced);
         if (unsynced.length >= MAX_RECORDS) {
@@ -96,27 +144,22 @@ function addRecord(record) {
             const oldest = sorted[0];
             const index = records.findIndex(r => r.local_id === oldest.local_id);
             if (index !== -1) {
+                delete originalImageCache[oldest.local_id];
                 records.splice(index, 1);
-                console.warn('⚠️ 已删除最旧的未同步记录，腾出空间');
             }
         }
-        record.local_id = generateLocalId();
-        record.synced = false;
-        // ===== 关键：确保 resource_type 有默认值 =====
-        if (record.resource_type === undefined) {
-            record.resource_type = 'electric';
-        }
-        records.push(record);
+
+        records.push(newRecord);
         savePendingRecords(records);
         if (window.renderPendingList) window.renderPendingList();
     } catch (e) {
-        alert('保存失败：' + e.message + '\n请检查 localStorage 空间是否充足');
+        alert('保存失败：' + e.message);
         console.error('addRecord 失败:', e);
         throw e;
     }
 }
 
-// ========== 同步记录 ==========
+// ========== 同步记录（使用原始图片） ==========
 async function syncRecords() {
     const records = getPendingRecords();
     const pending = records.filter(r => !r.synced);
@@ -124,16 +167,25 @@ async function syncRecords() {
         alert('没有待同步的记录');
         return;
     }
+
     const btn = document.getElementById('syncBtn');
     btn.disabled = true;
     btn.textContent = '⏳ 同步中...';
     document.getElementById('syncStatus').textContent = '⏳ 同步中...';
 
     try {
+        const syncData = pending.map(r => {
+            const data = { ...r };
+            if (originalImageCache[r.local_id]) {
+                data.photo_base64 = originalImageCache[r.local_id];
+            }
+            return data;
+        });
+
         const resp = await fetch(API_BASE + '/api/smart/batch_sync', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ records: pending })
+            body: JSON.stringify({ records: syncData })
         });
         const result = await resp.json();
         if (result.batch_id) {
@@ -149,6 +201,8 @@ async function syncRecords() {
                 return r;
             });
             savePendingRecords(updated);
+            // 清理缓存
+            pending.forEach(r => delete originalImageCache[r.local_id]);
             document.getElementById('syncStatus').textContent = '✅ 同步成功！跳转复核...';
             window.location.href = API_BASE + '/api/smart/review?batch_id=' + result.batch_id;
         } else {
@@ -161,4 +215,51 @@ async function syncRecords() {
         btn.disabled = false;
         btn.textContent = '🔄 一键同步';
     }
+}
+
+// ========== 拍照事件绑定（统一入口） ==========
+function setupFileInput() {
+    const fileInput = document.getElementById('fileInput');
+    const cameraArea = document.getElementById('cameraArea');
+
+    if (!fileInput || !cameraArea) return;
+
+    // 移除旧监听避免重复绑定
+    cameraArea.removeEventListener('click', cameraArea._clickHandler);
+    fileInput.removeEventListener('change', fileInput._changeHandler);
+
+    cameraArea._clickHandler = function() {
+        const roomId = parseInt(document.getElementById('roomSelect').value);
+        if (!roomId) {
+            alert('请先选择房间');
+            return;
+        }
+        // 全局变量 currentRoomId 和 currentResourceType 需要在页面中定义
+        if (typeof currentRoomId !== 'undefined') {
+            window.currentRoomId = roomId;
+        } else {
+            currentRoomId = roomId;
+        }
+        fileInput.click();
+    };
+    cameraArea.addEventListener('click', cameraArea._clickHandler);
+
+    fileInput._changeHandler = function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(ev) {
+            // 全局变量 rawImageData, croppedImageData, currentModel 需在页面中定义
+            rawImageData = ev.target.result;
+            if (currentModel === 'llm') {
+                croppedImageData = rawImageData;
+                if (typeof showConfirmModal === 'function') showConfirmModal(croppedImageData);
+            } else {
+                if (typeof showCropModal === 'function') showCropModal(rawImageData);
+            }
+        };
+        reader.readAsDataURL(file);
+        fileInput.value = '';
+    };
+    fileInput.addEventListener('change', fileInput._changeHandler);
 }
