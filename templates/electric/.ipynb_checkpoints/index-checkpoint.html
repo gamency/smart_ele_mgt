@@ -130,14 +130,14 @@
 </div>
 
 <!-- ===== 快速操作按钮 ===== -->
-<div class="quick-actions">
+<!-- <div class="quick-actions">
     <a href="{{ url_for('smart_meter.photo') }}">📷 智能抄表</a>
     <a href="{{ url_for('entry.index') }}">✏️ 手动录入</a>
     <a href="{{ url_for('main.floor_stats', period='custom', start=start, end=end) }}">📊 用电统计</a>
     <a href="{{ url_for('reconciliation.index') }}">🔌 供电局对账</a>
     <a href="{{ url_for('reconciliation.bill_history') }}">📋 账单历史</a>
     <a href="{{ url_for('admin.room_list') }}">⚙️ 电表管理</a>
-</div>
+</div> -->
 
 <!-- ===== 功能入口卡片（6个） ===== -->
 <div class="module-grid">
@@ -161,10 +161,10 @@
         <div class="label">供电局对账</div>
         <div class="desc">对账中心</div>
     </a>
-    <a href="{{ url_for('reconciliation.bill_history') }}" class="module-card">
+    <a href="{{ url_for('smart_meter.admin_records') }}" class="module-card">
         <span class="icon">📋</span>
-        <div class="label">账单历史</div>
-        <div class="desc">历史账单查询</div>
+        <div class="label">抄表记录</div>
+        <div class="desc">抄表记录</div>
     </a>
     <a href="{{ url_for('admin.room_list') }}" class="module-card">
         <span class="icon">⚙️</span>
@@ -503,9 +503,95 @@ document.addEventListener('DOMContentLoaded', function() {
 {% endif %}
 
 <!-- ===== 各楼层房间明细（表格） ===== -->
+<!-- ===== 各楼层房间明细（卡片/列表切换） ===== -->
+<!-- ===== 各楼层房间明细（卡片/列表切换，按楼层分组） ===== -->
 <div class="card">
-    <h3>📋 各楼层房间明细</h3>
-    <div style="overflow-x: auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 8px;">
+        <h3 style="margin: 0;">📋 各楼层房间明细</h3>
+        <div style="display: flex; gap: 8px;">
+            <button class="btn btn-sm btn-secondary" id="roomCardViewBtn" onclick="switchRoomView('card')" style="background: var(--color-primary); color: white; border-color: var(--color-primary);">🃏 卡片视图</button>
+            <button class="btn btn-sm btn-secondary" id="roomListViewBtn" onclick="switchRoomView('list')">📋 列表视图</button>
+        </div>
+    </div>
+
+    <!-- ===== 卡片视图（默认） ===== -->
+    <div id="roomCardView">
+        {% set max_cross = room_cross_list|map(attribute='cross_kwh')|reject('none')|max|default(1) %}
+        {% set floors = room_cross_list|map(attribute='room.floor')|unique|sort %}
+        
+        {% for floor in floors %}
+            {% set floor_rooms = room_cross_list|selectattr('room.floor', 'equalto', floor)|list %}
+            {% if floor_rooms %}
+                <div style="margin-bottom: 24px;">
+                    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 6px 0; border-bottom: 2px solid var(--border-light);">
+                        <span style="font-size: 20px; font-weight: 700; color: var(--text-primary);">
+                            {% if floor == 0 %}🏢 公共区域
+                            {% else %}{{ floor }} 层
+                            {% endif %}
+                        </span>
+                        <span style="font-size: 13px; color: var(--text-tertiary); background: var(--color-gray-50); padding: 2px 12px; border-radius: 12px;">
+                            {{ floor_rooms|length }} 个房间
+                        </span>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px;">
+                        {% for item in floor_rooms %}
+                            {% set usage = item.cross_kwh if item.cross_kwh is not none else 0 %}
+                            {% set ratio = (usage / max_cross) if max_cross > 0 else 0 %}
+                            {% set intensity = (ratio * 0.8 + 0.2)|round(2) %}
+                            {% set color = 'hsl(215, 80%, ' ~ (95 - intensity * 40)|round(0) ~ '%)' %}
+                            {% set border_color = 'hsl(215, 80%, ' ~ (60 - intensity * 30)|round(0) ~ '%)' %}
+                            {% set text_color = 'var(--text-primary)' if intensity < 0.4 else 'white' %}
+                            
+                            <a href="{{ url_for('room.detail', room_id=item.room.id) }}" 
+                               class="room-card" 
+                               style="text-decoration: none; color: {{ text_color }}; background: {{ color }}; border: 2px solid {{ border_color }}; border-radius: var(--radius-md); padding: 16px; transition: all 0.25s; display: block; text-align: center; position: relative; overflow: hidden; min-height: 120px;">
+                                
+                                <!-- 用电量大字 -->
+                                <div style="font-size: 28px; font-weight: 800; letter-spacing: -0.5px;">
+                                    {% if item.cross_kwh is not none %}
+                                        {{ "%.1f"|format(item.cross_kwh) }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                    <span style="font-size: 14px; font-weight: 400; opacity: 0.8;">度</span>
+                                </div>
+                                
+                                <!-- 房间名 -->
+                                <div style="font-size: 18px; font-weight: 600; margin: 2px 0;">{{ item.room.name }}</div>
+                                
+                                <!-- 类型 & 楼层 -->
+                                <div style="font-size: 12px; opacity: 0.8;">
+                                    {{ item.room.room_type }}
+                                </div>
+                                
+                                <!-- 电费 -->
+                                <div style="font-size: 14px; margin-top: 6px; font-weight: 500; opacity: 0.9;">
+                                    ¥{{ "%.2f"|format(item.cross_kwh * item.room.price_per_kwh) if item.cross_kwh is not none else '—' }}
+                                </div>
+                                
+                                <!-- 底部小字：首末日期 -->
+                                <div style="font-size: 11px; margin-top: 6px; opacity: 0.7; border-top: 1px solid rgba(255,255,255,0.15); padding-top: 6px;">
+                                    {% if item.first_info and item.last_info %}
+                                        {{ item.first_info.date }} → {{ item.last_info.date }}
+                                    {% else %}
+                                        无读数记录
+                                    {% endif %}
+                                </div>
+                                
+                                <!-- 用电量等级指示条 -->
+                                <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 4px; background: rgba(0,0,0,0.1);">
+                                    <div style="height: 100%; width: {{ (ratio * 100)|round(0) }}%; background: {{ border_color }}; border-radius: 0 0 0 2px;"></div>
+                                </div>
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        {% endfor %}
+    </div>
+
+    <!-- ===== 列表视图 ===== -->
+    <div id="roomListView" style="display: none; overflow-x: auto;">
         <table class="data-table">
             <thead>
                 <tr>
@@ -515,6 +601,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <th>跨期用电</th>
                     <th>电费</th>
                     <th>首末读数</th>
+                    <th>操作</th>
                 </tr>
             </thead>
             <tbody>
@@ -546,12 +633,121 @@ document.addEventListener('DOMContentLoaded', function() {
                             <span style="color: var(--text-tertiary);">无有效读数</span>
                         {% endif %}
                     </td>
+                    <td>
+                        <a href="{{ url_for('room.detail', room_id=item.room.id) }}" class="btn btn-sm btn-primary">详情</a>
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
+
+<style>
+.room-card {
+    transition: all 0.25s ease;
+    cursor: pointer;
+}
+.room-card:hover {
+    transform: translateY(-4px) scale(1.02);
+    box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+    z-index: 2;
+}
+#roomCardView {
+    display: block;
+}
+#roomListView {
+    display: none;
+}
+/* 列表/卡片切换按钮激活状态 */
+.view-btn-active {
+    background: var(--color-primary) !important;
+    color: white !important;
+    border-color: var(--color-primary) !important;
+}
+.view-btn-inactive {
+    background: transparent !important;
+    color: var(--text-secondary) !important;
+    border-color: var(--border-light) !important;
+}
+.view-btn-inactive:hover {
+    background: var(--color-gray-50) !important;
+}
+</style>
+
+<script>
+function switchRoomView(view) {
+    const cardView = document.getElementById('roomCardView');
+    const listView = document.getElementById('roomListView');
+    const cardBtn = document.getElementById('roomCardViewBtn');
+    const listBtn = document.getElementById('roomListViewBtn');
+
+    if (view === 'card') {
+        cardView.style.display = 'block';
+        listView.style.display = 'none';
+        cardBtn.className = 'btn btn-sm btn-secondary view-btn-active';
+        listBtn.className = 'btn btn-sm btn-secondary view-btn-inactive';
+    } else {
+        cardView.style.display = 'none';
+        listView.style.display = 'block';
+        listBtn.className = 'btn btn-sm btn-secondary view-btn-active';
+        cardBtn.className = 'btn btn-sm btn-secondary view-btn-inactive';
+    }
+    localStorage.setItem('electricRoomView', view);
+}
+
+// 页面加载时恢复用户偏好
+document.addEventListener('DOMContentLoaded', function() {
+    const savedView = localStorage.getItem('electricRoomView') || 'card';
+    switchRoomView(savedView);
+});
+</script>
+
+<style>
+.room-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    border-color: var(--color-primary);
+}
+#roomCardView {
+    display: none;
+}
+#roomCardView.active {
+    display: grid;
+}
+#roomListView.active {
+    display: block;
+}
+</style>
+
+<script>
+function switchRoomView(view) {
+    const listView = document.getElementById('roomListView');
+    const cardView = document.getElementById('roomCardView');
+    const listBtn = document.getElementById('roomListViewBtn');
+    const cardBtn = document.getElementById('roomCardViewBtn');
+
+    if (view === 'list') {
+        listView.style.display = 'block';
+        cardView.style.display = 'none';
+        listBtn.className = 'btn btn-sm btn-primary';
+        cardBtn.className = 'btn btn-sm btn-secondary';
+    } else {
+        listView.style.display = 'none';
+        cardView.style.display = 'grid';
+        listBtn.className = 'btn btn-sm btn-secondary';
+        cardBtn.className = 'btn btn-sm btn-primary';
+    }
+    // 保存用户偏好到 localStorage
+    localStorage.setItem('electricRoomView', view);
+}
+
+// 页面加载时恢复用户偏好
+document.addEventListener('DOMContentLoaded', function() {
+    const savedView = localStorage.getItem('electricRoomView') || 'list';
+    switchRoomView(savedView);
+});
+</script>
 
 <!-- ===== 图表渲染脚本 ===== -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>

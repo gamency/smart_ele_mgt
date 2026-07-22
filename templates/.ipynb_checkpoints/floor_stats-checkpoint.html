@@ -3,10 +3,42 @@
 {% block title %}楼层统计{% endblock %}
 
 {% block content %}
+<style>
+        .quick-actions {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 16px 0;
+    }
+    .quick-actions a {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 18px;
+        background: var(--color-gray-50);
+        border-radius: 20px;
+        text-decoration: none;
+        color: var(--text-secondary);
+        font-size: var(--text-sm);
+        border: 1px solid var(--border-light);
+        transition: all 0.2s;
+    }
+</style>
 <!-- ===== 页面标题 ===== -->
 <div class="page-header" style="margin-bottom: 12px;">
     <h1 style="margin: 0;">🏢 楼层用电统计</h1>
     <p class="subtitle" style="margin: 2px 0 0;">查看各楼层在选定时间段内的用电情况</p>
+</div>
+
+<!-- ===== 快速操作按钮 ===== -->
+<div class="quick-actions">
+    <a href="{{ url_for('electric.index') }}">⚡  概览</a>
+    <a href="{{ url_for('smart_meter.photo') }}">📷 智能抄表</a>
+    <a href="{{ url_for('entry.index') }}">✏️ 手动录入</a>
+    <a href="{{ url_for('main.floor_stats', period='custom', start=start, end=end) }}">📊 用电统计</a>
+    <a href="{{ url_for('reconciliation.index') }}">🔌 供电局对账</a>
+    <!-- <a href="{{ url_for('reconciliation.bill_history') }}">📋 账单历史</a> -->
+    <a href="{{ url_for('admin.room_list') }}">⚙️ 电表管理</a>
 </div>
 
 <!-- ===== 独立的时间筛选栏 ===== -->
