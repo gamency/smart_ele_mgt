@@ -90,6 +90,16 @@ def save_readings():
         except ValueError:
             continue
 
+        # ===== 新增：数据合法性校验（保护） =====
+        if reading_value < 0:
+            flash(f'房间 {room_id} 读数不能为负数，请重新输入', 'danger')
+            return redirect(url_for('entry.index', date=reading_date.strftime('%Y-%m-%d')))
+        if reading_value > 10000:
+            if not session.get('confirmed_high_value'):
+                flash(f'房间 {room_id} 读数 {reading_value} 超过 10000 度，请确认后重新提交', 'warning')
+                session['confirmed_high_value'] = True
+                return redirect(url_for('entry.index', date=reading_date.strftime('%Y-%m-%d')))
+
         submitted_readings.append({
             'room_id': room_id,
             'point_id': point_id,
@@ -104,16 +114,22 @@ def save_readings():
         ).first()
 
         if existing:
+            # 更新时同时确保 resource_type 正确
             existing.reading_value = reading_value
             existing.updated_at = datetime.now()
             existing.updated_by = user
+            if existing.resource_type is None or existing.resource_type == 'unknown':
+                existing.resource_type = 'electric'  # 兜底修复
         else:
             new_reading = MeterReading(
                 room_id=room_id,
                 point_id=point_id,
                 reading_date=reading_date,
                 reading_value=reading_value,
-                updated_by=user
+                updated_by=user,
+                resource_type='electric',  # ===== 关键：显式设置 =====
+                source='manual',
+                confirmed=True
             )
             db.session.add(new_reading)
 
@@ -136,13 +152,18 @@ def save_readings():
                     existing_next.reading_value = item['value']
                     existing_next.updated_at = datetime.now()
                     existing_next.updated_by = user + '(自动复制)'
+                    if existing_next.resource_type is None or existing_next.resource_type == 'unknown':
+                        existing_next.resource_type = 'electric'
             else:
                 new_reading = MeterReading(
                     room_id=item['room_id'],
                     point_id=POINT_00,
                     reading_date=next_date,
                     reading_value=item['value'],
-                    updated_by=user + '(自动复制)'
+                    updated_by=user + '(自动复制)',
+                    resource_type='electric',  # ===== 关键：显式设置 =====
+                    source='auto_copy',
+                    confirmed=True
                 )
                 db.session.add(new_reading)
 
@@ -152,6 +173,9 @@ def save_readings():
     rooms = Room.query.filter_by(status='active').all()
     for room in rooms:
         recalculate_from_date(room.id, reading_date)
+
+    # 清除确认标记
+    session.pop('confirmed_high_value', None)
 
     flash(f'{reading_date} 抄表数据已保存并重新计算', 'success')
     return redirect(url_for('entry.index', date=reading_date.strftime('%Y-%m-%d')))
@@ -182,7 +206,10 @@ def copy_prev():
                 point_id=r.point_id,
                 reading_date=reading_date,
                 reading_value=r.reading_value,
-                updated_by=user + '(复制)'
+                updated_by=user + '(复制)',
+                resource_type='electric',  # ===== 关键：显式设置 =====
+                source='copy',
+                confirmed=True
             )
             db.session.add(new_reading)
             count += 1

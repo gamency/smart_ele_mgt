@@ -64,6 +64,10 @@ class MeterReading(db.Model):
     output_tokens = db.Column(db.Integer)
     total_tokens = db.Column(db.Integer)
     model_raw_text = db.Column(db.Text)
+    batch_id = db.Column(db.String(36))           # 批次ID（智能抄表批次）
+    time_label = db.Column(db.String(20))         # 时段标签（如 morning/evening）
+    source = db.Column(db.String(20), default='manual')  # 来源（manual/ai/llm/copy）
+    confirmed = db.Column(db.Boolean, default=True)      # 是否确认
 
     # 关系
     meter = db.relationship('Meter', backref='readings')
