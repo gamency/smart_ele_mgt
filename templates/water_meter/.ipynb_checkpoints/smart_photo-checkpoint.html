@@ -148,8 +148,23 @@
 
 {% block content %}
 <div class="photo-container">
-    <h1>💧 智能抄表 - {{ resource_name }}</h1>
+    <h1 id="pageTitle">
+        {% if resource_type == 'electric' %}⚡ 智能抄表 - 电表
+        {% elif resource_type == 'cold_water' %}💧 智能抄表 - 冷水表
+        {% else %}🔥 智能抄表 - 热水表{% endif %}
+    </h1>
     <p class="subtitle">离线拍照，回屋同步</p>
+
+    <!-- ===== 仪表类型切换 ===== -->
+    <div class="meter-type-switcher">
+        <span class="label">📷 仪表类型：</span>
+        <button class="meter-type-btn {% if resource_type == 'electric' %}active{% endif %}" 
+                onclick="switchResourceType('electric')">⚡ 电表</button>
+        <button class="meter-type-btn {% if resource_type == 'cold_water' %}active{% endif %}" 
+                onclick="switchResourceType('cold_water')">💧 冷水表</button>
+        <button class="meter-type-btn {% if resource_type == 'hot_water' %}active{% endif %}" 
+                onclick="switchResourceType('hot_water')">🔥 热水表</button>
+    </div>
 
     <!-- 模型提示 -->
     <div id="modelHint" class="model-hint ocr">
@@ -281,40 +296,6 @@
         setupFileInput();
         initCropDrag();
     });
-
-    // ========== 拍照 ==========
-    // function setupFileInput() {
-    //     const fileInput = document.getElementById('fileInput');
-    //     const cameraArea = document.getElementById('cameraArea');
-
-    //     cameraArea.addEventListener('click', function() {
-    //         const roomId = parseInt(document.getElementById('roomSelect').value);
-    //         if (!roomId) {
-    //             alert('请先选择房间');
-    //             return;
-    //         }
-    //         currentRoomId = roomId;
-    //         fileInput.click();
-    //     });
-
-    //     fileInput.addEventListener('change', function(e) {
-    //         const file = e.target.files[0];
-    //         if (!file) return;
-
-    //         const reader = new FileReader();
-    //         reader.onload = function(ev) {
-    //             rawImageData = ev.target.result;
-    //             if (currentModel === 'llm') {
-    //                 croppedImageData = rawImageData;
-    //                 showConfirmModal(croppedImageData);
-    //             } else {
-    //                 showCropModal(rawImageData);
-    //             }
-    //         };
-    //         reader.readAsDataURL(file);
-    //         fileInput.value = '';
-    //     });
-    // }
 
     // ========== 裁剪弹窗 ==========
     function showCropModal(imgSrc) {
@@ -478,34 +459,6 @@ async function confirmManual() {
         document.getElementById('manualArea').classList.remove('hidden');
     }
 
-    // async function confirmManual() {
-    //     const val = document.getElementById('manualReading').value;
-    //     if (!val || isNaN(val)) {
-    //         alert('请输入有效数字');
-    //         return;
-    //     }
-    //     const roomId = currentRoomId;
-    //     const imgSrc = window._currentPhotoData;
-    //     if (!imgSrc) {
-    //         alert('图片数据丢失，请重新拍照');
-    //         return;
-    //     }
-    //     await addRecord({
-    //         room_id: roomId,
-    //         read_date: new Date().toISOString().slice(0,10),
-    //         read_time: new Date().toTimeString().slice(0,5),
-    //         point_id: window._currentPointId || 0,
-    //         time_label: window._currentTimeLabel || '抄表',
-    //         photo_base64: imgSrc,
-    //         manual_reading: parseFloat(val),
-    //         status: 'manual_confirmed',
-    //         resource_type: currentResourceType
-    //     });
-    //     console.log('准备保存，房间ID:', roomId);
-    //     closeModal();
-    //     renderPendingList();
-    //     updateCount();
-    // }
 
     // ========== 裁剪框拖动 ==========
     function initCropDrag() {

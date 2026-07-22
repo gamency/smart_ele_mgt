@@ -30,8 +30,7 @@ def get_current_model():
 @bp.route('/photo')
 @bp.route('/photo/<type>')
 def photo(type='electric'):
-    """智能抄表页面 - 支持电表/水表切换"""
-    # 只允许三种类型
+    """智能抄表统一页面"""
     if type not in ['electric', 'cold_water', 'hot_water']:
         type = 'electric'
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()

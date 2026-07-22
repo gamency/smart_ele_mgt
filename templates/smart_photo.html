@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 
-{% block title %}智能抄表 - 拍照{% endblock %}
+{% block title %}
+    {% if resource_type == 'electric' %}智能抄表 - 电表
+    {% elif resource_type == 'cold_water' %}智能抄表 - 冷水表
+    {% else %}智能抄表 - 热水表{% endif %}
+{% endblock %}
 
 {% block extra_head %}
 <style>
@@ -149,13 +153,66 @@
     .model-hint { padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
     .model-hint.llm { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
     .model-hint.ocr { background: #fff3e0; color: #e65100; border: 1px solid #ffcc80; }
+
+    /* 仪表类型切换按钮 */
+    .meter-type-switcher {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 16px;
+        background: var(--color-gray-50);
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-light);
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+    }
+    .meter-type-switcher .label {
+        font-weight: 500;
+        color: var(--text-secondary);
+        font-size: var(--text-sm);
+    }
+    .meter-type-btn {
+        padding: 6px 16px;
+        border: 1px solid var(--border-medium);
+        border-radius: var(--radius-sm);
+        background: white;
+        cursor: pointer;
+        font-size: var(--text-sm);
+        transition: all 0.2s;
+    }
+    .meter-type-btn:hover {
+        background: var(--color-gray-100);
+    }
+    .meter-type-btn.active {
+        background: var(--color-primary);
+        color: white;
+        border-color: var(--color-primary);
+    }
+    .meter-type-btn.active:hover {
+        background: var(--color-primary-dark, #2563eb);
+    }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="photo-container">
-    <h1>📷 智能抄表</h1>
+    <h1 id="pageTitle">
+        {% if resource_type == 'electric' %}⚡ 智能抄表 - 电表
+        {% elif resource_type == 'cold_water' %}💧 智能抄表 - 冷水表
+        {% else %}🔥 智能抄表 - 热水表{% endif %}
+    </h1>
     <p class="subtitle">离线拍照，回屋同步</p>
+
+    <!-- ===== 仪表类型切换 ===== -->
+    <div class="meter-type-switcher">
+        <span class="label">📷 仪表类型：</span>
+        <button class="meter-type-btn {% if resource_type == 'electric' %}active{% endif %}" 
+                onclick="switchResourceType('electric')">⚡ 电表</button>
+        <button class="meter-type-btn {% if resource_type == 'cold_water' %}active{% endif %}" 
+                onclick="switchResourceType('cold_water')">💧 冷水表</button>
+        <button class="meter-type-btn {% if resource_type == 'hot_water' %}active{% endif %}" 
+                onclick="switchResourceType('hot_water')">🔥 热水表</button>
+    </div>
 
     <!-- 模型提示 -->
     <div id="modelHint" class="model-hint ocr">
@@ -167,15 +224,18 @@
         <label style="font-weight: 500;">选择房间：</label>
         <select id="roomSelect">
             <option value="">— 请选择 —</option>
+            {% for room in rooms %}
+            <option value="{{ room.id }}">{{ room.name }} ({{ '公共' if room.floor == 0 else room.floor ~ '层' }})</option>
+            {% endfor %}
         </select>
-        <div class="room-info" id="roomInfo">上月读数：--</div>
+        <div class="room-info" id="roomInfo">上次读数：--</div>
     </div>
 
     <!-- 拍照区域 -->
     <div class="camera-area" id="cameraArea">
         <span class="icon">📸</span>
         <p>点击拍照</p>
-        <p class="hint">将电表读数对准画面中央</p>
+        <p class="hint">将仪表读数对准画面中央</p>
         <input type="file" id="fileInput" accept="image/*" capture="environment">
     </div>
 
@@ -199,7 +259,7 @@
 <div id="cropModal" class="modal-overlay hidden">
     <div class="modal-box">
         <h3>✂️ 裁剪读数区域</h3>
-        <p style="font-size: var(--text-sm); color: var(--text-secondary);">拖动绿色框将电表读数区域框住，然后点击“裁剪”</p>
+        <p style="font-size: var(--text-sm); color: var(--text-secondary);">拖动绿色框将仪表读数区域框住，然后点击“裁剪”</p>
         <div class="crop-container" id="cropContainer">
             <img id="cropImage" src="" alt="待裁剪图片">
             <div class="crop-box" id="cropBox">
@@ -221,7 +281,7 @@
         <h3>📋 确认读数</h3>
         <img id="modalImg" class="thumb" alt="照片">
         <div id="modalTimeLabel" style="display:none; font-weight:600; color:var(--color-primary); margin:6px 0;"></div>
-        <div class="last-reading" id="modalLastReading">上月读数：--</div>
+        <div class="last-reading" id="modalLastReading">上次读数：--</div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0;">
             <button class="btn btn-success" onclick="confirmQuick()">✅ 快速确认（稍后识别）</button>
             <button class="btn btn-primary" onclick="showManualInput()">✏️ 手动输入</button>
@@ -244,8 +304,32 @@
     let currentRoomId = null;
     let rawImageData = null;
     let croppedImageData = null;
-    let currentModel = 'ocr';  // 默认 OCR
-    let currentResourceType = 'electric';  // 默认电表
+    let currentModel = 'ocr';
+    // 从后端传递的资源类型
+    let currentResourceType = '{{ resource_type }}';  // 'electric', 'cold_water', 'hot_water'
+
+    // ========== 仪表类型切换 ==========
+    function switchResourceType(type) {
+        if (type === currentResourceType) return;
+        // 跳转到同一个页面，带上不同的 type 参数（使用路由 /api/smart/photo/<type>）
+        window.location.href = '{{ url_for("smart_meter.photo", type="") }}' + type;
+    }
+
+    // ========== 获取当前单位 ==========
+    function getUnit() {
+        if (currentResourceType === 'electric') return '度';
+        return '吨';
+    }
+
+    // ========== 获取资源类型显示名称 ==========
+    function getResourceLabel() {
+        const map = {
+            'electric': '⚡ 电表',
+            'cold_water': '💧 冷水表',
+            'hot_water': '🔥 热水表'
+        };
+        return map[currentResourceType] || '未知';
+    }
 
     // ========== 加载模型配置 ==========
     function loadModelConfig() {
@@ -277,6 +361,48 @@
         updateCount();
         setupFileInput();
         initCropDrag();
+        updateUIForResourceType();
+    });
+
+    // ========== 根据资源类型更新 UI ==========
+    function updateUIForResourceType() {
+        const titleMap = {
+            'electric': '⚡ 智能抄表 - 电表',
+            'cold_water': '💧 智能抄表 - 冷水表',
+            'hot_water': '🔥 智能抄表 - 热水表'
+        };
+        document.getElementById('pageTitle').textContent = titleMap[currentResourceType] || titleMap['electric'];
+        // 更新拍照提示
+        const hintEl = document.querySelector('.camera-area .hint');
+        if (hintEl) {
+            hintEl.textContent = '将' + (currentResourceType === 'electric' ? '电表' : '水表') + '读数对准画面中央';
+        }
+        // 更新单位显示
+        updateRoomInfo();
+    }
+
+    // ========== 更新房间信息（显示上次读数及单位） ==========
+    function updateRoomInfo() {
+        const sel = document.getElementById('roomSelect');
+        const id = parseInt(sel.value);
+        const info = document.getElementById('roomInfo');
+        if (id) {
+            const room = getRoomById(id);
+            if (room) {
+                const unit = getUnit();
+                info.textContent = '上次读数：' + (room.last_reading !== null ? room.last_reading + ' ' + unit : '无');
+            }
+        } else {
+            info.textContent = '上次读数：--';
+        }
+    }
+
+    // 监听房间选择变化
+    document.addEventListener('DOMContentLoaded', function() {
+        const sel = document.getElementById('roomSelect');
+        if (sel) {
+            sel.addEventListener('change', updateRoomInfo);
+        }
     });
 
     // ========== 拍照 ==========
@@ -285,6 +411,12 @@
         const cameraArea = document.getElementById('cameraArea');
 
         cameraArea.addEventListener('click', function() {
+            const roomId = parseInt(document.getElementById('roomSelect').value);
+            if (!roomId) {
+                alert('请先选择房间');
+                return;
+            }
+            currentRoomId = roomId;
             fileInput.click();
         });
 
@@ -292,24 +424,13 @@
             const file = e.target.files[0];
             if (!file) return;
 
-            const roomId = parseInt(document.getElementById('roomSelect').value);
-            if (!roomId) {
-                alert('请先选择房间');
-                fileInput.value = '';
-                return;
-            }
-            currentRoomId = roomId;
-
             const reader = new FileReader();
             reader.onload = function(ev) {
                 rawImageData = ev.target.result;
-                // 根据模型类型决定是否裁剪
                 if (currentModel === 'llm') {
-                    // 大模型模式：跳过裁剪，直接进入确认弹窗
-                    croppedImageData = rawImageData;  // 使用原图
+                    croppedImageData = rawImageData;
                     showConfirmModal(croppedImageData);
                 } else {
-                    // OCR 模式：显示裁剪弹窗
                     showCropModal(rawImageData);
                 }
             };
@@ -320,11 +441,9 @@
 
     // ========== 裁剪弹窗 ==========
     function showCropModal(imgSrc) {
-        console.log('裁剪弹窗已打开');
         document.getElementById('cropImage').src = imgSrc;
         document.getElementById('cropModal').classList.remove('hidden');
         document.body.style.overflow = 'hidden';
-
         const box = document.getElementById('cropBox');
         box.style.left = '15%';
         box.style.top = '30%';
@@ -381,70 +500,85 @@
 
     // ========== 确认弹窗 ==========
     function showConfirmModal(imgSrc) {
-    console.log('确认弹窗已打开');
-    const modal = document.getElementById('actionModal');
-    modal.classList.remove('hidden');
-    document.getElementById('modalImg').src = imgSrc;
-    document.body.style.overflow = 'hidden';
+        const modal = document.getElementById('actionModal');
+        modal.classList.remove('hidden');
+        document.getElementById('modalImg').src = imgSrc;
+        document.body.style.overflow = 'hidden';
 
-    const now = new Date();
-    const rule = getNearestPointId(now);
-    const pointName = getPointName(rule.point_id);
-    document.getElementById('modalTimeLabel').style.display = 'block';
-    document.getElementById('modalTimeLabel').textContent = 
-        '拍摄时间：' + now.toTimeString().slice(0,5) + ' → 归属到 ' + pointName + '（' + rule.label + '）';
+        const now = new Date();
+        const unit = getUnit();
+        let point_id, time_label;
 
-    const room = getRoomById(currentRoomId);
-    const last = room ? room.last_reading : null;
-    document.getElementById('modalLastReading').textContent = '上月读数：' + (last !== null ? last + ' 度' : '无');
+        if (currentResourceType === 'electric') {
+            // 电表：使用时间归属规则
+            const rule = getNearestPointId(now);
+            point_id = rule.point_id;
+            time_label = rule.label;
+        } else {
+            // 水表：固定点位0，标签为"抄表"
+            point_id = 0;
+            time_label = '抄表';
+        }
+        const pointName = getPointName(point_id);
+        document.getElementById('modalTimeLabel').style.display = 'block';
+        if (currentResourceType === 'electric') {
+            document.getElementById('modalTimeLabel').textContent = 
+                '拍摄时间：' + now.toTimeString().slice(0,5) + ' → 归属到 ' + pointName + '（' + time_label + '）';
+        } else {
+            document.getElementById('modalTimeLabel').textContent = 
+                '拍摄时间：' + now.toTimeString().slice(0,5) + ' → 将作为水表读数';
+        }
 
-    document.getElementById('manualArea').classList.add('hidden');
-    document.getElementById('manualReading').value = '';
+        const room = getRoomById(currentRoomId);
+        const last = room ? room.last_reading : null;
+        document.getElementById('modalLastReading').textContent = '上次读数：' + (last !== null ? last + ' ' + unit : '无');
 
-    window._currentPointId = rule.point_id;
-    window._currentTimeLabel = rule.label;
-    window._currentPhotoData = imgSrc;
-}
+        document.getElementById('manualArea').classList.add('hidden');
+        document.getElementById('manualReading').value = '';
+
+        window._currentPointId = point_id;
+        window._currentTimeLabel = time_label;
+        window._currentPhotoData = imgSrc;
+    }
 
     function closeModal() {
         document.getElementById('actionModal').classList.add('hidden');
         document.body.style.overflow = '';
     }
 
-    function confirmQuick() {
-    try {
-        const roomId = currentRoomId;
-        const imgSrc = window._currentPhotoData;
-        if (!imgSrc) {
-            alert('图片数据丢失，请重新拍照');
-            return;
+    async function confirmQuick() {
+        try {
+            const roomId = currentRoomId;
+            const imgSrc = window._currentPhotoData;
+            if (!imgSrc) {
+                alert('图片数据丢失，请重新拍照');
+                return;
+            }
+            await addRecord({
+                room_id: roomId,
+                read_date: new Date().toISOString().slice(0,10),
+                read_time: new Date().toTimeString().slice(0,5),
+                point_id: window._currentPointId || 0,
+                time_label: window._currentTimeLabel || '抄表',
+                photo_base64: imgSrc,
+                manual_reading: null,
+                status: 'pending_ocr',
+                resource_type: currentResourceType
+            });
+            closeModal();
+            renderPendingList();
+            updateCount();
+        } catch (e) {
+            alert('保存失败：' + e.message);
+            console.error('confirmQuick 错误:', e);
         }
-        addRecord({
-            room_id: roomId,
-            read_date: new Date().toISOString().slice(0,10),
-            read_time: new Date().toTimeString().slice(0,5),
-            point_id: window._currentPointId || 0,
-            time_label: window._currentTimeLabel || 'unknown',
-            photo_base64: imgSrc,
-            manual_reading: null,
-            status: 'pending_ocr',
-            resource_type: currentResourceType 
-        });
-        closeModal();
-        renderPendingList();
-        updateCount();
-    } catch (e) {
-        alert('保存失败，请检查 localStorage 空间：' + e.message);
-        console.error('confirmQuick 错误:', e);
     }
-}
-
 
     function showManualInput() {
         document.getElementById('manualArea').classList.remove('hidden');
     }
 
-    function confirmManual() {
+    async function confirmManual() {
         const val = document.getElementById('manualReading').value;
         if (!val || isNaN(val)) {
             alert('请输入有效数字');
@@ -456,16 +590,16 @@
             alert('图片数据丢失，请重新拍照');
             return;
         }
-        addRecord({
+        await addRecord({
             room_id: roomId,
             read_date: new Date().toISOString().slice(0,10),
             read_time: new Date().toTimeString().slice(0,5),
             point_id: window._currentPointId || 0,
-            time_label: window._currentTimeLabel || 'unknown',
+            time_label: window._currentTimeLabel || '抄表',
             photo_base64: imgSrc,
             manual_reading: parseFloat(val),
             status: 'manual_confirmed',
-            resource_type: currentResourceType   // 新增
+            resource_type: currentResourceType
         });
         closeModal();
         renderPendingList();
@@ -544,17 +678,11 @@
         document.addEventListener('touchend', onEnd);
     }
 
-    // ========== 其他辅助函数 ==========
-    function updateCount() {
-        const records = getPendingRecords();
-        document.getElementById('countBadge').textContent = records.length;
-    }
-
+    // ========== 列表渲染（显示单位） ==========
     function renderPendingList() {
         const records = getPendingRecords();
         const container = document.getElementById('pendingItems');
         if (!container) return;
-        
         if (records.length === 0) {
             container.innerHTML = '<p style="color: var(--text-tertiary);">暂无记录</p>';
             return;
@@ -565,14 +693,20 @@
             const roomName = room ? room.name : '未知房间';
             const badgeClass = rec.status === 'manual_confirmed' ? 'badge-manual' : 'badge-ai';
             const statusLabel = rec.status === 'manual_confirmed' ? '已确认' : '待识别';
+            // 显示资源类型标签
+            const resourceLabel = rec.resource_type === 'cold_water' ? '❄️冷水' : 
+                                  (rec.resource_type === 'hot_water' ? '🔥热水' : '⚡电');
+            // 单位显示
+            const unit = (rec.resource_type === 'electric') ? '度' : '吨';
             html += `
                 <div class="pending-item">
                     <img src="${rec.photo_base64}" alt="照片">
                     <div class="info">
-                        <div class="room-name">${roomName}</div>
+                        <div class="room-name">${roomName} <span style="font-size:11px;color:var(--text-tertiary);">${resourceLabel}</span></div>
                         <div>
                             <span class="${badgeClass}">${statusLabel}</span>
                             <span style="font-size:11px;color:var(--text-tertiary);margin-left:6px;">${rec.read_date}</span>
+                            ${rec.manual_reading ? `<span style="font-size:11px;color:var(--color-primary);margin-left:6px;">${rec.manual_reading} ${unit}</span>` : ''}
                         </div>
                     </div>
                     <button class="btn btn-sm btn-danger" onclick="removeRecord('${rec.local_id}')">✕</button>
@@ -581,6 +715,13 @@
         });
         container.innerHTML = html;
         updateCount();
+    }
+
+    // ========== 其他辅助函数 ==========
+    function updateCount() {
+        const records = getPendingRecords();
+        const badge = document.getElementById('countBadge');
+        if (badge) badge.textContent = records.length;
     }
 
     window.removeRecord = function(localId) {
@@ -599,7 +740,7 @@
         }
     };
 
-    // ===== 同步功能（复写 smart.js 中的 syncRecords，增加模型类型传递） =====
+    // ===== 同步功能（使用 batch_upload 异步接口） =====
     window.syncRecords = async function() {
         const records = getPendingRecords();
         const pending = records.filter(r => !r.synced);
@@ -607,54 +748,58 @@
             alert('没有待同步的记录');
             return;
         }
+
         const btn = document.getElementById('syncBtn');
         btn.disabled = true;
-        btn.textContent = '⏳ 同步中...';
-        document.getElementById('syncStatus').textContent = '⏳ 同步中...';
+        btn.textContent = '⏳ 提交中...';
+        document.getElementById('syncStatus').textContent = '⏳ 提交中...';
 
         try {
-            // 获取当前模型配置（确保后端使用最新配置）
-            const modelResp = await fetch('/api/config/model');
-            const modelData = await modelResp.json();
-            const modelType = modelData.model_type || 'ocr';
-
-            const resp = await fetch(API_BASE + '/api/smart/batch_sync', {
+            const resp = await fetch(API_BASE + '/api/smart/batch_upload', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ 
-                    records: pending,
-                    model_type: modelType  // 传递给后端，但后端也会自己读取配置
+                    records: pending.map(r => ({
+                        local_id: r.local_id,
+                        room_id: r.room_id,
+                        read_date: r.read_date,
+                        point_id: r.point_id || 0,
+                        time_label: r.time_label || '抄表',
+                        photo_base64: originalImageCache[r.local_id] || r.photo_base64,
+                        manual_reading: r.manual_reading || null,
+                        status: r.status || 'pending_ocr',
+                        resource_type: r.resource_type || currentResourceType
+                    }))
                 })
             });
             const result = await resp.json();
-            if (result.batch_id) {
-                localStorage.setItem(SYNC_BATCH_PREFIX + result.batch_id, JSON.stringify(result));
+            if (result.status === 'ok') {
                 const updated = records.map(r => {
-                    const res = result.results.find(item => item.local_id === r.local_id);
-                    if (res) {
+                    const isPending = pending.some(p => p.local_id === r.local_id);
+                    if (isPending) {
                         r.synced = true;
-                        r.server_id = res.id || null;
-                        r.error = res.error || null;
-                        if (res.reading !== undefined) r.reading = res.reading;
+                        r.batch_id = result.batch_id;
                     }
                     return r;
                 });
                 savePendingRecords(updated);
-                document.getElementById('syncStatus').textContent = '✅ 同步成功！跳转复核...';
-                window.location.href = API_BASE + '/api/smart/review?batch_id=' + result.batch_id;
+                pending.forEach(r => delete originalImageCache[r.local_id]);
+                document.getElementById('syncStatus').textContent = '✅ 已提交，后台识别中...';
+                alert(`✅ 已提交 ${pending.length} 条记录，后台识别中。\n请稍后到"抄表记录"页面查看识别结果。`);
+                window.location.href = ADMIN_RECORDS_URL || '/api/smart/admin/records';
             } else {
-                throw new Error(result.error || '同步失败');
+                throw new Error(result.error || '提交失败');
             }
         } catch (e) {
-            alert('同步失败：' + e.message);
-            document.getElementById('syncStatus').textContent = '❌ 同步失败，请重试';
+            alert('提交失败：' + e.message);
+            document.getElementById('syncStatus').textContent = '❌ 提交失败，请重试';
         } finally {
             btn.disabled = false;
             btn.textContent = '🔄 一键同步';
         }
     };
 
-    // 暴露到全局
+    // 暴露函数到全局
     window.confirmQuick = confirmQuick;
     window.confirmManual = confirmManual;
     window.showManualInput = showManualInput;
@@ -665,5 +810,7 @@
     window.renderPendingList = renderPendingList;
     window.updateCount = updateCount;
     window.clearAll = clearAll;
+    window.switchResourceType = switchResourceType;
+    window.updateRoomInfo = updateRoomInfo;
 </script>
 {% endblock %}

@@ -31,6 +31,8 @@ def create_app():
     from routes.billing import bp as billing_bp
     from routes.financial import bp as financial_bp
     from routes.expenses import bp as expenses_bp
+    from routes.electric import bp as electric_bp
+    from routes.water import bp as water_bp
 
     
     app.register_blueprint(smart_bp)
@@ -47,6 +49,10 @@ def create_app():
     app.register_blueprint(billing_bp)
     app.register_blueprint(financial_bp)
     app.register_blueprint(expenses_bp)
+    app.register_blueprint(electric_bp)
+    app.register_blueprint(water_bp)
+
+    
 
 
 

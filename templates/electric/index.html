@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}电费管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>⚡ 电费管理</h1>
+    <p class="subtitle">{{ now.strftime('%Y年%m月') }} 电费概览</p>
+</div>
+
+<!-- 统计卡片 -->
+<div class="stats-grid stats-grid-3">
+    <div class="stat-card card-primary">
+        <div class="card-title">📊 本月用电</div>
+        <div class="card-value">{{ total_usage }} <small>度</small></div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-title">💰 本月电费</div>
+        <div class="card-value">¥{{ "%.2f"|format(total_cost) }}</div>
+    </div>
+    <div class="stat-card card-info">
+        <div class="card-title">🏠 房间总数</div>
+        <div class="card-value">{{ room_count }}</div>
+        <div class="card-desc">本月账单 {{ bill_count }} 笔</div>
+    </div>
+</div>
+
+<!-- 功能入口 -->
+<div class="module-grid">
+    <a href="{{ url_for('main.floor_stats') }}" class="module-card">
+        <span class="icon">📊</span>
+        <div class="label">用电统计</div>
+        <div style="font-size:12px;color:var(--text-tertiary);">查看用电详情</div>
+    </a>
+    <a href="{{ url_for('smart_meter.photo') }}" class="module-card">
+        <span class="icon">📷</span>
+        <div class="label">智能抄表</div>
+        <div style="font-size:12px;color:var(--text-tertiary);">拍照识别电表</div>
+    </a>
+    <a href="{{ url_for('entry.index') }}" class="module-card">
+        <span class="icon">✏️</span>
+        <div class="label">手动录入</div>
+        <div style="font-size:12px;color:var(--text-tertiary);">手动输入读数</div>
+    </a>
+    <a href="{{ url_for('reconciliation.index') }}" class="module-card">
+        <span class="icon">🔌</span>
+        <div class="label">供电局对账</div>
+        <div style="font-size:12px;color:var(--text-tertiary);">对账中心</div>
+    </a>
+    <a href="{{ url_for('reconciliation.bill_history') }}" class="module-card">
+        <span class="icon">📋</span>
+        <div class="label">账单历史</div>
+        <div style="font-size:12px;color:var(--text-tertiary);">历史账单查询</div>
+    </a>
+    <a href="{{ url_for('admin.room_list') }}" class="module-card">
+        <span class="icon">⚙️</span>
+        <div class="label">电表管理</div>
+        <div style="font-size:12px;color:var(--text-tertiary);">管理电表配置</div>
+    </a>
+</div>
+{% endblock %}

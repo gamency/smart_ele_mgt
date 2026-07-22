@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}水费管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>💧 水费管理</h1>
+    <p class="subtitle">{{ now.strftime('%Y年%m月') }} 用水概览</p>
+</div>
+
+<!-- 统计卡片 -->
+<div class="stats-grid stats-grid-3">
+    <div class="stat-card card-primary">
+        <div class="card-title">💧 本月总用水</div>
+        <div class="card-value">{{ total_usage }} <small>吨</small></div>
+    </div>
+    <div class="stat-card card-info">
+        <div class="card-title">❄️ 冷水</div>
+        <div class="card-value">{{ cold_usage }} <small>吨</small></div>
+    </div>
+    <div class="stat-card card-warning">
+        <div class="card-title">🔥 热水</div>
+        <div class="card-value">{{ hot_usage }} <small>吨</small></div>
+    </div>
+</div>
+
+<!-- 功能入口 -->
+<div class="module-grid">
+    <a href="{{ url_for('smart_meter.photo', type='cold_water') }}" class="module-card">
+        <span class="icon">📷</span>
+        <div class="label">智能抄表</div>
+        <div style="font-size:12px;color:var(--text-tertiary);">拍照识别水表</div>
+    </a>
+    <a href="{{ url_for('water_meter.manual_input') }}" class="module-card">
+        <span class="icon">✏️</span>
+        <div class="label">手动录入</div>
+        <div style="font-size:12px;color:var(--text-tertiary);">手动输入读数</div>
+    </a>
+    <a href="{{ url_for('water_meter.meter_list') }}" class="module-card">
+        <span class="icon">📋</span>
+        <div class="label">水表管理</div>
+        <div style="font-size:12px;color:var(--text-tertiary);">管理水表配置</div>
+    </a>
+    <a href="{{ url_for('water_meter.reading_list') }}" class="module-card">
+        <span class="icon">📈</span>
+        <div class="label">抄表记录</div>
+        <div style="font-size:12px;color:var(--text-tertiary);">查看抄表历史</div>
+    </a>
+</div>
+{% endblock %}
