@@ -109,6 +109,7 @@
             
             <!-- 首页 -->
             <a href="{{ url_for('main.index') }}" class="{% if current_endpoint == 'main.index' %}active{% endif %}">📊 首页</a>
+            <a href="{{ url_for('smart_meter.photo') }}" class="{% if current_endpoint == 'smart_meter.photo' %}active{% endif %}">📷 智能抄表</a>
             
             <!-- ===== 电费管理下拉菜单 ===== -->
             <div class="nav-dropdown">

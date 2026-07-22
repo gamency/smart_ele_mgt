@@ -1,5 +1,5 @@
 # routes/water_meter.py
-from flask import Blueprint, request, jsonify, render_template
+from flask import Blueprint, request, jsonify, render_template, redirect, url_for
 from models import db, Room, Meter, MeterReading, ResourceType
 from datetime import datetime
 import uuid
@@ -42,22 +42,28 @@ def reading_list():
     return render_template('water_meter/readings.html', readings=readings, rooms=rooms)
 
 
+# @bp.route('/smart')
+# def smart_photo():
+#     """智能抄表（水表）- 复用电表智能识别逻辑"""
+#     resource_type = request.args.get('type', 'cold_water')
+#     if resource_type not in ['cold_water', 'hot_water']:
+#         resource_type = 'cold_water'
+    
+#     resource_name = '冷水' if resource_type == 'cold_water' else '热水'
+    
+#     # 获取房间列表（用于下拉选择）
+#     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
+    
+#     return render_template('water_meter/smart_photo.html', 
+#                          rooms=rooms,
+#                          resource_type=resource_type,
+#                          resource_name=resource_name)
+
 @bp.route('/smart')
 def smart_photo():
-    """智能抄表（水表）- 复用电表智能识别逻辑"""
+    """水表智能抄表 - 重定向到统一智能抄表页面"""
     resource_type = request.args.get('type', 'cold_water')
-    if resource_type not in ['cold_water', 'hot_water']:
-        resource_type = 'cold_water'
-    
-    resource_name = '冷水' if resource_type == 'cold_water' else '热水'
-    
-    # 获取房间列表（用于下拉选择）
-    rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
-    
-    return render_template('water_meter/smart_photo.html', 
-                         rooms=rooms,
-                         resource_type=resource_type,
-                         resource_name=resource_name)
+    return redirect(url_for('smart_meter.photo', type=resource_type))
 
 
 @bp.route('/manual')
