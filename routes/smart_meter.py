@@ -218,7 +218,11 @@ def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_
                            resource_type='electric'):
     """
     保存读数到 MeterReading，并自动维护 Meter 表
+    支持 24:00 → 次日 00:00 自动复制（仅电表）
     """
+    print(f"[DEBUG] save_to_meter_readings: room={room_id}, date={read_date}, point={point_id}, value={reading}, resource={resource_type}")
+
+    # 查找或创建该房间的对应资源类型的 Meter
     meter = Meter.query.filter_by(
         room_id=room_id,
         resource_type=resource_type,
@@ -236,6 +240,7 @@ def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_
         db.session.add(meter)
         db.session.flush()
 
+    # 检查是否已存在该日期的读数
     existing = MeterReading.query.filter_by(
         room_id=room_id,
         reading_date=read_date,
@@ -251,7 +256,6 @@ def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_
         if photo_path:
             existing.photo_path = photo_path
         existing.confidence = confidence
-        existing.batch_id = batch_id
         existing.time_label = time_label
         existing.model_type = model_type
         existing.input_tokens = input_tokens
@@ -270,7 +274,6 @@ def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_
             source=source,
             photo_path=photo_path,
             confidence=confidence,
-            batch_id=batch_id,
             time_label=time_label,
             model_type=model_type,
             input_tokens=input_tokens,
@@ -284,12 +287,53 @@ def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_
         db.session.flush()
         record_id = new_reading.id
 
+    # ===== 自动复制 24:00 → 次日 00:00（仅电表） =====
+    POINT_24 = 7
+    POINT_00 = 1
+    if point_id == POINT_24 and resource_type == 'electric':
+        print(f"[DEBUG] 检测到24:00读数: room={room_id}, date={read_date}, value={reading}")
+        next_date = read_date + timedelta(days=1)
+        existing_next = MeterReading.query.filter_by(
+            room_id=room_id,
+            point_id=POINT_00,
+            reading_date=next_date,
+            resource_type=resource_type
+        ).first()
+
+        if not existing_next:
+            new_next = MeterReading(
+                room_id=room_id,
+                point_id=POINT_00,
+                reading_date=next_date,
+                reading_value=reading,
+                updated_by=f'smart_{source}(自动复制)',
+                source='auto_copy',
+                resource_type=resource_type,
+                confirmed=True
+            )
+            db.session.add(new_next)
+            print(f"[DEBUG] ✅ 已复制到次日00:00: room={room_id}, date={next_date}, value={reading}")
+        else:
+            print(f"[DEBUG] 次日00:00已存在: value={existing_next.reading_value}")
+            # 如果已存在且为空或0，则更新
+            if existing_next.reading_value is None or existing_next.reading_value == 0:
+                existing_next.reading_value = reading
+                existing_next.updated_at = datetime.now()
+                existing_next.updated_by = f'smart_{source}(自动复制)'
+                existing_next.source = 'auto_copy'
+                print(f"[DEBUG] ✅ 已更新次日00:00: room={room_id}, date={next_date}, value={reading}")
+            else:
+                print("[DEBUG] ⏭️ 次日00:00已有非零数据，跳过复制")
+    else:
+        print(f"[DEBUG] 不触发复制: point_id={point_id}, resource_type={resource_type}")
+
+    # 更新 Meter 当前读数
     meter.current_reading = reading
     meter.current_reading_date = read_date
     meter.updated_at = datetime.now()
     db.session.commit()
+    print(f"[DEBUG] 保存完成: record_id={record_id}")
     return record_id
-
 # ========== 后台处理函数 ==========
 def _process_batch_upload(batch_id, records, upload_folder):
     results = []
