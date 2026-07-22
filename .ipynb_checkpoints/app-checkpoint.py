@@ -72,6 +72,20 @@ from flask import send_from_directory
 # def uploaded_file(filename):
 #     return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
 
+# from apscheduler.schedulers.background import BackgroundScheduler
+# from routes.billing import generate_bills_for_month
+
+# def scheduled_bill_generation():
+#     with app.app_context():
+#         today = datetime.now().date()
+#         # 每月1号生成当月账单
+#         if today.day == 1:
+#             generate_bills_for_month(today.year, today.month)
+
+# scheduler = BackgroundScheduler()
+# scheduler.add_job(func=scheduled_bill_generation, trigger='cron', day=1, hour=2, minute=0)
+# scheduler.start()
+
 @app.route('/uploads/<path:filename>')
 def uploaded_file(filename):
     upload_folder = app.config.get('UPLOAD_FOLDER', './uploads')

@@ -1,6 +1,6 @@
 # routes/billing.py
 from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash
-from models import db, Room, TenancyRecord, RentBill, PaymentRecord, MeterReading, Meter, PublicExpense
+from models import db, Room, TenancyRecord, RentBill, PaymentRecord, MeterReading, Meter, PublicExpense, TenancyRecord
 from datetime import datetime, timedelta
 from sqlalchemy import func, and_
 

@@ -21,6 +21,7 @@ class Room(db.Model):
     
     # ===== 新增字段 =====
     cost_owner = db.Column(db.String(20), default='tenant')  # tenant / landlord / public
+    meter_type = db.Column(db.String(20), default='mechanical')
 
     readings = db.relationship('MeterReading', backref='room', lazy=True, cascade='all, delete-orphan')
     daily_stats = db.relationship('DailyStat', backref='room', lazy=True, cascade='all, delete-orphan')
@@ -335,5 +336,6 @@ class SmartSyncLog(db.Model):
     output_tokens = db.Column(db.Integer)
     total_tokens = db.Column(db.Integer)
     model_raw_text = db.Column(db.Text)
+    resource_type = db.Column(db.String(20), default='electric')  # 新增
 
     room = db.relationship('Room', backref='sync_logs')
