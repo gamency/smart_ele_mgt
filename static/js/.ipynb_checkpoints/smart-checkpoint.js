@@ -102,13 +102,17 @@ function addRecord(record) {
         }
         record.local_id = generateLocalId();
         record.synced = false;
+        // ===== 关键：确保 resource_type 有默认值 =====
+        if (record.resource_type === undefined) {
+            record.resource_type = 'electric';
+        }
         records.push(record);
         savePendingRecords(records);
         if (window.renderPendingList) window.renderPendingList();
     } catch (e) {
         alert('保存失败：' + e.message + '\n请检查 localStorage 空间是否充足');
         console.error('addRecord 失败:', e);
-        throw e; // 让上层捕获
+        throw e;
     }
 }
 

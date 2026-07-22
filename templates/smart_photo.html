@@ -245,6 +245,7 @@
     let rawImageData = null;
     let croppedImageData = null;
     let currentModel = 'ocr';  // 默认 OCR
+    let currentResourceType = 'electric';  // 默认电表
 
     // ========== 加载模型配置 ==========
     function loadModelConfig() {
@@ -426,7 +427,8 @@
             time_label: window._currentTimeLabel || 'unknown',
             photo_base64: imgSrc,
             manual_reading: null,
-            status: 'pending_ocr'
+            status: 'pending_ocr',
+            resource_type: currentResourceType 
         });
         closeModal();
         renderPendingList();
@@ -462,7 +464,8 @@
             time_label: window._currentTimeLabel || 'unknown',
             photo_base64: imgSrc,
             manual_reading: parseFloat(val),
-            status: 'manual_confirmed'
+            status: 'manual_confirmed',
+            resource_type: currentResourceType   // 新增
         });
         closeModal();
         renderPendingList();
