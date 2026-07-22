@@ -7,26 +7,148 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     {% block extra_head %}{% endblock %}
+    <style>
+        /* ===== 下拉菜单样式 ===== */
+        .nav-dropdown {
+            position: relative;
+            display: inline-block;
+        }
+        .nav-dropdown > a {
+            cursor: pointer;
+        }
+        .nav-dropdown .dropdown-content {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            min-width: 180px;
+            background: white;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+            border-radius: var(--radius-md);
+            padding: 6px 0;
+            z-index: 1000;
+            border: 1px solid var(--border-light);
+        }
+        .nav-dropdown:hover .dropdown-content {
+            display: block;
+        }
+        .nav-dropdown .dropdown-content a {
+            display: block;
+            padding: 8px 20px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: var(--text-sm);
+            transition: all 0.15s;
+        }
+        .nav-dropdown .dropdown-content a:hover {
+            background: var(--color-gray-50);
+            color: var(--color-primary);
+        }
+        .nav-dropdown .dropdown-content a.active {
+            background: var(--color-primary-bg);
+            color: var(--color-primary);
+            font-weight: 600;
+        }
+        .nav-dropdown .dropdown-content .dropdown-divider {
+            height: 1px;
+            background: var(--border-light);
+            margin: 4px 12px;
+        }
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-wrap: wrap;
+        }
+        .nav-links > a,
+        .nav-dropdown > a {
+            padding: 8px 14px;
+            border-radius: var(--radius-sm);
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: var(--text-sm);
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+        .nav-links > a:hover,
+        .nav-dropdown > a:hover {
+            background: rgba(255,255,255,0.15);
+            color: var(--text-primary);
+        }
+        .nav-links > a.active,
+        .nav-dropdown > a.active {
+            background: rgba(255,255,255,0.2);
+            color: white;
+            font-weight: 600;
+        }
+        .nav-dropdown > a::after {
+            content: ' ▼';
+            font-size: 10px;
+        }
+        /* 响应式适配 */
+        @media (max-width: 768px) {
+            .nav-links {
+                gap: 2px;
+            }
+            .nav-links > a,
+            .nav-dropdown > a {
+                padding: 6px 10px;
+                font-size: 12px;
+            }
+            .nav-dropdown .dropdown-content {
+                min-width: 150px;
+            }
+        }
+    </style>
 </head>
 <body>
     <nav class="navbar">
         <div class="nav-brand">🏠 用电管理系统</div>
         <div class="nav-links">
             {% set current_endpoint = request.endpoint %}
-            <a href="{{ url_for('main.index') }}" class="{% if current_endpoint == 'main.index' %}active{% endif %}">首页</a>
-            <a href="{{ url_for('smart_meter.photo') }}" class="{% if current_endpoint == 'smart_meter.photo' %}active{% endif %}">智能抄表</a>
-            <a href="{{ url_for('entry.index') }}" class="{% if current_endpoint == 'entry.index' %}active{% endif %}">抄表录入</a>
-            <a href="{{ url_for('main.floor_stats') }}" class="{% if current_endpoint == 'main.floor_stats' %}active{% endif %}">楼层统计</a>
-            <a href="{{ url_for('admin.room_list') }}" class="{% if current_endpoint == 'admin.room_list' %}active{% endif %}">电表管理</a>
-            <a href="{{ url_for('reconciliation.index') }}" class="{% if current_endpoint == 'reconciliation.index' %}active{% endif %}">供电局对账</a>
-            <a href="{{ url_for('reconciliation.bill_history') }}" class="{% if current_endpoint == 'reconciliation.bill_history' %}active{% endif %}">账单历史</a>
-            <a href="{{ url_for('smart_meter.admin_records') }}" class="{% if current_endpoint == 'smart_meter.admin_records' %}active{% endif %}">抄表记录</a>
-            <a href="{{ url_for('model_config.model_config_page') }}" class="{% if current_endpoint == 'model_config.model_config_page' %}active{% endif %}">模型配置</a>
-            <a href="{{ url_for('water_meter.index') }}" class="{% if request.endpoint and request.endpoint.startswith('water_meter') %}active{% endif %}">💧 水表</a>
-            <a href="{{ url_for('tenancy.index') }}" class="{% if request.endpoint and request.endpoint.startswith('tenancy') %}active{% endif %}">🏠 租约</a>
-            <a href="{{ url_for('billing.index') }}" class="{% if request.endpoint and request.endpoint.startswith('billing') %}active{% endif %}">📋 账单</a>
-            <a href="{{ url_for('financial.index') }}" class="{% if request.endpoint and request.endpoint.startswith('financial') %}active{% endif %}">📊 财务对账</a>
-            <a href="{{ url_for('expenses.public_index') }}" class="{% if request.endpoint and request.endpoint.startswith('expenses') %}active{% endif %}">📋 支出</a>
+            
+            <!-- 首页 -->
+            <a href="{{ url_for('main.index') }}" class="{% if current_endpoint == 'main.index' %}active{% endif %}">📊 首页</a>
+            
+            <!-- ===== 电费管理下拉菜单 ===== -->
+            <div class="nav-dropdown">
+                <a class="{% if current_endpoint and (current_endpoint.startswith('main.') or current_endpoint.startswith('entry.') or current_endpoint.startswith('reconciliation.') or current_endpoint.startswith('admin.')) %}active{% endif %}">
+                    ⚡ 电费管理
+                </a>
+                <div class="dropdown-content">
+                    <a href="{{ url_for('main.floor_stats') }}" class="{% if current_endpoint == 'main.floor_stats' %}active{% endif %}">📊 用电统计</a>
+                    <a href="{{ url_for('smart_meter.photo') }}" class="{% if current_endpoint == 'smart_meter.photo' %}active{% endif %}">📷 智能抄表（电表）</a>
+                    <a href="{{ url_for('entry.index') }}" class="{% if current_endpoint == 'entry.index' %}active{% endif %}">✏️ 手动录入（电表）</a>
+                    <div class="dropdown-divider"></div>
+                    <a href="{{ url_for('reconciliation.index') }}" class="{% if current_endpoint == 'reconciliation.index' %}active{% endif %}">🔌 供电局对账</a>
+                    <a href="{{ url_for('reconciliation.bill_history') }}" class="{% if current_endpoint == 'reconciliation.bill_history' %}active{% endif %}">📋 账单历史</a>
+                    <a href="{{ url_for('admin.room_list') }}" class="{% if current_endpoint == 'admin.room_list' %}active{% endif %}">⚙️ 电表管理</a>
+                </div>
+            </div>
+            
+            <!-- ===== 水费管理下拉菜单 ===== -->
+            <div class="nav-dropdown">
+                <a class="{% if current_endpoint and current_endpoint.startswith('water_meter.') %}active{% endif %}">
+                    💧 水费管理
+                </a>
+                <div class="dropdown-content">
+                    <a href="{{ url_for('water_meter.smart_photo', type='cold_water') }}" class="{% if current_endpoint == 'water_meter.smart_photo' %}active{% endif %}">📷 智能抄表（水表）</a>
+                    <a href="{{ url_for('water_meter.manual_input') }}" class="{% if current_endpoint == 'water_meter.manual_input' %}active{% endif %}">✏️ 手动录入（水表）</a>
+                    <div class="dropdown-divider"></div>
+                    <a href="{{ url_for('water_meter.meter_list') }}" class="{% if current_endpoint == 'water_meter.meter_list' %}active{% endif %}">📋 水表管理</a>
+                    <a href="{{ url_for('water_meter.reading_list') }}" class="{% if current_endpoint == 'water_meter.reading_list' %}active{% endif %}">📈 抄表记录</a>
+                </div>
+            </div>
+            
+            <!-- ===== 其他独立菜单 ===== -->
+            <a href="{{ url_for('tenancy.index') }}" class="{% if current_endpoint and current_endpoint.startswith('tenancy.') %}active{% endif %}">🏠 租约</a>
+            <a href="{{ url_for('billing.index') }}" class="{% if current_endpoint and current_endpoint.startswith('billing.') %}active{% endif %}">📋 账单</a>
+            <a href="{{ url_for('financial.index') }}" class="{% if current_endpoint and current_endpoint.startswith('financial.') %}active{% endif %}">📊 财务对账</a>
+            <a href="{{ url_for('expenses.public_index') }}" class="{% if current_endpoint and current_endpoint.startswith('expenses.') %}active{% endif %}">📋 支出</a>
+            
+            <!-- ===== 系统管理 ===== -->
+            <a href="{{ url_for('smart_meter.admin_records') }}" class="{% if current_endpoint == 'smart_meter.admin_records' %}active{% endif %}">📋 抄表记录</a>
+            <a href="{{ url_for('model_config.model_config_page') }}" class="{% if current_endpoint == 'model_config.model_config_page' %}active{% endif %}">⚙️ 模型配置</a>
         </div>
     </nav>
 
