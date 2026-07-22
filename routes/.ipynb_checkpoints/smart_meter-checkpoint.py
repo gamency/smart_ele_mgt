@@ -1,5 +1,5 @@
 from flask import Blueprint, request, jsonify, current_app, render_template
-from models import db, Room, MeterReading, SystemConfig, SmartSyncLog
+from models import db, Room, MeterReading, SystemConfig, SmartSyncLog, Meter
 from utils.meter_processor import normalize_reading, validate_reading
 from utils.ocr_client import scan_meter_image
 import uuid, os, base64
@@ -202,12 +202,81 @@ def save_photo(photo_base64, batch_id, local_id):
         return None
 
 
+# def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_path, confidence, batch_id, time_label,
+#                            model_type='ocr', input_tokens=None, output_tokens=None, total_tokens=None, raw_text=None):
+#     existing = MeterReading.query.filter_by(
+#         room_id=room_id,
+#         reading_date=read_date,
+#         point_id=point_id
+#     ).first()
+
+#     if existing:
+#         existing.reading_value = reading
+#         existing.updated_at = datetime.now()
+#         existing.updated_by = f'smart_{source}'
+#         existing.source = source
+#         if photo_path:
+#             existing.photo_path = photo_path
+#         existing.confidence = confidence
+#         existing.batch_id = batch_id
+#         existing.time_label = time_label
+#         existing.model_type = model_type
+#         existing.input_tokens = input_tokens
+#         existing.output_tokens = output_tokens
+#         existing.total_tokens = total_tokens
+#         existing.model_raw_text = raw_text
+#         db.session.add(existing)
+#         record_id = existing.id
+#     else:
+#         new_reading = MeterReading(
+#             room_id=room_id,
+#             reading_date=read_date,
+#             point_id=point_id,
+#             reading_value=reading,
+#             updated_by=f'smart_{source}',
+#             source=source,
+#             photo_path=photo_path,
+#             confidence=confidence,
+#             batch_id=batch_id,
+#             time_label=time_label,
+#             model_type=model_type,
+#             input_tokens=input_tokens,
+#             output_tokens=output_tokens,
+#             total_tokens=total_tokens,
+#             model_raw_text=raw_text
+#         )
+#         db.session.add(new_reading)
+#         db.session.flush()
+#         record_id = new_reading.id
+
+#     db.session.commit()
+#     return record_id
+
 def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_path, confidence, batch_id, time_label,
-                           model_type='ocr', input_tokens=None, output_tokens=None, total_tokens=None, raw_text=None):
+                           model_type='ocr', input_tokens=None, output_tokens=None, total_tokens=None, raw_text=None,
+                           resource_type='electric'):
+    # 获取或创建该房间的资源类型对应的 Meter
+    meter = Meter.query.filter_by(room_id=room_id, resource_type=resource_type, status='active').first()
+    if not meter:
+        # 如果没有 active 的 Meter，则创建一个默认的（用于关联读数，但可能不准确，建议预先创建）
+        # 获取该房间已有的该类型 Meter，即使 inactive 也可以，但最好新建
+        meter = Meter(
+            room_id=room_id,
+            resource_type=resource_type,
+            initial_reading=0,
+            current_reading=reading,
+            current_reading_date=read_date,
+            status='active'
+        )
+        db.session.add(meter)
+        db.session.flush()  # 获取 id
+
+    # 检查是否已存在该日期、该点位的读数（电表保留 point_id，水表 point_id 可为 0）
     existing = MeterReading.query.filter_by(
         room_id=room_id,
         reading_date=read_date,
-        point_id=point_id
+        point_id=point_id,
+        resource_type=resource_type
     ).first()
 
     if existing:
@@ -225,7 +294,7 @@ def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_
         existing.output_tokens = output_tokens
         existing.total_tokens = total_tokens
         existing.model_raw_text = raw_text
-        db.session.add(existing)
+        existing.meter_id = meter.id
         record_id = existing.id
     else:
         new_reading = MeterReading(
@@ -243,12 +312,18 @@ def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             total_tokens=total_tokens,
-            model_raw_text=raw_text
+            model_raw_text=raw_text,
+            resource_type=resource_type,
+            meter_id=meter.id
         )
         db.session.add(new_reading)
         db.session.flush()
         record_id = new_reading.id
 
+    # 更新 Meter 当前读数
+    meter.current_reading = reading
+    meter.current_reading_date = read_date
+    meter.updated_at = datetime.now()
     db.session.commit()
     return record_id
 
@@ -318,7 +393,7 @@ def _process_batch_upload(batch_id, records, upload_folder):
                 record_id = save_to_meter_readings(
                     room_id, read_date, point_id, reading, source,
                     photo_path, confidence, batch_id, time_label,
-                    model_type, input_tokens, output_tokens, total_tokens, model_raw_text
+                    model_type, input_tokens, output_tokens, total_tokens, model_raw_text, resource_type='electric'
                 )
                 log_entry.status = 'manual'
                 log_entry.reading_value = reading
@@ -523,7 +598,7 @@ def _process_batch_upload(batch_id, records, upload_folder):
                 record_id = save_to_meter_readings(
                     room_id, read_date, point_id, reading, source,
                     photo_path, confidence, batch_id, time_label,
-                    model_type, input_tokens, output_tokens, total_tokens, model_raw_text
+                    model_type, input_tokens, output_tokens, total_tokens, model_raw_text, resource_type='electric'
                 )
 
                 recalculate_from_date(room_id, read_date)
@@ -874,7 +949,8 @@ def batch_sync():
                                    input_tokens=input_tokens,
                                    output_tokens=output_tokens,
                                    total_tokens=total_tokens,
-                                   raw_text=raw_text)
+                                   raw_text=raw_text,
+                                   resource_type='electric')
 
             log_entry.status = 'manual'
             log_entry.reading_value = reading
@@ -973,7 +1049,8 @@ def batch_sync():
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
                 total_tokens=total_tokens,
-                raw_text=raw_text
+                raw_text=raw_text,
+                resource_type='electric'
             )
 
             log_entry.status = 'success'
@@ -1290,3 +1367,91 @@ def re_recognize_status(task_id):
         'result': task.get('result'),
         'created_at': task.get('created_at')
     })
+
+@bp.route('/recognize', methods=['POST'])
+def recognize():
+    """通用识别接口，支持电表和水表"""
+    data = request.get_json()
+    photo_base64 = data.get('photo_base64')
+    resource_type = data.get('resource_type', 'electric')
+    room_id = data.get('room_id')
+    read_date = data.get('read_date')  # 可选
+    point_id = data.get('point_id', 0)
+    time_label = data.get('time_label', '')
+    manual_reading = data.get('manual_reading')
+
+    if not photo_base64 or not room_id:
+        return jsonify({'error': '缺少参数'}), 400
+
+    # 保存图片
+    batch_id = str(uuid.uuid4())
+    local_id = f"rec_{uuid.uuid4().hex[:8]}"
+    photo_path = save_photo(photo_base64, batch_id, local_id)
+    if not photo_path:
+        return jsonify({'error': '图片保存失败'}), 500
+
+    # 若手动输入，直接保存
+    if manual_reading is not None:
+        reading = float(manual_reading)
+        source = 'manual'
+        model_type = 'manual'
+        input_tokens = output_tokens = total_tokens = None
+        raw_text = None
+        confidence = None
+        error = None
+        model_raw_text = None
+        # 保存
+        record_id = save_to_meter_readings(
+            room_id, datetime.strptime(read_date, '%Y-%m-%d').date() if read_date else datetime.now().date(),
+            point_id, reading, source, photo_path, confidence, batch_id, time_label,
+            model_type, input_tokens, output_tokens, total_tokens, raw_text,
+            resource_type=resource_type
+        )
+        return jsonify({'success': True, 'reading': reading, 'id': record_id, 'source': source})
+
+    # 否则执行识别
+    current_model = get_current_model()
+    full_path = os.path.join(current_app.config['UPLOAD_FOLDER'], os.path.basename(photo_path))
+    try:
+        if current_model == 'llm':
+            from utils.llm_client import ark_meter_recognize
+            result = ark_meter_recognize(full_path)
+            if result.get('success'):
+                raw_text = result.get('raw_text', '')
+                reading_val = float(result['reading'])
+                source = 'llm'
+                confidence = None
+                model_raw_text = result.get('full_response', '')
+                input_tokens = result.get('input_tokens')
+                output_tokens = result.get('output_tokens')
+                total_tokens = result.get('total_tokens')
+                error = None
+            else:
+                return jsonify({'success': False, 'error': result.get('error', '识别失败')})
+        else:
+            from utils.ocr_client import scan_meter_image
+            ocr_result = scan_meter_image(full_path)
+            if not ocr_result['success']:
+                return jsonify({'success': False, 'error': ocr_result.get('error')})
+            raw_text = ocr_result['text']
+            # 根据资源类型规整读数
+            from utils.meter_processor import normalize_reading_by_type
+            reading_val, norm_error = normalize_reading_by_type(raw_text, resource_type, 'mechanical')
+            if norm_error:
+                return jsonify({'success': False, 'error': norm_error})
+            source = 'ai'
+            confidence = ocr_result.get('confidence', 0.8)
+            model_raw_text = None
+            input_tokens = output_tokens = total_tokens = None
+            error = None
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+    # 保存到数据库
+    read_date_obj = datetime.strptime(read_date, '%Y-%m-%d').date() if read_date else datetime.now().date()
+    record_id = save_to_meter_readings(
+        room_id, read_date_obj, point_id, reading_val, source, photo_path, confidence, batch_id, time_label,
+        current_model, input_tokens, output_tokens, total_tokens, raw_text,
+        resource_type=resource_type
+    )
+    return jsonify({'success': True, 'reading': reading_val, 'id': record_id, 'source': source, 'confidence': confidence})
