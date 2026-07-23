@@ -8,37 +8,38 @@ POINT_SEQUENCE = [(1,2,'00:00~10:00'), (2,3,'10:00~12:00'),
                   (5,6,'18:00~21:00'), (6,7,'21:00~24:00')]
 
 
-def get_readings_for_date(room_id, reading_date):
-    """获取某房间某天的所有读数，返回 {point_id: value}"""
-    rows = MeterReading.query.filter_by(
-        room_id=room_id, 
-        reading_date=reading_date
+def get_readings_for_date(room_id, reading_date, resource_type='electric'):
+    """获取某房间某天指定资源类型的读数，默认只取电表"""
+    rows = MeterReading.query.filter(
+        MeterReading.room_id == room_id,
+        MeterReading.reading_date == reading_date,
+        MeterReading.resource_type == resource_type
     ).all()
     return {r.point_id: r.reading_value for r in rows}
 
 
-def get_last_valid_before(room_id, reading_date):
+def get_last_valid_before(room_id, reading_date, resource_type='electric'):
     """获取某天之前最近的有效读数"""
     for i in range(1, 30):
         d = reading_date - timedelta(days=i)
-        readings = get_readings_for_date(room_id, d)
+        readings = get_readings_for_date(room_id, d, resource_type)
         if readings:
             max_pt = max(readings.keys())
             return d, max_pt, readings[max_pt]
     return None, None, None
 
 
-def get_first_valid_after(room_id, reading_date):
+def get_first_valid_after(room_id, reading_date, resource_type='electric'):
     """获取某天之后最近的有效读数"""
     for i in range(1, 30):
         d = reading_date + timedelta(days=i)
-        readings = get_readings_for_date(room_id, d)
+        readings = get_readings_for_date(room_id, d, resource_type)
         if readings:
             min_pt = min(readings.keys())
             return d, min_pt, readings[min_pt]
     return None, None, None
 
-def get_cross_period_usage(room_id, start_date, end_date, strict=True):
+def get_cross_period_usage(room_id, start_date, end_date, resource_type='electric', strict=True):
     """
     严格基于 MeterReading 实际读数的跨期用电计算。
     :param strict: True=区间内无有效读数则返回 (None,None,None,0)；
@@ -71,6 +72,7 @@ def get_cross_period_usage(room_id, start_date, end_date, strict=True):
         MeterReading.room_id == room_id,
         MeterReading.reading_date >= start_date,
         MeterReading.reading_date <= end_date,
+        MeterReading.resource_type == resource_type,   # 动态传入
         MeterReading.reading_value.isnot(None)
     ).order_by(
         MeterReading.reading_date.asc(),
@@ -82,6 +84,7 @@ def get_cross_period_usage(room_id, start_date, end_date, strict=True):
         MeterReading.room_id == room_id,
         MeterReading.reading_date >= start_date,
         MeterReading.reading_date <= end_date,
+        MeterReading.resource_type == resource_type,   # 动态传入
         MeterReading.reading_value.isnot(None)
     ).order_by(
         MeterReading.reading_date.desc(),
@@ -156,7 +159,7 @@ def _get_cross_period_usage_extended(room_id, start_date, end_date):
     # 如果你有旧的扩展逻辑可以放这里，否则直接返回 None
     return None, None, None, 0
 
-def get_cross_period_usage_bulk(room_ids, start_date, end_date):
+def get_cross_period_usage_bulk(room_ids, start_date, end_date, resource_type='electric'):
     """
     批量获取多个房间的跨期用电（严格模式）
     使用两次独立查询分别获取首尾读数，确保数据准确
@@ -173,6 +176,7 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date):
         MeterReading.room_id.in_(room_ids),
         MeterReading.reading_date >= start_date,
         MeterReading.reading_date <= end_date,
+        MeterReading.resource_type == resource_type,
         MeterReading.reading_value.isnot(None)
     ).group_by(MeterReading.room_id).subquery()
 
@@ -206,6 +210,7 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date):
         MeterReading.room_id.in_(room_ids),
         MeterReading.reading_date >= start_date,
         MeterReading.reading_date <= end_date,
+        MeterReading.resource_type == resource_type,
         MeterReading.reading_value.isnot(None)
     ).group_by(MeterReading.room_id).subquery()
 
@@ -290,12 +295,12 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date):
 
 
 # ==================== 修改 utils/calc.py ====================
-def calculate_day_total(room_id, reading_date):
+def calculate_day_total(room_id, reading_date, resource_type='electric'):
     """
     计算单日总电量 —— 严格基于当天读数
     不跨天、不估算，数据不足时返回0
     """
-    readings = get_readings_for_date(room_id, reading_date)
+    readings = get_readings_for_date(room_id, reading_date, resource_type)
 
     # 无读数
     if not readings:
@@ -330,7 +335,7 @@ def calculate_day_total(room_id, reading_date):
 
 
 # ==================== 修改 recalculate_from_date ====================
-def recalculate_from_date(room_id, from_date):
+def recalculate_from_date(room_id, from_date, resource_type='electric'):
     """从某日期开始逐日重算，只累加有效日总（complete/partial）"""
     room = Room.query.get(room_id)
     end_date = datetime.now().date()
@@ -339,7 +344,7 @@ def recalculate_from_date(room_id, from_date):
     cumulative = get_cumulative_start(room_id, from_date)
 
     while current <= end_date:
-        total, exact, estimated, note, status = calculate_day_total(room_id, current)
+        total, exact, estimated, note, status = calculate_day_total(room_id, current, resource_type)
 
         # 只有完整或部分有效数据才累加
         if status in ('complete', 'partial'):
@@ -388,7 +393,7 @@ def estimate_cross_day(room_id, reading_date):
     return estimated, 0, estimated, note, 'missing'
 
 
-def get_cumulative_start(room_id, reading_date):
+def get_cumulative_start(room_id, reading_date, resource_type='electric'):
     """获取累计起点——从最近的有效数据开始"""
     room = Room.query.get(room_id)
 
@@ -399,7 +404,7 @@ def get_cumulative_start(room_id, reading_date):
     ).order_by(MeterChange.change_date.desc()).first()
 
     if change:
-        change_day_readings = get_readings_for_date(room_id, change.change_date)
+        change_day_readings = get_readings_for_date(room_id, change.change_date, resource_type)
         if change_day_readings:
             max_pt = max(change_day_readings.keys())
             return change_day_readings[max_pt]
@@ -538,7 +543,7 @@ def get_period_stats(room_id, start_date, end_date):
 
 
 # ==================== 整栋统计：跨期用电和日总累计分开计算 ====================
-def get_building_stats(start_date, end_date):
+def get_building_stats(start_date, end_date, resource_type='electric'):
     """
     一次性获取整栋所有统计数据
     """
@@ -550,7 +555,7 @@ def get_building_stats(start_date, end_date):
     period_stats = get_period_stats_bulk(room_ids, start_date, end_date)
 
     # 2. 批量获取跨期实际用电（严格模式）
-    cross_results = get_cross_period_usage_bulk(room_ids, start_date, end_date)
+    cross_results = get_cross_period_usage_bulk(room_ids, start_date, end_date, resource_type)
 
     # 3. 合并结果
     total_cross = 0
