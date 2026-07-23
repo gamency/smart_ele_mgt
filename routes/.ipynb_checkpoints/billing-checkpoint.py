@@ -3,6 +3,8 @@ from flask import Blueprint, request, jsonify, render_template, redirect, url_fo
 from models import db, Room, TenancyRecord, RentBill, PaymentRecord, MeterReading, Meter, PublicExpense, TenancyRecord
 from datetime import datetime, timedelta
 from sqlalchemy import func, and_
+from utils.config_utils import get_cold_water_price, get_hot_water_price
+
 
 bp = Blueprint('billing', __name__, url_prefix='/billing')
 
@@ -101,8 +103,14 @@ def generate_bill_for_tenancy(tenancy, year, month):
     # 实际应从房间的电价配置中获取
     room = tenancy.room
     electricity_price = room.price_per_kwh if room.price_per_kwh else 1.0
-    cold_water_price = 3.5  # 默认冷水单价
-    hot_water_price = 6.0   # 默认热水单价
+    # cold_water_price = 3.5  # 默认冷水单价
+    # hot_water_price = 6.0   # 默认热水单价
+    # 在账单生成函数中
+    cold_water_price = get_cold_water_price()
+    hot_water_price = get_hot_water_price()
+    
+    cold_water_amount_cost = cold_water_amount * cold_water_price
+    hot_water_amount_cost = hot_water_amount * hot_water_price
     
     electricity_amount_cost = electricity_amount * electricity_price
     cold_water_amount_cost = cold_water_amount * cold_water_price

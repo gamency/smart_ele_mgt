@@ -111,12 +111,46 @@ def custom():
 @bp.route('/step3', methods=['GET', 'POST'])
 def step3():
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
+    
+    # 获取当前水费配置（如果有）
+    cold_water_price = SystemConfig.query.filter_by(config_key='cold_water_price').first()
+    hot_water_price = SystemConfig.query.filter_by(config_key='hot_water_price').first()
+    cold_price = float(cold_water_price.config_value) if cold_water_price else 4.0
+    hot_price = float(hot_water_price.config_value) if hot_water_price else 5.0
+    
     if request.method == 'POST':
         default_price_str = request.form.get('default_price', '1.0')
         try:
             default_price = float(default_price_str) if default_price_str.strip() else 1.0
         except ValueError:
             default_price = 1.0
+        
+        # ===== 获取水费价格 =====
+        cold_water_str = request.form.get('cold_water_price', '4.0')
+        hot_water_str = request.form.get('hot_water_price', '5.0')
+        try:
+            cold_water_price_val = float(cold_water_str) if cold_water_str.strip() else 4.0
+        except ValueError:
+            cold_water_price_val = 4.0
+        try:
+            hot_water_price_val = float(hot_water_str) if hot_water_str.strip() else 5.0
+        except ValueError:
+            hot_water_price_val = 5.0
+        
+        # 保存水费配置
+        cold_config = SystemConfig.query.filter_by(config_key='cold_water_price').first()
+        if cold_config:
+            cold_config.config_value = str(cold_water_price_val)
+        else:
+            cold_config = SystemConfig(config_key='cold_water_price', config_value=str(cold_water_price_val))
+            db.session.add(cold_config)
+        
+        hot_config = SystemConfig.query.filter_by(config_key='hot_water_price').first()
+        if hot_config:
+            hot_config.config_value = str(hot_water_price_val)
+        else:
+            hot_config = SystemConfig(config_key='hot_water_price', config_value=str(hot_water_price_val))
+            db.session.add(hot_config)
 
         for room in rooms:
             # 电价和底数
@@ -132,7 +166,7 @@ def step3():
             except ValueError:
                 room.price_per_kwh = default_price
 
-            # ===== 新增：初始状态 =====
+            # 初始状态
             status_val = request.form.get(f'status_{room.id}', '空置')
             if status_val in ['空置', '分户出租', '商铺出租', '房东自住']:
                 room.room_type = status_val
@@ -144,10 +178,13 @@ def step3():
                 room.cost_owner = 'landlord'
 
         db.session.commit()
-        flash('🎉 系统初始化完成！', 'success')
+        flash(f'🎉 系统初始化完成！冷水单价: ¥{cold_water_price_val}/吨，热水单价: ¥{hot_water_price_val}/吨', 'success')
         return redirect(url_for('main.index'))
-    return render_template('setup/step3.html', rooms=rooms)
-
+    
+    return render_template('setup/step3.html', 
+                         rooms=rooms, 
+                         cold_water_price=cold_price,
+                         hot_water_price=hot_price)
 
 @bp.route('/model')
 def model_config():

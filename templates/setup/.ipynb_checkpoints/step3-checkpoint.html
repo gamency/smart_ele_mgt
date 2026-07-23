@@ -4,43 +4,73 @@
 
 {% block content %}
 <div class="setup-box">
-    <h2>💰 步骤 4/4：设置电价与初始底数</h2>
+    <h2>💰 步骤 4/4：设置电价与水价</h2>
     <form method="post">
-        <label>
-            默认电价：
-            <input type="number" name="default_price" value="1.00" step="0.01" min="0"> 元/度
-        </label>
+        <!-- ===== 电价设置 ===== -->
+        <div style="background: #f0f7ff; padding: 16px 20px; border-radius: var(--radius-md); margin-bottom: 20px; border: 1px solid #b3d9ff;">
+            <h4 style="margin-top: 0; color: #1a56db;">⚡ 电费设置</h4>
+            <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: center;">
+                <label style="display: flex; align-items: center; gap: 8px;">
+                    默认电价：
+                    <input type="number" name="default_price" value="1.00" step="0.01" min="0" style="width: 100px; padding: 6px 10px; border: 1px solid var(--border-medium); border-radius: var(--radius-sm);">
+                    元/度
+                </label>
+                <span style="font-size: var(--text-sm); color: var(--text-tertiary);">💡 各房间可单独设置电价</span>
+            </div>
+        </div>
+
+        <!-- ===== 水费设置 ===== -->
+        <div style="background: #f0fdf4; padding: 16px 20px; border-radius: var(--radius-md); margin-bottom: 20px; border: 1px solid #86efac;">
+            <h4 style="margin-top: 0; color: #166534;">💧 水费设置</h4>
+            <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: center;">
+                <label style="display: flex; align-items: center; gap: 8px;">
+                    ❄️ 冷水单价：
+                    <input type="number" name="cold_water_price" value="{{ cold_water_price }}" step="0.01" min="0" style="width: 100px; padding: 6px 10px; border: 1px solid var(--border-medium); border-radius: var(--radius-sm);">
+                    元/吨
+                </label>
+                <label style="display: flex; align-items: center; gap: 8px;">
+                    🔥 热水单价：
+                    <input type="number" name="hot_water_price" value="{{ hot_water_price }}" step="0.01" min="0" style="width: 100px; padding: 6px 10px; border: 1px solid var(--border-medium); border-radius: var(--radius-sm);">
+                    元/吨
+                </label>
+                <span style="font-size: var(--text-sm); color: var(--text-tertiary);">💡 默认冷水 4 元/吨，热水 5 元/吨</span>
+            </div>
+        </div>
+
+        <!-- ===== 房间电价与初始状态 ===== -->
         <p class="hint">以下电表初始底数通常为0（新表），如有旧表读数请填入实际数值</p>
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th>电表名称</th>
-                    <th>模板类型</th>
-                    <th>初始底数</th>
-                    <th>单独电价（可选）</th>
-                    <th>初始状态</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for room in rooms %}
-                <tr>
-                    <td>{{ room.name }}</td>
-                    <td><span class="type-{{ room.room_type }}">{{ room.room_type }}</span></td>
-                    <td><input type="number" name="initial_{{ room.id }}" value="0" step="0.01"></td>
-                    <td><input type="number" name="price_{{ room.id }}" value="" step="0.01" placeholder="默认"></td>
-                    <td>
-                        <select name="status_{{ room.id }}">
-                            <option value="空置" {% if room.room_type == '空置' %}selected{% endif %}>空置</option>
-                            <option value="分户出租" {% if room.room_type == '分户出租' %}selected{% endif %}>分户出租</option>
-                            <option value="商铺出租" {% if room.room_type == '商铺出租' %}selected{% endif %}>商铺出租</option>
-                            <option value="房东自住" {% if room.room_type == '房东自住' %}selected{% endif %}>房东自住</option>
-                        </select>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        <button type="submit" class="btn btn-primary">🎉 完成初始化</button>
+        <div style="overflow-x: auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>电表名称</th>
+                        <th>模板类型</th>
+                        <th>初始底数</th>
+                        <th>单独电价（可选）</th>
+                        <th>初始状态</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for room in rooms %}
+                    <tr>
+                        <td>{{ room.name }}</td>
+                        <td><span class="type-{{ room.room_type }}">{{ room.room_type }}</span></td>
+                        <td><input type="number" name="initial_{{ room.id }}" value="0" step="0.01" style="width: 80px; padding: 4px 8px; border: 1px solid var(--border-medium); border-radius: var(--radius-sm);"></td>
+                        <td><input type="number" name="price_{{ room.id }}" value="" step="0.01" placeholder="默认" style="width: 100px; padding: 4px 8px; border: 1px solid var(--border-medium); border-radius: var(--radius-sm);"></td>
+                        <td>
+                            <select name="status_{{ room.id }}" style="padding: 4px 8px; border: 1px solid var(--border-medium); border-radius: var(--radius-sm);">
+                                <option value="空置" {% if room.room_type == '空置' %}selected{% endif %}>空置</option>
+                                <option value="分户出租" {% if room.room_type == '分户出租' %}selected{% endif %}>分户出租</option>
+                                <option value="商铺出租" {% if room.room_type == '商铺出租' %}selected{% endif %}>商铺出租</option>
+                                <option value="房东自住" {% if room.room_type == '房东自住' %}selected{% endif %}>房东自住</option>
+                            </select>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <button type="submit" class="btn btn-primary" style="margin-top: 20px;">🎉 完成初始化</button>
     </form>
 </div>
 {% endblock %}
