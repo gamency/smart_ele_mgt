@@ -6,9 +6,14 @@ from datetime import date, datetime
 bp = Blueprint('setup', __name__, url_prefix='/setup')
 
 DEFAULT_TEMPLATE = [
+    # 1楼：商铺 + 充电桩（公共设施）
     (1, [
-        ('店铺A', '商铺'), ('店铺B', '商铺'), ('店铺C', '商铺'), ('充电桩', '公共用电')
+        ('店铺A', '商铺'),
+        ('店铺B', '商铺'),
+        ('店铺C', '商铺'),
+        ('充电桩', '公共用电'),
     ]),
+    # 2-4楼：出租房
     (2, [
         ('201', '分户出租'), ('202', '分户出租'), ('203', '分户出租'),
         ('204', '分户出租'), ('205', '分户出租'), ('206', '分户出租')
@@ -21,12 +26,16 @@ DEFAULT_TEMPLATE = [
         ('401', '分户出租'), ('402', '分户出租'), ('403', '分户出租'),
         ('404', '分户出租'), ('405', '分户出租'), ('406', '分户出租')
     ]),
+    # 5楼：房东自住 + 楼梯照明（公共设施）
     (5, [
-        ('房东自住', '房东自住'), ('空气能', '公共用电'), ('太阳能', '公共用电')
+        ('房东自住', '房东自住'),
     ]),
-    (0, [
-        ('电梯', '公共用电')
-    ])
+    # 顶楼设备间 (999)
+    (999, [
+        ('电梯', '公共用电'),
+        ('空气能', '公共用电'),
+        ('太阳能', '公共用电'),
+    ]),
 ]
 
 
@@ -110,6 +119,7 @@ def step3():
             default_price = 1.0
 
         for room in rooms:
+            # 电价和底数
             initial_str = request.form.get(f'initial_{room.id}', '0')
             try:
                 room.initial_reading = float(initial_str) if initial_str.strip() else 0.0
@@ -122,13 +132,16 @@ def step3():
             except ValueError:
                 room.price_per_kwh = default_price
 
-            # 初始化时，根据房间类型设置 cost_owner
+            # ===== 新增：初始状态 =====
+            status_val = request.form.get(f'status_{room.id}', '空置')
+            if status_val in ['空置', '分户出租', '商铺出租', '房东自住']:
+                room.room_type = status_val
+            
+            # 根据房间类型设置 cost_owner
             if room.room_type in ['分户出租', '商铺出租']:
                 room.cost_owner = 'tenant'
-            elif room.room_type in ['房东自住', '商铺自营', '公共用电']:
-                room.cost_owner = 'landlord'
             else:
-                room.cost_owner = 'landlord'  # 空置等默认房东
+                room.cost_owner = 'landlord'
 
         db.session.commit()
         flash('🎉 系统初始化完成！', 'success')

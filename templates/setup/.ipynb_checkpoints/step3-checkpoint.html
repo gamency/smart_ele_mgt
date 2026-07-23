@@ -13,7 +13,13 @@
         <p class="hint">以下电表初始底数通常为0（新表），如有旧表读数请填入实际数值</p>
         <table class="data-table">
             <thead>
-                <tr><th>电表名称</th><th>类型</th><th>初始底数</th><th>单独电价（可选）</th></tr>
+                <tr>
+                    <th>电表名称</th>
+                    <th>模板类型</th>
+                    <th>初始底数</th>
+                    <th>单独电价（可选）</th>
+                    <th>初始状态</th>
+                </tr>
             </thead>
             <tbody>
                 {% for room in rooms %}
@@ -22,6 +28,14 @@
                     <td><span class="type-{{ room.room_type }}">{{ room.room_type }}</span></td>
                     <td><input type="number" name="initial_{{ room.id }}" value="0" step="0.01"></td>
                     <td><input type="number" name="price_{{ room.id }}" value="" step="0.01" placeholder="默认"></td>
+                    <td>
+                        <select name="status_{{ room.id }}">
+                            <option value="空置" {% if room.room_type == '空置' %}selected{% endif %}>空置</option>
+                            <option value="分户出租" {% if room.room_type == '分户出租' %}selected{% endif %}>分户出租</option>
+                            <option value="商铺出租" {% if room.room_type == '商铺出租' %}selected{% endif %}>商铺出租</option>
+                            <option value="房东自住" {% if room.room_type == '房东自住' %}selected{% endif %}>房东自住</option>
+                        </select>
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>

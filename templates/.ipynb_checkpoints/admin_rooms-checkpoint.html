@@ -16,7 +16,8 @@
         <tbody>
             {% for room in rooms %}
             <tr>
-                <td>{% if room.floor == 0 %}公共{% else %}{{ room.floor }}层{% endif %}</td>
+                <!-- <td>{% if room.floor == 0 %}公共{% else %}{{ room.floor }}层{% endif %}</td> -->
+                <td>{{ display_floor(room.floor) }}</td>
                 <td>{{ room.name }}</td>
                 <td><span class="type-{{ room.room_type }}">{{ room.room_type }}</span></td>
                 <td>¥{{ room.price_per_kwh }}/度</td>

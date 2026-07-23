@@ -7,6 +7,8 @@ from utils.calc import (
     get_building_stats, get_building_daily_totals_range,
     get_homepage_reconciliation
 )
+from utils.display import display_floor  # 确保顶部已导入
+
 
 bp = Blueprint('electric', __name__, url_prefix='/electric')
 
@@ -158,6 +160,7 @@ def index():
         4: 'rgba(243, 156, 18, 0.8)',
         5: 'rgba(26, 188, 156, 0.8)',
         6: 'rgba(255, 87, 34, 0.8)',
+        999: 'rgba(160, 160, 160, 0.8)',
     }
     usage_distribution = []
     room_stats_map = building_data.get('room_stats', {})
@@ -168,7 +171,7 @@ def index():
         usage_distribution.append({
             'name': r.name,
             'floor': r.floor,
-            'floor_label': '公共' if r.floor == 0 else f'{r.floor}层',
+            'floor_label': display_floor(r.floor), 
             'type': r.room_type,
             'cross_kwh': cross_kwh,
             'color': floor_colors.get(r.floor, 'rgba(150, 150, 150, 0.7)')

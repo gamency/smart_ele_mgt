@@ -119,6 +119,34 @@
     .module-card .icon { font-size: 28px; display: block; margin-bottom: 4px; }
     .module-card .label { font-size: var(--text-sm); font-weight: 600; }
     .module-card .desc { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+    .room-card {
+        transition: all 0.25s ease;
+        cursor: pointer;
+    }
+    .room-card:hover {
+        transform: translateY(-4px) scale(1.02);
+        box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        z-index: 2;
+    }
+    #roomCardView {
+        display: block;
+    }
+    #roomListView {
+        display: none;
+    }
+    .view-btn-active {
+        background: var(--color-primary) !important;
+        color: white !important;
+        border-color: var(--color-primary) !important;
+    }
+    .view-btn-inactive {
+        background: transparent !important;
+        color: var(--text-secondary) !important;
+        border-color: var(--border-light) !important;
+    }
+    .view-btn-inactive:hover {
+        background: var(--color-gray-50) !important;
+    }
 </style>
 {% endblock %}
 
@@ -128,16 +156,6 @@
     <h1>⚡ 电费管理</h1>
     <p class="subtitle">{{ start.strftime('%Y年%m月%d日') if start else now.strftime('%Y年%m月%d日') }} 整栋楼用电概览</p>
 </div>
-
-<!-- ===== 快速操作按钮 ===== -->
-<!-- <div class="quick-actions">
-    <a href="{{ url_for('smart_meter.photo') }}">📷 智能抄表</a>
-    <a href="{{ url_for('entry.index') }}">✏️ 手动录入</a>
-    <a href="{{ url_for('main.floor_stats', period='custom', start=start, end=end) }}">📊 用电统计</a>
-    <a href="{{ url_for('reconciliation.index') }}">🔌 供电局对账</a>
-    <a href="{{ url_for('reconciliation.bill_history') }}">📋 账单历史</a>
-    <a href="{{ url_for('admin.room_list') }}">⚙️ 电表管理</a>
-</div> -->
 
 <!-- ===== 功能入口卡片（6个） ===== -->
 <div class="module-grid">
@@ -173,7 +191,7 @@
     </a>
 </div>
 
-<!-- ===== 时间筛选栏（完全复用首页逻辑） ===== -->
+<!-- ===== 时间筛选栏 ===== -->
 <div class="filter-section">
     <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
         <div style="display: flex; align-items: center; gap: 8px;">
@@ -458,6 +476,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <span class="legend-item"><span class="dot" style="background:#2ecc71"></span>3层</span>
         <span class="legend-item"><span class="dot" style="background:#f39c12"></span>4层</span>
         <span class="legend-item"><span class="dot" style="background:#1abc9c"></span>5层</span>
+        <span class="legend-item"><span class="dot" style="background:#9ca3af"></span>顶楼设备间</span>
     </div>
     <div style="position: relative; height: 300px;">
         <canvas id="electricUsageDistChart"></canvas>
@@ -485,7 +504,7 @@ document.addEventListener('DOMContentLoaded', function() {
             {% for ps in public_stats %}
             <tr>
                 <td><strong>{{ ps.room.name }}</strong></td>
-                <td>{% if ps.room.floor == 0 %}公共{% else %}{{ ps.room.floor }}层{% endif %}</td>
+                <td>{{ display_floor(ps.room.floor) }}</td>
                 <td style="font-weight: 700; color: var(--color-primary);">{{ "%.1f"|format(ps.stat.cross_kwh) if ps.stat.cross_kwh is not none else '0' }} 度</td>
                 <td style="font-weight: 700;">¥{{ "%.2f"|format(ps.stat.cross_kwh * ps.room.price_per_kwh) if ps.stat.cross_kwh is not none else '0.00' }}</td>
             </tr>
@@ -493,7 +512,7 @@ document.addEventListener('DOMContentLoaded', function() {
         </tbody>
         <tfoot>
             <tr style="font-weight: 700; background: var(--color-gray-100);">
-                <td colspan="3">合计</td>
+                <td colspan="2">合计</td>
                 <td>{{ "%.1f"|format(public_total_cross) if public_total_cross is not none else '0' }} 度</td>
                 <td>¥{{ "%.2f"|format(public_total_cost) if public_total_cost is not none else '0.00' }}</td>
             </tr>
@@ -502,9 +521,7 @@ document.addEventListener('DOMContentLoaded', function() {
 </div>
 {% endif %}
 
-<!-- ===== 各楼层房间明细（表格） ===== -->
 <!-- ===== 各楼层房间明细（卡片/列表切换） ===== -->
-<!-- ===== 各楼层房间明细（卡片/列表切换，按楼层分组） ===== -->
 <div class="card">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 8px;">
         <h3 style="margin: 0;">📋 各楼层房间明细</h3>
@@ -525,9 +542,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <div style="margin-bottom: 24px;">
                     <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 6px 0; border-bottom: 2px solid var(--border-light);">
                         <span style="font-size: 20px; font-weight: 700; color: var(--text-primary);">
-                            {% if floor == 0 %}🏢 公共区域
-                            {% else %}{{ floor }} 层
-                            {% endif %}
+                            {{ display_floor(floor) }}
                         </span>
                         <span style="font-size: 13px; color: var(--text-tertiary); background: var(--color-gray-50); padding: 2px 12px; border-radius: 12px;">
                             {{ floor_rooms|length }} 个房间
@@ -559,9 +574,14 @@ document.addEventListener('DOMContentLoaded', function() {
                                 <!-- 房间名 -->
                                 <div style="font-size: 18px; font-weight: 600; margin: 2px 0;">{{ item.room.name }}</div>
                                 
-                                <!-- 类型 & 楼层 -->
+                                <!-- 类型 -->
                                 <div style="font-size: 12px; opacity: 0.8;">
                                     {{ item.room.room_type }}
+                                </div>
+                                
+                                <!-- 楼层 -->
+                                <div style="font-size: 11px; opacity: 0.7; margin-top: 2px;">
+                                    {{ display_floor(item.room.floor) }}
                                 </div>
                                 
                                 <!-- 电费 -->
@@ -607,7 +627,7 @@ document.addEventListener('DOMContentLoaded', function() {
             <tbody>
                 {% for item in room_cross_list %}
                 <tr>
-                    <td>{% if item.room.floor == 0 %}公共{% else %}{{ item.room.floor }}层{% endif %}</td>
+                    <td>{{ display_floor(item.room.floor) }}</td>
                     <td><strong>{{ item.room.name }}</strong></td>
                     <td>{{ item.room.room_type }}</td>
                     <td style="font-weight: 600; color: var(--color-primary);">
@@ -643,38 +663,6 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
 </div>
 
-<style>
-.room-card {
-    transition: all 0.25s ease;
-    cursor: pointer;
-}
-.room-card:hover {
-    transform: translateY(-4px) scale(1.02);
-    box-shadow: 0 8px 25px rgba(0,0,0,0.15);
-    z-index: 2;
-}
-#roomCardView {
-    display: block;
-}
-#roomListView {
-    display: none;
-}
-/* 列表/卡片切换按钮激活状态 */
-.view-btn-active {
-    background: var(--color-primary) !important;
-    color: white !important;
-    border-color: var(--color-primary) !important;
-}
-.view-btn-inactive {
-    background: transparent !important;
-    color: var(--text-secondary) !important;
-    border-color: var(--border-light) !important;
-}
-.view-btn-inactive:hover {
-    background: var(--color-gray-50) !important;
-}
-</style>
-
 <script>
 function switchRoomView(view) {
     const cardView = document.getElementById('roomCardView');
@@ -699,52 +687,6 @@ function switchRoomView(view) {
 // 页面加载时恢复用户偏好
 document.addEventListener('DOMContentLoaded', function() {
     const savedView = localStorage.getItem('electricRoomView') || 'card';
-    switchRoomView(savedView);
-});
-</script>
-
-<style>
-.room-card:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-    border-color: var(--color-primary);
-}
-#roomCardView {
-    display: none;
-}
-#roomCardView.active {
-    display: grid;
-}
-#roomListView.active {
-    display: block;
-}
-</style>
-
-<script>
-function switchRoomView(view) {
-    const listView = document.getElementById('roomListView');
-    const cardView = document.getElementById('roomCardView');
-    const listBtn = document.getElementById('roomListViewBtn');
-    const cardBtn = document.getElementById('roomCardViewBtn');
-
-    if (view === 'list') {
-        listView.style.display = 'block';
-        cardView.style.display = 'none';
-        listBtn.className = 'btn btn-sm btn-primary';
-        cardBtn.className = 'btn btn-sm btn-secondary';
-    } else {
-        listView.style.display = 'none';
-        cardView.style.display = 'grid';
-        listBtn.className = 'btn btn-sm btn-secondary';
-        cardBtn.className = 'btn btn-sm btn-primary';
-    }
-    // 保存用户偏好到 localStorage
-    localStorage.setItem('electricRoomView', view);
-}
-
-// 页面加载时恢复用户偏好
-document.addEventListener('DOMContentLoaded', function() {
-    const savedView = localStorage.getItem('electricRoomView') || 'list';
     switchRoomView(savedView);
 });
 </script>

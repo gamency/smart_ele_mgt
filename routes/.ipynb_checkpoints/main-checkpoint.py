@@ -8,6 +8,7 @@ from utils.calc import (
 )
 from datetime import datetime, timedelta
 from sqlalchemy import func, and_
+from utils.display import display_floor, display_floor_short
 
 bp = Blueprint('main', __name__)
 
@@ -295,7 +296,8 @@ def index():
 
     # 楼层数据
     floor_totals = get_floor_daily_totals(today)
-    floor_nums = sorted(set(r.floor for r in rooms))
+    # floor_nums = sorted(set(r.floor for r in rooms))
+    floor_nums = [f for f in sorted(set(r.floor for r in rooms)) if f != 999] + [999] if 999 in set(r.floor for r in rooms) else []
     floors_data = []
     for floor in floor_nums:
         floor_rooms = [r for r in rooms if r.floor == floor]
@@ -333,6 +335,7 @@ def index():
         4: 'rgba(243, 156, 18, 0.8)',
         5: 'rgba(26, 188, 156, 0.8)',
         6: 'rgba(255, 87, 34, 0.8)',
+        999: 'rgba(160, 160, 160, 0.8)',  # 顶楼设备间
     }
 
     usage_distribution = []
@@ -344,7 +347,7 @@ def index():
         usage_distribution.append({
             'name': r.name,
             'floor': r.floor,
-            'floor_label': '公共' if r.floor == 0 else f'{r.floor}层',
+            'floor_label': display_floor(r.floor), 
             'type': r.room_type,
             'cross_kwh': cross_kwh,
             'color': floor_colors.get(r.floor, 'rgba(150, 150, 150, 0.7)')
@@ -420,7 +423,9 @@ def index():
 
 @bp.route('/floor_stats')
 def floor_stats():
-    # 完整保留原有楼层统计逻辑
+    """楼层统计页面"""
+    from utils.display import display_floor
+    
     period = request.args.get('period', 'today')
     start, end = get_period_dates(period, request)
     today = datetime.now().date()
@@ -432,6 +437,7 @@ def floor_stats():
     room_stats_map = building_data['room_stats']
     room_cross_list = building_data['room_cross_list']
 
+    # 分类统计
     rental_total = 0
     shop_total = 0
     public_total = 0
@@ -479,6 +485,10 @@ def floor_stats():
             'rooms': room_details
         })
 
+    # ===== 新增：生成 floor_labels 和 floor_values =====
+    floor_labels = [display_floor(f) for f in floor_nums]
+    floor_values = [floor_totals.get(f, 0) for f in floor_nums]
+
     return render_template('floor_stats.html',
                          floors_data=floors_data,
                          today=today,
@@ -494,8 +504,10 @@ def floor_stats():
                          landlord_all_total=landlord_all_total,
                          pie_labels=pie_labels,
                          pie_values=pie_values,
-                         pie_colors=pie_colors)
-
+                         pie_colors=pie_colors,
+                         # ===== 新增 =====
+                         floor_labels=floor_labels,
+                         floor_values=floor_values)
 
 # ========== API：供电局对账相关（原有保留） ==========
 # 以下所有 API 路由保持原有不变

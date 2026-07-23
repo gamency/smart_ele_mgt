@@ -1,6 +1,7 @@
 from flask import Flask
 from config import Config
 from models import db, MeterPoint
+from utils.display import display_floor, display_floor_short
 import os
 
 def create_app():
@@ -56,9 +57,6 @@ def create_app():
     app.register_blueprint(water_bp)
     app.register_blueprint(setup_bp)
 
-    
-
-
 
     return app
 
@@ -100,6 +98,13 @@ from flask import send_from_directory
 def uploaded_file(filename):
     upload_folder = app.config.get('UPLOAD_FOLDER', './uploads')
     return send_from_directory(upload_folder, filename)
+
+@app.context_processor
+def utility_processor():
+    return {
+        'display_floor': display_floor,
+        'display_floor_short': display_floor_short,
+    }
     
 
 if __name__ == '__main__':

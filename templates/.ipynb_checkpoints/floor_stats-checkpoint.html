@@ -37,7 +37,6 @@
     <a href="{{ url_for('entry.index') }}">✏️ 手动录入</a>
     <a href="{{ url_for('main.floor_stats', period='custom', start=start, end=end) }}">📊 用电统计</a>
     <a href="{{ url_for('reconciliation.index') }}">🔌 供电局对账</a>
-    <!-- <a href="{{ url_for('reconciliation.bill_history') }}">📋 账单历史</a> -->
     <a href="{{ url_for('admin.room_list') }}">⚙️ 电表管理</a>
 </div>
 
@@ -215,7 +214,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <div style="margin-bottom: 20px;">
             <div style="display: flex; align-items: center; gap: 12px; padding: 6px 0 8px 0; border-bottom: 2px solid var(--border-light); margin-bottom: 10px;">
                 <span style="font-weight: 600; font-size: var(--text-base); color: var(--text-secondary);">
-                    {% if floor_data.floor == 0 %}🔌 公共设备{% else %}{{ floor_data.floor }} 层{% endif %}
+                    {{ display_floor(floor_data.floor) }}
                 </span>
                 <span style="font-size: var(--text-xs); color: var(--text-tertiary); background: var(--color-gray-100); padding: 0 10px; border-radius: 12px; line-height: 20px;">
                     {{ floor_data.rooms|length }} 个房间
@@ -310,7 +309,7 @@ document.addEventListener('DOMContentLoaded', function() {
         <div style="margin-bottom: 16px;">
             <div style="display: flex; align-items: center; gap: 12px; padding: 6px 0 8px 0; border-bottom: 2px solid var(--border-light); margin-bottom: 8px;">
                 <span style="font-weight: 600; font-size: var(--text-base); color: var(--text-secondary);">
-                    {% if floor_data.floor == 0 %}🔌 公共设备{% else %}{{ floor_data.floor }} 层{% endif %}
+                    {{ display_floor(floor_data.floor) }}
                 </span>
                 <span style="font-size: var(--text-xs); color: var(--text-tertiary); background: var(--color-gray-100); padding: 0 10px; border-radius: 12px; line-height: 20px;">
                     {{ floor_data.rooms|length }} 个房间
@@ -341,14 +340,17 @@ document.addEventListener('DOMContentLoaded', function() {
 </div>
 
 <script>
-// 楼层柱状图
+// ===== 楼层柱状图 =====
 (function() {
     const ctx = document.getElementById('floorChart');
     if (!ctx) return;
-    const floorLabels = {{ floors_data | map(attribute='floor') | list | tojson }};
-    const floorValues = {{ floors_data | map(attribute='total') | list | tojson }};
-    const hasData = floorLabels.length > 0 && floorValues.some(v => v > 0);
-    if (!hasData) {
+    
+    // 从后端获取数据
+    const floorLabels = {{ floor_labels | tojson }};
+    const floorValues = {{ floor_values | tojson }};
+    
+    // 检查数据是否有效
+    if (!floorLabels || floorLabels.length === 0 || !floorValues || floorValues.length === 0) {
         ctx.parentElement.innerHTML = `
             <div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);">
                 <p>🏢 暂无楼层数据</p>
@@ -357,20 +359,35 @@ document.addEventListener('DOMContentLoaded', function() {
         `;
         return;
     }
+    
+    // 检查是否有有效数据（所有值都为0）
+    const hasData = floorValues.some(v => v > 0);
+    if (!hasData) {
+        ctx.parentElement.innerHTML = `
+            <div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);">
+                <p>🏢 暂无楼层用电数据</p>
+                <p style="font-size: 14px;">请先录入抄表数据</p>
+            </div>
+        `;
+        return;
+    }
+    
     ctx.style.width = '100%';
     ctx.style.height = '100%';
+    
     const colors = [
         'rgba(156, 39, 176, 0.7)',
         'rgba(231, 76, 60, 0.7)',
         'rgba(52, 152, 219, 0.7)',
         'rgba(46, 204, 113, 0.7)',
         'rgba(243, 156, 18, 0.7)',
-        'rgba(26, 188, 156, 0.7)'
+        'rgba(26, 188, 156, 0.7)',
+        'rgba(160, 160, 160, 0.7)'
     ];
     new Chart(ctx, {
         type: 'bar',
         data: {
-            labels: floorLabels.map(l => l === 0 ? '公共' : l + '层'),
+            labels: floorLabels,
             datasets: [{
                 label: '用电量（度）',
                 data: floorValues,
@@ -388,7 +405,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 })();
 
-// 类型饼图
+// ===== 类型饼图 =====
 (function() {
     const ctx = document.getElementById('typePieChart');
     if (!ctx) return;
@@ -434,7 +451,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 })();
 
-// 卡片/表格视图切换
+// ===== 卡片/表格视图切换 =====
 let currentView = 'card';
 function setView(view) {
     currentView = view;

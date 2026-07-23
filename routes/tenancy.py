@@ -30,11 +30,6 @@ def get_tenancy_status(tenancy):
         return '进行中', 'success'
 
 
-@bp.app_context_processor
-def inject_tenancy_status():
-    return {'get_tenancy_status': get_tenancy_status}
-
-
 # ========== 概览页面 ==========
 @bp.route('/')
 def index():
@@ -132,7 +127,8 @@ def index():
         if floor not in floors:
             floors[floor] = []
         floors[floor].append(item)
-    sorted_floors = sorted(floors.items(), key=lambda x: x[0])
+    # sorted_floors = sorted(floors.items(), key=lambda x: x[0])
+    sorted_floors = sorted(floors.items(), key=lambda x: x[0] if x[0] != 999 else 9999)
 
     return render_template('tenancy/index.html',
                          total_rooms=total_rooms,

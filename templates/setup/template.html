@@ -8,7 +8,8 @@
     <div class="template-preview">
         {% for floor, rooms in template %}
         <div class="floor-preview">
-            <strong>{% if floor == 0 %}🔌 公共设备{% else %}{{ floor }}楼{% endif %}</strong>
+            <!-- <strong>{% if floor == 0 %}🔌 公共设备{% else %}{{ floor }}楼{% endif %}</strong> -->
+            <strong>{{ display_floor(floor) }}</strong>
             <div class="room-tags">
                 {% for name, rtype in rooms %}
                 <span class="room-tag type-{{ rtype }}">{{ name }} ({{ rtype }})</span>

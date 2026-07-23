@@ -128,13 +128,13 @@
         <select onchange="location.href='/room/' + this.value" style="padding: 0.4rem 0.8rem; border-radius: var(--radius-sm); border: 1px solid var(--border-medium);">
             {% for r in all_rooms %}
                 <option value="{{ r.id }}" {% if r.id == room.id %}selected{% endif %}>
-                    {{ r.name }} ({{ '公共' if r.floor == 0 else r.floor ~ '层' }})
+                    {{ r.name }} ({{ display_floor(r.floor) }})
                 </option>
             {% endfor %}
         </select>
     </div>
     <div class="room-meta" style="margin-left: auto; display: flex; align-items: center; gap: 12px;">
-        <span>{% if room.floor == 0 %}公共设备{% else %}{{ room.floor }}层{% endif %}</span>
+        <span>{{ display_floor(room.floor) }}</span>
         <span class="type-{{ room.room_type }}">{{ room.room_type }}</span>
         <span>电价：¥{{ room.price_per_kwh }}/度</span>
         <a href="{{ url_for('room.export_bill', room_id=room.id, start=start, end=end) }}" class="btn btn-export" style="padding: 4px 12px; font-size: var(--text-sm);">📥 导出</a>
@@ -142,10 +142,9 @@
     </div>
 </div>
 
-<!-- ===== 独立的时间筛选栏（与首页一致） ===== -->
+<!-- ===== 独立的时间筛选栏 ===== -->
 <div class="filter-section" style="background: white; border-radius: var(--radius-md); padding: 16px 20px; margin-bottom: 20px; border: 1px solid var(--border-light); box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
     <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
-        <!-- 左侧：当前查询时间 -->
         <div style="display: flex; align-items: center; gap: 8px;">
             <span style="font-size: var(--text-base);">📅</span>
             <span style="font-weight: 500; color: var(--text-secondary);">查询时间：</span>
@@ -154,7 +153,6 @@
             </span>
         </div>
 
-        <!-- 右侧：快速选择按钮 -->
         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
             <form method="get" action="{{ url_for('room.detail', room_id=room.id) }}" style="display: contents;">
                 <input type="hidden" name="period" value="today">
@@ -210,7 +208,6 @@
 </div>
 
 <script>
-// 自定义日期切换显示
 function toggleCustom() {
     const start = document.getElementById('customStart');
     const end = document.getElementById('customEnd');
@@ -227,7 +224,6 @@ function toggleCustom() {
         if (!end.value) end.value = today;
     }
 }
-// 如果当前是自定义，初始显示输入框
 document.addEventListener('DOMContentLoaded', function() {
     {% if period == 'custom' %}
         document.getElementById('customStart').style.display = 'inline-block';

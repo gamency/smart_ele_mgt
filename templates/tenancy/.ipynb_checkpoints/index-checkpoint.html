@@ -219,7 +219,8 @@
     {% for floor, items in sorted_floors %}
     <div class="floor-group">
         <div class="floor-header">
-            <h4>{% if floor == 0 %}🏢 公共区域{% else %}{{ floor }} 层{% endif %}</h4>
+            <!-- <h4>{% if floor == 0 %}🏢 公共区域{% else %}{{ floor }} 层{% endif %}</h4> -->
+            <h4>{{ display_floor(floor) }}</h4>
             <span class="badge-count">{{ items|length }} 间</span>
         </div>
         <div class="room-grid">
@@ -290,7 +291,8 @@
                 {% set status = item.status %}
                 <tr>
                     <td><strong>{{ room.name }}</strong></td>
-                    <td>{% if room.floor == 0 %}公共{% else %}{{ room.floor }}层{% endif %}</td>
+                    <!-- <td>{% if room.floor == 0 %}公共{% else %}{{ room.floor }}层{% endif %}</td> -->
+                    <td>{{ display_floor(room.floor) }}</td>
                     <td>
                         {% if tenancy %}
                             {{ tenancy.tenant_name or '-' }}

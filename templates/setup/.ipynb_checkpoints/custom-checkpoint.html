@@ -16,6 +16,17 @@
             <div class="room-list" id="rooms_{{ floor }}"></div>
         </div>
         {% endfor %}
+
+        <!-- ===== 顶楼设备间（999） ===== -->
+        <div class="floor-config" data-floor="999">
+            <h4>🏗️ 顶楼设备间</h4>
+            <label>
+                电表数量：
+                <input type="number" name="floor_999_count" value="4" min="0" max="20" class="room-count" data-floor="999">
+            </label>
+            <div class="room-list" id="rooms_999"></div>
+        </div>
+
         <button type="submit" class="btn btn-primary">保存配置</button>
     </form>
 </div>
@@ -27,11 +38,43 @@ document.querySelectorAll('.room-count').forEach(input => {
         const count = parseInt(this.value);
         const container = document.getElementById('rooms_' + floor);
         container.innerHTML = '';
+        
+        // 根据楼层设置默认名称和类型
         for (let i = 0; i < count; i++) {
-            const defaults = {
-                name: floor == 0 ? '电梯' : (floor == 1 ? ['店铺A','店铺B','店铺C','充电桩'][i] || floor+'0'+(i+1) : floor+'0'+(i+1)),
-                type: floor == 0 ? '公共用电' : (floor == 1 && i < 3 ? '商铺' : '分户出租')
-            };
+            let defaults = {};
+            
+            if (floor == '0') {
+                // 公共设备
+                defaults = { name: '电梯', type: '公共用电' };
+            } else if (floor == '1') {
+                // 1楼：商铺 + 充电桩
+                const names = ['店铺A', '店铺B', '店铺C', '充电桩'];
+                defaults = {
+                    name: names[i] || '1楼0' + (i + 1),
+                    type: i < 3 ? '商铺' : '公共用电'
+                };
+            } else if (floor == '5') {
+                // 5楼：房东自住 + 楼梯照明
+                const names = ['房东自住', '楼梯照明'];
+                defaults = {
+                    name: names[i] || '5楼0' + (i + 1),
+                    type: i == 0 ? '房东自住' : '公共用电'
+                };
+            } else if (floor == '999') {
+                // 顶楼设备间
+                const names = ['电梯', '空气能', '太阳能', '快递柜'];
+                defaults = {
+                    name: names[i] || '设备' + (i + 1),
+                    type: '公共用电'
+                };
+            } else {
+                // 其他楼层：出租房
+                defaults = {
+                    name: floor + '0' + (i + 1),
+                    type: '分户出租'
+                };
+            }
+            
             container.innerHTML += `
                 <div class="room-input">
                     <input type="text" name="floor_${floor}_name_${i}" value="${defaults.name}" placeholder="名称">
@@ -46,6 +89,7 @@ document.querySelectorAll('.room-count').forEach(input => {
             `;
         }
     });
+    // 触发初始化渲染
     input.dispatchEvent(new Event('change'));
 });
 </script>
