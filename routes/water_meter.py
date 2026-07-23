@@ -4,7 +4,9 @@ from models import db, Room, Meter, MeterReading, ResourceType
 from datetime import datetime
 import uuid
 
-bp = Blueprint('water_meter', __name__, url_prefix='/water')
+# bp = Blueprint('water_meter', __name__, url_prefix='/water')
+bp = Blueprint('water_meter', __name__, url_prefix='/water-meter')  # 改为 /water-meter
+
 
 # ========== 页面路由 ==========
 @bp.route('/')
@@ -294,3 +296,102 @@ def api_get_readings():
         'source': r.source,
         'meter_id': r.meter_id
     } for r in readings])
+
+@bp.route('/manual')
+def manual_input():
+    """手动录入（水表）- 表格形式，支持所有房间一起录入"""
+    today = datetime.now().date()
+    reading_date = request.args.get('date')
+    if reading_date:
+        reading_date = datetime.strptime(reading_date, '%Y-%m-%d').date()
+    else:
+        reading_date = today
+    
+    # 获取所有活跃房间
+    rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
+    
+    # 获取该日期的已有读数
+    existing_readings = {}
+    for room in rooms:
+        # 冷水
+        cold = MeterReading.query.filter(
+            MeterReading.room_id == room.id,
+            MeterReading.reading_date == reading_date,
+            MeterReading.resource_type == 'cold_water'
+        ).first()
+        # 热水
+        hot = MeterReading.query.filter(
+            MeterReading.room_id == room.id,
+            MeterReading.reading_date == reading_date,
+            MeterReading.resource_type == 'hot_water'
+        ).first()
+        existing_readings[room.id] = {
+            'cold': cold.reading_value if cold else None,
+            'hot': hot.reading_value if hot else None
+        }
+    
+    return render_template('water_meter/manual_input.html',
+                         rooms=rooms,
+                         reading_date=reading_date,
+                         existing_readings=existing_readings)
+
+
+@bp.route('/manual/save', methods=['POST'])
+def manual_save():
+    """保存手动录入的水表读数"""
+    reading_date = datetime.strptime(request.form.get('reading_date'), '%Y-%m-%d').date()
+    user = session.get('username', 'system')
+    
+    for key, value in request.form.items():
+        if not key.startswith('reading_'):
+            continue
+        # 格式: reading_{room_id}_{type}  type: cold / hot
+        parts = key.split('_')
+        if len(parts) != 3:
+            continue
+        try:
+            room_id = int(parts[1])
+            resource_type = parts[2]  # cold 或 hot
+            if resource_type not in ['cold', 'hot']:
+                continue
+        except ValueError:
+            continue
+        
+        value_str = value.strip()
+        if not value_str:
+            continue
+        try:
+            reading_value = float(value_str)
+        except ValueError:
+            continue
+        
+        # 确定完整的 resource_type
+        full_type = 'cold_water' if resource_type == 'cold' else 'hot_water'
+        
+        # 查找或创建
+        existing = MeterReading.query.filter_by(
+            room_id=room_id,
+            reading_date=reading_date,
+            resource_type=full_type
+        ).first()
+        
+        if existing:
+            existing.reading_value = reading_value
+            existing.updated_at = datetime.now()
+            existing.updated_by = user
+        else:
+            new_reading = MeterReading(
+                room_id=room_id,
+                reading_date=reading_date,
+                point_id=0,
+                reading_value=reading_value,
+                resource_type=full_type,
+                source='manual',
+                updated_by=user,
+                confirmed=True
+            )
+            db.session.add(new_reading)
+    
+    db.session.commit()
+    flash(f'{reading_date} 水表读数已保存', 'success')
+    return redirect(url_for('water_meter.manual_input', date=reading_date.strftime('%Y-%m-%d')))

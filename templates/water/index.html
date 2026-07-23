@@ -2,49 +2,516 @@
 
 {% block title %}💧 水费管理{% endblock %}
 
+{% block extra_head %}
+<style>
+    .quick-actions {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 16px 0;
+    }
+    .quick-actions a {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 18px;
+        background: var(--color-gray-50);
+        border-radius: 20px;
+        text-decoration: none;
+        color: var(--text-secondary);
+        font-size: var(--text-sm);
+        border: 1px solid var(--border-light);
+        transition: all 0.2s;
+    }
+    .quick-actions a:hover {
+        background: var(--color-primary);
+        color: white;
+        border-color: var(--color-primary);
+    }
+    .filter-section {
+        background: white;
+        border-radius: var(--radius-md);
+        padding: 16px 20px;
+        margin-bottom: 20px;
+        border: 1px solid var(--border-light);
+    }
+    .btn-filter {
+        padding: 4px 14px;
+        border: 1px solid var(--border-light);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-secondary);
+        cursor: pointer;
+        font-size: var(--text-sm);
+        transition: all 0.2s;
+    }
+    .btn-filter.active {
+        background: var(--color-primary);
+        color: white;
+        border-color: var(--color-primary);
+    }
+    .btn-filter:hover { background: var(--color-gray-100); }
+    .btn-filter.active:hover { background: var(--color-primary-dark, #2563eb); }
+    .module-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 12px;
+        margin: 16px 0;
+    }
+    .module-card {
+        background: white;
+        border-radius: var(--radius-md);
+        padding: 16px 20px;
+        border: 1px solid var(--border-light);
+        text-align: center;
+        transition: all 0.2s;
+        text-decoration: none;
+        color: var(--text-primary);
+    }
+    .module-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        border-color: var(--color-primary);
+    }
+    .module-card .icon { font-size: 28px; display: block; margin-bottom: 4px; }
+    .module-card .label { font-size: var(--text-sm); font-weight: 600; }
+    .module-card .desc { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+    .room-card {
+        transition: all 0.25s ease;
+        cursor: pointer;
+    }
+    .room-card:hover {
+        transform: translateY(-4px) scale(1.02);
+        box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        z-index: 2;
+    }
+    #roomCardView { display: block; }
+    #roomListView { display: none; }
+    .view-btn-active {
+        background: var(--color-primary) !important;
+        color: white !important;
+        border-color: var(--color-primary) !important;
+    }
+    .view-btn-inactive {
+        background: transparent !important;
+        color: var(--text-secondary) !important;
+        border-color: var(--border-light) !important;
+    }
+    .view-btn-inactive:hover { background: var(--color-gray-50) !important; }
+    .water-stack { display: flex; gap: 4px; align-items: center; }
+    .water-stack .cold { background: #3b82f6; }
+    .water-stack .hot { background: #ef4444; }
+</style>
+{% endblock %}
+
 {% block content %}
+<!-- ===== 页面标题 ===== -->
 <div class="page-header">
     <h1>💧 水费管理</h1>
-    <p class="subtitle">{{ now.strftime('%Y年%m月') }} 用水概览</p>
+    <p class="subtitle">{{ start.strftime('%Y年%m月%d日') if start else now.strftime('%Y年%m月%d日') }} 整栋楼用水概览</p>
 </div>
 
-<!-- 统计卡片 -->
+<!-- ===== 功能入口 ===== -->
+<!-- ===== 功能入口（6个） ===== -->
+<div class="module-grid">
+    <a href="{{ url_for('smart_meter.photo', type='cold_water') }}" class="module-card">
+        <span class="icon">📷</span>
+        <div class="label">智能抄表</div>
+        <div class="desc">拍照识别水表</div>
+    </a>
+    <a href="{{ url_for('water_meter.manual_input') }}" class="module-card">
+        <span class="icon">✏️</span>
+        <div class="label">手动录入</div>
+        <div class="desc">手动输入读数</div>
+    </a>
+    <a href="{{ url_for('water.index') }}" class="module-card">
+        <span class="icon">📊</span>
+        <div class="label">用水分布</div>
+        <div class="desc">查看用水详情</div>
+    </a>
+    <a href="{{ url_for('water.index') }}" class="module-card">
+        <span class="icon">💧</span>
+        <div class="label">水业公司对账</div>
+        <div class="desc">对账中心</div>
+    </a>
+    <a href="{{ url_for('smart_meter.admin_records') }}" class="module-card">
+        <span class="icon">📋</span>
+        <div class="label">抄表记录</div>
+        <div class="desc">查看识别历史</div>
+    </a>
+    <a href="{{ url_for('water_meter.meter_list') }}" class="module-card">
+        <span class="icon">⚙️</span>
+        <div class="label">水表管理</div>
+        <div class="desc">管理水表配置</div>
+    </a>
+</div>
+
+<!-- ===== 时间筛选栏 ===== -->
+<div class="filter-section">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: var(--text-base);">📅</span>
+            <span style="font-weight: 500; color: var(--text-secondary);">查询时间：</span>
+            <span style="font-weight: 600; color: var(--text-primary); background: var(--color-gray-50); padding: 2px 12px; border-radius: 12px; border: 1px solid var(--border-light);">
+                {{ start.strftime('%Y-%m-%d') if start else now.strftime('%Y-%m-%d') }} 至 {{ end.strftime('%Y-%m-%d') if end else now.strftime('%Y-%m-%d') }}
+            </span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <form method="get" action="{{ url_for('water.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="today">
+                <button type="submit" class="btn-filter {% if period == 'today' %}active{% endif %}">今日</button>
+            </form>
+            <form method="get" action="{{ url_for('water.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="week">
+                <button type="submit" class="btn-filter {% if period == 'week' %}active{% endif %}">本周</button>
+            </form>
+            <form method="get" action="{{ url_for('water.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="month">
+                <button type="submit" class="btn-filter {% if period == 'month' %}active{% endif %}">本月</button>
+            </form>
+            <form method="get" action="{{ url_for('water.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="last_month">
+                <button type="submit" class="btn-filter {% if period == 'last_month' %}active{% endif %}">上月</button>
+            </form>
+            <span style="color: var(--text-tertiary); font-size: var(--text-xs); padding: 0 2px;">|</span>
+            <form method="get" action="{{ url_for('water.index') }}" id="customForm" style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                <input type="hidden" name="period" value="custom">
+                <input type="date" name="start" value="{{ start.strftime('%Y-%m-%d') if start and period == 'custom' else '' }}"
+                       style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 130px; {% if period != 'custom' %}display: none;{% endif %}"
+                       id="waterCustomStart">
+                <span style="color: var(--text-tertiary); font-size: var(--text-sm); {% if period != 'custom' %}display: none;{% endif %}" id="waterCustomDash">—</span>
+                <input type="date" name="end" value="{{ end.strftime('%Y-%m-%d') if end and period == 'custom' else '' }}"
+                       style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 130px; {% if period != 'custom' %}display: none;{% endif %}"
+                       id="waterCustomEnd">
+                <button type="submit" class="btn btn-primary" style="padding: 4px 16px; font-size: var(--text-sm); {% if period != 'custom' %}display: none;{% endif %}" id="waterCustomQueryBtn">查询</button>
+                <button type="button" onclick="toggleWaterCustom()" class="btn-filter {% if period == 'custom' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'custom' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'custom' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    自定义
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function toggleWaterCustom() {
+    const start = document.getElementById('waterCustomStart');
+    const end = document.getElementById('waterCustomEnd');
+    const dash = document.getElementById('waterCustomDash');
+    const btn = document.getElementById('waterCustomQueryBtn');
+    const isHidden = start.style.display === 'none';
+    start.style.display = isHidden ? 'inline-block' : 'none';
+    end.style.display = isHidden ? 'inline-block' : 'none';
+    dash.style.display = isHidden ? 'inline' : 'none';
+    btn.style.display = isHidden ? 'inline-block' : 'none';
+    if (isHidden) {
+        const today = new Date().toISOString().split('T')[0];
+        if (!start.value) start.value = today;
+        if (!end.value) end.value = today;
+    }
+}
+document.addEventListener('DOMContentLoaded', function() {
+    {% if period == 'custom' %}
+        document.getElementById('waterCustomStart').style.display = 'inline-block';
+        document.getElementById('waterCustomEnd').style.display = 'inline-block';
+        document.getElementById('waterCustomDash').style.display = 'inline';
+        document.getElementById('waterCustomQueryBtn').style.display = 'inline-block';
+    {% endif %}
+});
+</script>
+
+<!-- ===== 统计卡片 ===== -->
 <div class="stats-grid stats-grid-3">
     <div class="stat-card card-primary">
-        <div class="card-title">💧 本月总用水</div>
-        <div class="card-value">{{ total_usage }} <small>吨</small></div>
+        <div class="card-header">
+            <span class="card-title">💧 跨期实际用水</span>
+        </div>
+        <div class="card-value">{{ stats.total_usage }} <small>吨</small></div>
+        <div class="card-desc">
+            {{ start.strftime('%Y-%m-%d') if start else now.strftime('%Y-%m-%d') }} ~ {{ end.strftime('%Y-%m-%d') if end else now.strftime('%Y-%m-%d') }}
+            <span style="display:block;font-size:11px;opacity:0.8;">
+                ❄️ 冷水 {{ stats.total_cold }} 吨 | 🔥 热水 {{ stats.total_hot }} 吨
+            </span>
+        </div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-header">
+            <span class="card-title">💰 周期总水费</span>
+        </div>
+        <div class="card-value">¥{{ "%.2f"|format(stats.total_cost) }}</div>
+        <div class="card-desc">
+            冷水 ¥{{ "%.2f"|format(cold_price) }}/吨 · 热水 ¥{{ "%.2f"|format(hot_price) }}/吨
+        </div>
     </div>
     <div class="stat-card card-info">
-        <div class="card-title">❄️ 冷水</div>
-        <div class="card-value">{{ cold_usage }} <small>吨</small></div>
-    </div>
-    <div class="stat-card card-warning">
-        <div class="card-title">🔥 热水</div>
-        <div class="card-value">{{ hot_usage }} <small>吨</small></div>
+        <div class="card-header">
+            <span class="card-title">🏢 与水业公司差额</span>
+        </div>
+        <div class="card-value" style="font-size:24px;">
+            <span style="color:rgba(255,255,255,0.7);">待完善</span>
+        </div>
+        <div class="card-desc">需录入水业公司月度账单</div>
     </div>
 </div>
 
-<!-- 功能入口 -->
-<div class="module-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px,1fr)); gap:16px; margin-top:20px;">
-    <a href="{{ url_for('smart_meter.photo', type='cold_water') }}" class="module-card" style="text-align:center; padding:24px 16px; border:1px solid var(--border-light); border-radius:var(--radius-md); text-decoration:none; color:var(--text-primary);">
-        <div style="font-size:32px;">📷</div>
-        <div style="font-weight:600; margin-top:8px;">智能抄表</div>
-        <div style="font-size:12px; color:var(--text-tertiary);">拍照识别水表</div>
-    </a>
-    <a href="{{ url_for('water_meter.manual_input') }}" class="module-card" style="text-align:center; padding:24px 16px; border:1px solid var(--border-light); border-radius:var(--radius-md); text-decoration:none; color:var(--text-primary);">
-        <div style="font-size:32px;">✏️</div>
-        <div style="font-weight:600; margin-top:8px;">手动录入</div>
-        <div style="font-size:12px; color:var(--text-tertiary);">手动输入读数</div>
-    </a>
-    <a href="{{ url_for('water_meter.meter_list') }}" class="module-card" style="text-align:center; padding:24px 16px; border:1px solid var(--border-light); border-radius:var(--radius-md); text-decoration:none; color:var(--text-primary);">
-        <div style="font-size:32px;">📋</div>
-        <div style="font-weight:600; margin-top:8px;">水表管理</div>
-        <div style="font-size:12px; color:var(--text-tertiary);">管理水表配置</div>
-    </a>
-    <a href="{{ url_for('water_meter.reading_list') }}" class="module-card" style="text-align:center; padding:24px 16px; border:1px solid var(--border-light); border-radius:var(--radius-md); text-decoration:none; color:var(--text-primary);">
-        <div style="font-size:32px;">📈</div>
-        <div style="font-weight:600; margin-top:8px;">抄表记录</div>
-        <div style="font-size:12px; color:var(--text-tertiary);">查看抄表历史</div>
-    </a>
+<!-- ===== 水费单价信息 ===== -->
+<div class="card" style="background: #eff6ff; border-color: #93c5fd; margin-bottom:20px;">
+    <div style="display: flex; gap: 2rem; flex-wrap: wrap; font-size: var(--text-sm);">
+        <div><span style="font-weight:600;">❄️ 冷水单价：</span>¥{{ "%.2f"|format(cold_price) }}/吨</div>
+        <div><span style="font-weight:600;">🔥 热水单价：</span>¥{{ "%.2f"|format(hot_price) }}/吨</div>
+        <div style="color:var(--text-tertiary);">💡 在系统设置中修改水费单价</div>
+    </div>
 </div>
+
+<!-- ===== 用水分布图（堆叠柱状图） ===== -->
+{% if water_distribution %}
+<div class="card">
+    <h3>📊 用水分布（{{ start.strftime('%Y-%m-%d') if start else now.strftime('%Y-%m-%d') }} 至 {{ end.strftime('%Y-%m-%d') if end else now.strftime('%Y-%m-%d') }}）</h3>
+    <p style="font-size: var(--text-sm); color: var(--text-tertiary); margin-bottom: var(--space-4);">
+        横轴：房间 | 纵轴：用水量（吨） | 🔵 冷水 · 🔴 热水
+    </p>
+    <div style="position: relative; height: 300px;">
+        <canvas id="waterDistChart"></canvas>
+    </div>
+</div>
+{% endif %}
+
+<!-- ===== 近半年月度用水趋势 ===== -->
+<div class="card">
+    <h3>📈 近半年整栋月总用水</h3>
+    <div style="position: relative; height: 300px;">
+        <canvas id="monthlyTrendChart"></canvas>
+    </div>
+</div>
+
+<!-- ===== 各楼层房间明细（卡片/列表切换） ===== -->
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 8px;">
+        <h3 style="margin: 0;">📋 各楼层房间用水明细</h3>
+        <div style="display: flex; gap: 8px;">
+            <button class="btn btn-sm btn-secondary" id="waterCardViewBtn" onclick="switchWaterView('card')" style="background: var(--color-primary); color: white; border-color: var(--color-primary);">🃏 卡片视图</button>
+            <button class="btn btn-sm btn-secondary" id="waterListViewBtn" onclick="switchWaterView('list')">📋 列表视图</button>
+        </div>
+    </div>
+
+    <!-- ===== 卡片视图 ===== -->
+    <div id="waterCardView">
+        {% for floor, items in sorted_floors %}
+        <div style="margin-bottom: 24px;">
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 6px 0; border-bottom: 2px solid var(--border-light);">
+                <span style="font-size: 20px; font-weight: 700; color: var(--text-primary);">
+                    {{ display_floor(floor) }}
+                </span>
+                <span style="font-size: 13px; color: var(--text-tertiary); background: var(--color-gray-50); padding: 2px 12px; border-radius: 12px;">
+                    {{ items|length }} 个房间
+                </span>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px;">
+                {% for item in items %}
+                {% set room = item.room %}
+                {% set usage = item.usage %}
+                {% set total = usage.total %}
+                <div class="room-card" style="background: white; border: 2px solid var(--border-light); border-radius: var(--radius-md); padding: 16px; text-align: center; transition: all 0.25s; min-height: 130px;">
+                    <div style="font-size: 18px; font-weight: 700;">{{ room.name }}</div>
+                    <div style="font-size: 13px; color: var(--text-secondary);">
+                        {{ display_floor(room.floor) }} · {{ room.room_type }}
+                    </div>
+                    <div style="font-size: 24px; font-weight: 700; margin: 6px 0; color: var(--color-primary);">
+                        {{ total }} <span style="font-size: 14px; font-weight: 400; color: var(--text-tertiary);">吨</span>
+                    </div>
+                    <div style="display: flex; justify-content: center; gap: 16px; font-size: 12px;">
+                        <span>🔵 冷水 {{ usage.cold }} 吨</span>
+                        <span>🔴 热水 {{ usage.hot }} 吨</span>
+                    </div>
+                    <div style="font-size: 13px; margin-top: 4px; color: var(--text-tertiary);">
+                        水费 ¥{{ "%.2f"|format(usage.total_cost) }}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- ===== 列表视图 ===== -->
+    <div id="waterListView" style="display: none; overflow-x: auto;">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>楼层</th>
+                    <th>房间</th>
+                    <th>类型</th>
+                    <th>冷水（吨）</th>
+                    <th>热水（吨）</th>
+                    <th>合计（吨）</th>
+                    <th>水费（元）</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in room_water_list %}
+                <tr>
+                    <td>{{ display_floor(item.room.floor) }}</td>
+                    <td><strong>{{ item.room.name }}</strong></td>
+                    <td>{{ item.room.room_type }}</td>
+                    <td>{{ item.usage.cold }}</td>
+                    <td>{{ item.usage.hot }}</td>
+                    <td style="font-weight: 700; color: var(--color-primary);">{{ item.usage.total }}</td>
+                    <td>¥{{ "%.2f"|format(item.usage.total_cost) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ===== 图表渲染脚本 ===== -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+// ===== 用水分布堆叠柱状图 =====
+(function() {
+    const ctx = document.getElementById('waterDistChart');
+    if (!ctx) return;
+    const data = {{ water_distribution | tojson }};
+    if (!data || data.length === 0) {
+        ctx.parentElement.innerHTML = '<div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);"><p>暂无用水数据</p></div>';
+        return;
+    }
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: data.map(d => d.name),
+            datasets: [
+                {
+                    label: '冷水',
+                    data: data.map(d => d.cold),
+                    backgroundColor: 'rgba(59, 130, 246, 0.7)',
+                    borderColor: 'rgba(59, 130, 246, 1)',
+                    borderWidth: 1
+                },
+                {
+                    label: '热水',
+                    data: data.map(d => d.hot),
+                    backgroundColor: 'rgba(239, 68, 68, 0.7)',
+                    borderColor: 'rgba(239, 68, 68, 1)',
+                    borderWidth: 1
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: { font: { size: 14 } }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return context.dataset.label + ': ' + context.parsed.y + ' 吨';
+                        },
+                        afterBody: function(items) {
+                            const total = items.reduce((sum, item) => sum + item.parsed.y, 0);
+                            return '合计: ' + total + ' 吨';
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: { grid: { display: false } },
+                y: { beginAtZero: true, title: { display: true, text: '用水量 (吨)' } }
+            }
+        }
+    });
+})();
+
+// ===== 近半年月度用水趋势 =====
+(function() {
+    const ctx = document.getElementById('monthlyTrendChart');
+    if (!ctx) return;
+    const data = {{ monthly_trend | tojson }};
+    if (!data || data.length === 0) {
+        ctx.parentElement.innerHTML = '<div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);"><p>暂无趋势数据</p></div>';
+        return;
+    }
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: data.map(d => d.month),
+            datasets: [
+                {
+                    label: '冷水',
+                    data: data.map(d => d.cold),
+                    borderColor: 'rgb(59, 130, 246)',
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    fill: true,
+                    tension: 0.3
+                },
+                {
+                    label: '热水',
+                    data: data.map(d => d.hot),
+                    borderColor: 'rgb(239, 68, 68)',
+                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    fill: true,
+                    tension: 0.3
+                },
+                {
+                    label: '合计',
+                    data: data.map(d => d.total),
+                    borderColor: 'rgb(16, 185, 129)',
+                    backgroundColor: 'rgba(16, 185, 129, 0.05)',
+                    borderWidth: 3,
+                    fill: false,
+                    tension: 0.3,
+                    borderDash: [6, 4]
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: { font: { size: 14 } }
+                }
+            },
+            scales: {
+                y: { beginAtZero: true, title: { display: true, text: '用水量 (吨)' } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+})();
+
+// ===== 卡片/列表视图切换 =====
+function switchWaterView(view) {
+    const cardView = document.getElementById('waterCardView');
+    const listView = document.getElementById('waterListView');
+    const cardBtn = document.getElementById('waterCardViewBtn');
+    const listBtn = document.getElementById('waterListViewBtn');
+
+    if (view === 'card') {
+        cardView.style.display = 'block';
+        listView.style.display = 'none';
+        cardBtn.className = 'btn btn-sm btn-secondary view-btn-active';
+        listBtn.className = 'btn btn-sm btn-secondary view-btn-inactive';
+    } else {
+        cardView.style.display = 'none';
+        listView.style.display = 'block';
+        listBtn.className = 'btn btn-sm btn-secondary view-btn-active';
+        cardBtn.className = 'btn btn-sm btn-secondary view-btn-inactive';
+    }
+    localStorage.setItem('waterRoomView', view);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const savedView = localStorage.getItem('waterRoomView') || 'card';
+    switchWaterView(savedView);
+});
+</script>
 {% endblock %}
