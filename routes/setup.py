@@ -237,3 +237,34 @@ def save_custom_config(form, total_floors):
             )
             db.session.add(room)
     db.session.commit()
+
+# routes/setup.py
+@bp.route('/room/<int:room_id>/edit', methods=['GET', 'POST'])
+def edit_room(room_id):
+    """编辑房间名称"""
+    room = Room.query.get_or_404(room_id)
+    if request.method == 'POST':
+        new_name = request.form.get('name', '').strip()
+        if new_name:
+            room.name = new_name
+            db.session.commit()
+            flash(f'房间 "{room.name}" 已更新为 "{new_name}"', 'success')
+        else:
+            flash('房间名称不能为空', 'danger')
+        return redirect(url_for('setup.dashboard'))
+    
+    return render_template('setup/edit_room.html', room=room)
+
+
+@bp.route('/room/<int:room_id>/update', methods=['POST'])
+def update_room_name(room_id):
+    """API方式更新房间名称（用于行内编辑）"""
+    room = Room.query.get_or_404(room_id)
+    data = request.get_json()
+    new_name = data.get('name', '').strip()
+    if new_name:
+        room.name = new_name
+        db.session.commit()
+        return jsonify({'status': 'ok', 'new_name': room.name})
+    return jsonify({'status': 'error', 'message': '房间名称不能为空'}), 400
+

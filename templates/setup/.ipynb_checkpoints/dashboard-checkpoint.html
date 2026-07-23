@@ -2,6 +2,65 @@
 
 {% block title %}⚙️ 系统设置{% endblock %}
 
+{% block extra_head %}
+<style>
+    .room-name-edit {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .room-name-edit .name-display {
+        font-weight: 600;
+        cursor: pointer;
+        padding: 2px 8px;
+        border-radius: 4px;
+        transition: background 0.2s;
+    }
+    .room-name-edit .name-display:hover {
+        background: var(--color-gray-100);
+    }
+    .room-name-edit .name-input {
+        display: none;
+        padding: 2px 6px;
+        border: 1px solid var(--border-medium);
+        border-radius: 4px;
+        font-size: var(--text-sm);
+        width: 120px;
+    }
+    .room-name-edit .name-input.active {
+        display: inline-block;
+    }
+    .room-name-edit .name-display.hidden {
+        display: none;
+    }
+    .room-name-edit .save-btn, .room-name-edit .cancel-btn {
+        display: none;
+        padding: 2px 8px;
+        font-size: 11px;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+    }
+    .room-name-edit .save-btn.active, .room-name-edit .cancel-btn.active {
+        display: inline-block;
+    }
+    .room-name-edit .save-btn {
+        background: var(--color-primary);
+        color: white;
+    }
+    .room-name-edit .cancel-btn {
+        background: var(--color-gray-200);
+        color: var(--text-secondary);
+    }
+    .room-name-edit .save-btn:hover {
+        background: var(--color-primary-dark, #2563eb);
+    }
+    .room-name-edit .cancel-btn:hover {
+        background: var(--color-gray-300);
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="page-header">
     <h1>⚙️ 系统设置</h1>
@@ -45,28 +104,148 @@
 <div class="card" style="margin-top:20px;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <h3 style="margin:0;">📋 当前房间列表</h3>
-        <span style="font-size:12px; color:var(--text-tertiary);">共 {{ total_rooms }} 个房间</span>
+        <span style="font-size:12px; color:var(--text-tertiary);">💡 点击房间名可编辑</span>
     </div>
     <div style="overflow-x:auto; margin-top:12px;">
         <table class="data-table" style="font-size:13px;">
             <thead>
-                <tr><th>楼层</th><th>房间</th><th>类型</th><th>电价</th><th>状态</th></tr>
+                <tr>
+                    <th>楼层</th>
+                    <th>房间名称</th>
+                    <th>类型</th>
+                    <th>电价</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
             </thead>
             <tbody>
                 {% for room in rooms %}
                 <tr>
-                    <!-- <td>{% if room.floor == 0 %}公共{% else %}{{ room.floor }}层{% endif %}</td> -->
                     <td>{{ display_floor(room.floor) }}</td>
-                    <td><strong>{{ room.name }}</strong></td>
+                    <td>
+                        <!-- ===== 行内编辑房间名称 ===== -->
+                        <div class="room-name-edit" data-room-id="{{ room.id }}">
+                            <span class="name-display" onclick="editRoomName(this)">{{ room.name }}</span>
+                            <input type="text" class="name-input" value="{{ room.name }}" maxlength="50">
+                            <button class="save-btn" onclick="saveRoomName(this)">💾 保存</button>
+                            <button class="cancel-btn" onclick="cancelEditRoomName(this)">取消</button>
+                        </div>
+                    </td>
                     <td>{{ room.room_type }}</td>
                     <td>¥{{ "%.2f"|format(room.price_per_kwh) }}</td>
                     <td>{% if room.status == 'active' %}✅ 活跃{% else %}⏸️ 停用{% endif %}</td>
+                    <td>
+                        <a href="{{ url_for('admin.edit_room', room_id=room.id) }}" class="btn btn-sm btn-secondary" style="font-size:11px; padding:2px 10px;">⚙️ 电表设置</a>
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
+
+<script>
+// ===== 行内编辑房间名称 =====
+function editRoomName(el) {
+    const container = el.closest('.room-name-edit');
+    const display = container.querySelector('.name-display');
+    const input = container.querySelector('.name-input');
+    const saveBtn = container.querySelector('.save-btn');
+    const cancelBtn = container.querySelector('.cancel-btn');
+    
+    // 隐藏显示，显示输入框和按钮
+    display.classList.add('hidden');
+    input.classList.add('active');
+    saveBtn.classList.add('active');
+    cancelBtn.classList.add('active');
+    input.focus();
+    input.select();
+}
+
+function cancelEditRoomName(el) {
+    const container = el.closest('.room-name-edit');
+    const display = container.querySelector('.name-display');
+    const input = container.querySelector('.name-input');
+    const saveBtn = container.querySelector('.save-btn');
+    const cancelBtn = container.querySelector('.cancel-btn');
+    
+    // 恢复显示，隐藏输入框
+    input.value = display.textContent;
+    display.classList.remove('hidden');
+    input.classList.remove('active');
+    saveBtn.classList.remove('active');
+    cancelBtn.classList.remove('active');
+}
+
+function saveRoomName(el) {
+    const container = el.closest('.room-name-edit');
+    const roomId = container.dataset.roomId;
+    const display = container.querySelector('.name-display');
+    const input = container.querySelector('.name-input');
+    const saveBtn = container.querySelector('.save-btn');
+    const cancelBtn = container.querySelector('.cancel-btn');
+    
+    const newName = input.value.trim();
+    if (!newName) {
+        alert('房间名称不能为空');
+        return;
+    }
+    if (newName === display.textContent) {
+        // 没有变化
+        cancelEditRoomName(el);
+        return;
+    }
+    
+    // 发送AJAX请求更新
+    fetch('/setup/room/' + roomId + '/update', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ name: newName })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            display.textContent = data.new_name;
+            cancelEditRoomName(el);
+            // 显示成功提示（可选）
+            const row = container.closest('tr');
+            const flash = document.createElement('div');
+            flash.className = 'alert alert-success';
+            flash.style.cssText = 'position:fixed; top:80px; right:20px; z-index:9999; padding:12px 20px; border-radius:8px; background:#dcfce7; color:#166534; border:1px solid #86efac;';
+            flash.textContent = '✅ 房间名称已更新';
+            document.body.appendChild(flash);
+            setTimeout(() => flash.remove(), 2000);
+        } else {
+            alert('更新失败：' + data.message);
+        }
+    })
+    .catch(err => {
+        alert('请求异常：' + err.message);
+    });
+}
+
+// 按回车键保存
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+        const input = document.activeElement;
+        if (input && input.classList.contains('name-input') && input.classList.contains('active')) {
+            const container = input.closest('.room-name-edit');
+            const saveBtn = container.querySelector('.save-btn');
+            if (saveBtn) saveBtn.click();
+        }
+    }
+    if (e.key === 'Escape') {
+        const input = document.activeElement;
+        if (input && input.classList.contains('name-input') && input.classList.contains('active')) {
+            const container = input.closest('.room-name-edit');
+            const cancelBtn = container.querySelector('.cancel-btn');
+            if (cancelBtn) cancelBtn.click();
+        }
+    }
+});
+</script>
 
 <!-- 危险操作 -->
 <div class="card" style="border-color: #ef4444; margin-top:16px;">
