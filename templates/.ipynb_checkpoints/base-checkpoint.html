@@ -109,23 +109,27 @@
     
     <!-- 首页 -->
     <a href="{{ url_for('main.index') }}" class="{% if current_endpoint == 'main.index' %}active{% endif %}">📊 首页</a>
+    
+    <!-- 智能抄表（独立入口） -->
     <a href="{{ url_for('smart_meter.photo') }}" class="{% if current_endpoint == 'smart_meter.photo' %}active{% endif %}">📷 智能抄表</a>
     
-    <!-- 电费管理（点击跳转到概览页面） -->
+    <!-- 电费 -->
     <a href="{{ url_for('electric.index') }}" class="{% if current_endpoint and current_endpoint.startswith('electric.') %}active{% endif %}">⚡ 电费</a>
     
-    <!-- 水费管理（点击跳转到概览页面） -->
+    <!-- 水费 -->
     <a href="{{ url_for('water.index') }}" class="{% if current_endpoint and current_endpoint.startswith('water.') %}active{% endif %}">💧 水费</a>
     
-    <!-- 其他独立菜单 -->
+    <!-- 租约 -->
     <a href="{{ url_for('tenancy.index') }}" class="{% if current_endpoint and current_endpoint.startswith('tenancy.') %}active{% endif %}">🏠 租约</a>
-    <a href="{{ url_for('billing.index') }}" class="{% if current_endpoint and current_endpoint.startswith('billing.') %}active{% endif %}">📋 账单</a>
-    <a href="{{ url_for('financial.index') }}" class="{% if current_endpoint and current_endpoint.startswith('financial.') %}active{% endif %}">📊 财务对账</a>
-    <a href="{{ url_for('expenses.public_index') }}" class="{% if current_endpoint and current_endpoint.startswith('expenses.') %}active{% endif %}">📋 支出</a>
     
-    <!-- 系统管理 -->
+    <!-- 财务管理 -->
+    <a href="{{ url_for('financial.overview') }}" class="{% if current_endpoint and current_endpoint.startswith('financial.') %}active{% endif %}">💰 财务管理</a>
+    
+    <!-- 抄表记录（独立） -->
     <a href="{{ url_for('smart_meter.admin_records') }}" class="{% if current_endpoint == 'smart_meter.admin_records' %}active{% endif %}">📋 抄表记录</a>
-    <a href="{{ url_for('model_config.model_config_page') }}" class="{% if current_endpoint == 'model_config.model_config_page' %}active{% endif %}">⚙️ 模型配置</a>
+    
+    <!-- 系统设置 -->
+    <a href="{{ url_for('setup.index') }}" class="{% if current_endpoint and current_endpoint.startswith('setup.') %}active{% endif %}">⚙️ 系统设置</a>
 </div>
     </nav>
 

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}初始化 - 配置方式{% endblock %}
+
+{% block content %}
+<div class="setup-box">
+    <h2>⚙️ 步骤 2/4：选择配置方式</h2>
+    <form method="post">
+        <div class="option-group">
+            <label class="option-card">
+                <input type="radio" name="mode" value="template" checked>
+                <div class="option-title">📋 使用默认模板（推荐）</div>
+                <div class="option-desc">
+                    一楼：3个店铺 + 充电桩<br>
+                    二至四楼：每层6个出租房<br>
+                    五楼：房东自住 + 空气能 + 太阳能<br>
+                    六楼：电梯
+                </div>
+            </label>
+            <label class="option-card">
+                <input type="radio" name="mode" value="custom">
+                <div class="option-title">🔧 自定义配置</div>
+                <div class="option-desc">逐层设置房间数量和名称，适合非标准户型</div>
+            </label>
+        </div>
+        <button type="submit" class="btn btn-primary">下一步 →</button>
+    </form>
+</div>
+{% endblock %}

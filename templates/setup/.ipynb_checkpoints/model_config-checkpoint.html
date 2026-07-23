@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}🤖 模型配置{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🤖 模型配置</h1>
+    <p class="subtitle">选择智能抄表识别引擎</p>
+</div>
+
+<div class="card" style="max-width:500px; margin:0 auto;">
+    <form method="post" action="{{ url_for('setup.update_model_config') }}">
+        <div style="display:flex; flex-direction:column; gap:16px;">
+            <div style="padding:16px; border:2px solid {% if current_model == 'ocr' %}var(--color-primary){% else %}var(--border-light){% endif %}; border-radius:var(--radius-md); cursor:pointer;" 
+                 onclick="document.getElementById('model_ocr').checked=true; this.style.borderColor='var(--color-primary)'; this.nextElementSibling.style.borderColor='var(--border-light)';">
+                <input type="radio" name="model_type" value="ocr" id="model_ocr" {% if current_model == 'ocr' %}checked{% endif %}>
+                <label for="model_ocr" style="font-weight:600; cursor:pointer;">📷 OCR 模式</label>
+                <p style="font-size:var(--text-sm); color:var(--text-tertiary); margin:4px 0 0 24px;">
+                    使用腾讯云通用印刷体OCR，拍照后需裁剪读数区域<br>
+                    <span style="color:var(--color-primary);">💰 成本较低</span>
+                </p>
+            </div>
+            
+            <div style="padding:16px; border:2px solid {% if current_model == 'llm' %}var(--color-primary){% else %}var(--border-light){% endif %}; border-radius:var(--radius-md); cursor:pointer;"
+                 onclick="document.getElementById('model_llm').checked=true; this.style.borderColor='var(--color-primary)'; this.previousElementSibling.style.borderColor='var(--border-light)';">
+                <input type="radio" name="model_type" value="llm" id="model_llm" {% if current_model == 'llm' %}checked{% endif %}>
+                <label for="model_llm" style="font-weight:600; cursor:pointer;">🤖 大模型模式</label>
+                <p style="font-size:var(--text-sm); color:var(--text-tertiary); margin:4px 0 0 24px;">
+                    使用方舟大模型识别，拍照后无需裁剪<br>
+                    <span style="color:#d97706;">💰 成本较高，但准确率更高</span>
+                </p>
+            </div>
+        </div>
+        
+        <div style="margin-top:20px; display:flex; gap:12px;">
+            <button type="submit" class="btn btn-primary">💾 保存配置</button>
+            <a href="{{ url_for('setup.dashboard') }}" class="btn btn-secondary">← 返回设置</a>
+        </div>
+    </form>
+    
+    <div style="margin-top:16px; padding:12px 16px; background:var(--color-gray-50); border-radius:var(--radius-md); font-size:var(--text-sm); color:var(--text-tertiary);">
+        <strong>💡 当前使用：</strong>
+        {% if current_model == 'llm' %}🤖 大模型模式（无需裁剪，准确率高）{% else %}📷 OCR 模式（需要裁剪，成本低）{% endif %}
+    </div>
+</div>
+{% endblock %}

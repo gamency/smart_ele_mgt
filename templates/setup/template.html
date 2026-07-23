@@ -19,7 +19,7 @@
     </div>
     <form method="post" class="form-actions">
         <button type="submit" class="btn btn-primary">✅ 应用此模板</button>
-        <a href="{{ url_for('admin.setup', step='custom') }}" class="btn">我要自定义</a>
+        <a href="{{ url_for('setup.step1', step='custom') }}" class="btn">我要自定义</a>
     </form>
 </div>
 {% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block title %}💰 财务管理{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>💰 财务管理</h1>
+    <p class="subtitle">{{ now.strftime('%Y年%m月') }} 财务概览</p>
+</div>
+
+<!-- 统计卡片 -->
+<div class="stats-grid stats-grid-4">
+    <div class="stat-card card-primary">
+        <div class="card-title">📊 本月应收</div>
+        <div class="card-value">¥{{ "%.2f"|format(total_receivable) }}</div>
+        <div class="card-desc">账单 {{ bill_count }} 笔</div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-title">💰 本月实收</div>
+        <div class="card-value">¥{{ "%.2f"|format(total_received) }}</div>
+        <div class="card-desc">已到账金额</div>
+    </div>
+    <div class="stat-card card-warning">
+        <div class="card-title">📋 本月支出</div>
+        <div class="card-value">¥{{ "%.2f"|format(total_public) }}</div>
+        <div class="card-desc">公共支出</div>
+    </div>
+    <div class="stat-card {% if overdue_count > 0 %}card-danger{% else %}card-success{% endif %}">
+        <div class="card-title">🔔 逾期账单</div>
+        <div class="card-value">{{ overdue_count }}</div>
+        <div class="card-desc">{% if overdue_count > 0 %}需关注{% else %}全部结清 ✅{% endif %}</div>
+    </div>
+</div>
+
+<!-- 功能入口 -->
+<div class="module-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px,1fr)); gap:16px; margin-top:20px;">
+    <a href="{{ url_for('billing.index') }}" class="module-card" style="text-align:center; padding:24px 16px; border:1px solid var(--border-light); border-radius:var(--radius-md); text-decoration:none; color:var(--text-primary);">
+        <div style="font-size:32px;">📋</div>
+        <div style="font-weight:600; margin-top:8px;">账单管理</div>
+        <div style="font-size:12px; color:var(--text-tertiary);">查看每月账单</div>
+    </a>
+    <a href="{{ url_for('financial.index') }}" class="module-card" style="text-align:center; padding:24px 16px; border:1px solid var(--border-light); border-radius:var(--radius-md); text-decoration:none; color:var(--text-primary);">
+        <div style="font-size:32px;">📊</div>
+        <div style="font-weight:600; margin-top:8px;">财务对账</div>
+        <div style="font-size:12px; color:var(--text-tertiary);">应收 vs 实收</div>
+    </a>
+    <a href="{{ url_for('expenses.public_index') }}" class="module-card" style="text-align:center; padding:24px 16px; border:1px solid var(--border-light); border-radius:var(--radius-md); text-decoration:none; color:var(--text-primary);">
+        <div style="font-size:32px;">📋</div>
+        <div style="font-weight:600; margin-top:8px;">公共支出</div>
+        <div style="font-size:12px; color:var(--text-tertiary);">电梯/网络等</div>
+    </a>
+</div>
+
+<!-- 快速操作 -->
+<div style="margin-top:16px; display:flex; gap:12px; flex-wrap:wrap; padding:16px; background:var(--color-gray-50); border-radius:var(--radius-md); border:1px solid var(--border-light);">
+    <a href="{{ url_for('billing.generate') }}" class="btn btn-primary" onclick="if(!confirm('确认生成当月账单？'))return false;">🔄 生成本月账单</a>
+    <a href="{{ url_for('financial.index') }}" class="btn btn-secondary">📊 查看对账详情</a>
+</div>
+{% endblock %}

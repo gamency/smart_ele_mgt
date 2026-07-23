@@ -164,3 +164,45 @@ def api_breakdown():
             })
     
     return jsonify(result)
+
+# routes/financial.py（追加）
+
+@bp.route('/overview')
+def overview():
+    """财务管理概览页面"""
+    today = datetime.now().date()
+    month_start = today.replace(day=1)
+    
+    # 统计当月数据
+    bills = RentBill.query.filter(
+        RentBill.period_start >= month_start,
+        RentBill.period_end <= today
+    ).all()
+    
+    total_receivable = sum(b.total_amount for b in bills)
+    total_paid = sum(b.total_amount for b in bills if b.status == 'paid')
+    
+    payments = PaymentRecord.query.filter(
+        PaymentRecord.payment_date >= month_start,
+        PaymentRecord.payment_date <= today
+    ).all()
+    total_received = sum(p.amount for p in payments)
+    
+    public_expenses = PublicExpense.query.filter(
+        PublicExpense.expense_date >= month_start,
+        PublicExpense.expense_date <= today
+    ).all()
+    total_public = sum(e.amount for e in public_expenses)
+    
+    overdue_count = RentBill.query.filter(
+        RentBill.status.in_(['pending', 'partial']),
+        RentBill.period_end < today
+    ).count()
+    
+    return render_template('financial/overview.html',
+                         total_receivable=round(total_receivable, 2),
+                         total_received=round(total_received, 2),
+                         total_public=round(total_public, 2),
+                         bill_count=len(bills),
+                         overdue_count=overdue_count,
+                         now=datetime.now())

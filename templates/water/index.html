@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}水费管理{% endblock %}
+{% block title %}💧 水费管理{% endblock %}
 
 {% block content %}
 <div class="page-header">
@@ -25,26 +25,26 @@
 </div>
 
 <!-- 功能入口 -->
-<div class="module-grid">
-    <a href="{{ url_for('smart_meter.photo', type='cold_water') }}" class="module-card">
-        <span class="icon">📷</span>
-        <div class="label">智能抄表</div>
-        <div style="font-size:12px;color:var(--text-tertiary);">拍照识别水表</div>
+<div class="module-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px,1fr)); gap:16px; margin-top:20px;">
+    <a href="{{ url_for('smart_meter.photo', type='cold_water') }}" class="module-card" style="text-align:center; padding:24px 16px; border:1px solid var(--border-light); border-radius:var(--radius-md); text-decoration:none; color:var(--text-primary);">
+        <div style="font-size:32px;">📷</div>
+        <div style="font-weight:600; margin-top:8px;">智能抄表</div>
+        <div style="font-size:12px; color:var(--text-tertiary);">拍照识别水表</div>
     </a>
-    <a href="{{ url_for('water_meter.manual_input') }}" class="module-card">
-        <span class="icon">✏️</span>
-        <div class="label">手动录入</div>
-        <div style="font-size:12px;color:var(--text-tertiary);">手动输入读数</div>
+    <a href="{{ url_for('water_meter.manual_input') }}" class="module-card" style="text-align:center; padding:24px 16px; border:1px solid var(--border-light); border-radius:var(--radius-md); text-decoration:none; color:var(--text-primary);">
+        <div style="font-size:32px;">✏️</div>
+        <div style="font-weight:600; margin-top:8px;">手动录入</div>
+        <div style="font-size:12px; color:var(--text-tertiary);">手动输入读数</div>
     </a>
-    <a href="{{ url_for('water_meter.meter_list') }}" class="module-card">
-        <span class="icon">📋</span>
-        <div class="label">水表管理</div>
-        <div style="font-size:12px;color:var(--text-tertiary);">管理水表配置</div>
+    <a href="{{ url_for('water_meter.meter_list') }}" class="module-card" style="text-align:center; padding:24px 16px; border:1px solid var(--border-light); border-radius:var(--radius-md); text-decoration:none; color:var(--text-primary);">
+        <div style="font-size:32px;">📋</div>
+        <div style="font-weight:600; margin-top:8px;">水表管理</div>
+        <div style="font-size:12px; color:var(--text-tertiary);">管理水表配置</div>
     </a>
-    <a href="{{ url_for('water_meter.reading_list') }}" class="module-card">
-        <span class="icon">📈</span>
-        <div class="label">抄表记录</div>
-        <div style="font-size:12px;color:var(--text-tertiary);">查看抄表历史</div>
+    <a href="{{ url_for('water_meter.reading_list') }}" class="module-card" style="text-align:center; padding:24px 16px; border:1px solid var(--border-light); border-radius:var(--radius-md); text-decoration:none; color:var(--text-primary);">
+        <div style="font-size:32px;">📈</div>
+        <div style="font-weight:600; margin-top:8px;">抄表记录</div>
+        <div style="font-size:12px; color:var(--text-tertiary);">查看抄表历史</div>
     </a>
 </div>
 {% endblock %}
