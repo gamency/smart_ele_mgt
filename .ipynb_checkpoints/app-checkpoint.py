@@ -33,6 +33,7 @@ def create_app():
     from routes.expenses import bp as expenses_bp
     from routes.electric import bp as electric_bp
     from routes.water import bp as water_bp
+    # from routes.tenancy import get_tenancy_status
 
     
     app.register_blueprint(smart_bp)

@@ -1,80 +1,375 @@
 {% extends "base.html" %}
 
-{% block title %}租约管理{% endblock %}
+{% block title %}🏠 租约管理{% endblock %}
+
+{% block extra_head %}
+<style>
+    .stats-grid-5 {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 16px;
+        margin-bottom: 20px;
+    }
+    @media (max-width: 768px) {
+        .stats-grid-5 {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+    .stat-card .stat-sub {
+        font-size: 12px;
+        opacity: 0.8;
+        margin-top: 2px;
+    }
+    .filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        padding: 12px 16px;
+        background: var(--color-gray-50);
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-light);
+        margin-bottom: 16px;
+    }
+    .filter-bar .form-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .filter-bar .form-group label {
+        font-size: var(--text-sm);
+        color: var(--text-secondary);
+        font-weight: 500;
+        white-space: nowrap;
+    }
+    .filter-bar .form-group select {
+        padding: 6px 10px;
+        border: 1px solid var(--border-medium);
+        border-radius: var(--radius-sm);
+        font-size: var(--text-sm);
+    }
+    .view-toggle {
+        display: flex;
+        gap: 4px;
+        margin-left: auto;
+    }
+    .view-toggle .btn {
+        padding: 4px 12px;
+        font-size: var(--text-sm);
+    }
+    .floor-group {
+        margin-bottom: 24px;
+    }
+    .floor-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
+        padding: 8px 0;
+        border-bottom: 2px solid var(--border-light);
+    }
+    .floor-header h4 {
+        margin: 0;
+        font-size: var(--text-lg);
+        color: var(--text-primary);
+    }
+    .floor-header .badge-count {
+        font-size: 12px;
+        color: var(--text-tertiary);
+        background: var(--color-gray-100);
+        padding: 2px 12px;
+        border-radius: 12px;
+    }
+    .room-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+        gap: 12px;
+    }
+    .room-card {
+        padding: 14px 12px;
+        border-radius: var(--radius-md);
+        border: 2px solid transparent;
+        text-align: center;
+        transition: all 0.25s ease;
+        cursor: pointer;
+        text-decoration: none;
+        color: var(--text-primary);
+        min-height: 110px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        background: white;
+    }
+    .room-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    }
+    .room-card .room-name {
+        font-size: 18px;
+        font-weight: 700;
+    }
+    .room-card .room-status {
+        font-size: 12px;
+        margin-top: 4px;
+    }
+    .room-card .room-detail {
+        font-size: 12px;
+        opacity: 0.8;
+        margin-top: 2px;
+    }
+    .status-long-term { background: #dcfce7; border-color: #22c55e; }
+    .status-short-term { background: #dbeafe; border-color: #3b82f6; }
+    .status-vacant { background: #fef3c7; border-color: #f59e0b; }
+    .status-self-use { background: #f3e8ff; border-color: #8b5cf6; }
+    .status-expiring { background: #ffedd5; border-color: #f97316; }
+    .status-overdue { background: #fee2e2; border-color: #ef4444; }
+    
+    #listView { display: none; }
+    #listView.active { display: block; }
+    #cardView { display: none; }
+    #cardView.active { display: block; }
+    
+    .badge-tenancy-status {
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 500;
+    }
+    .badge-status-success { background: #dcfce7; color: #166534; }
+    .badge-status-danger { background: #fee2e2; color: #991b1b; }
+    .badge-status-warning { background: #fef3c7; color: #92400e; }
+    .badge-status-primary { background: #dbeafe; color: #1e40af; }
+    .badge-status-secondary { background: #e5e7eb; color: #4b5563; }
+    .badge-status-orange { background: #ffedd5; color: #9a3412; }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="page-header">
     <h1>🏠 租约管理</h1>
-    <p class="subtitle">查看和管理所有租约</p>
+    <p class="subtitle">{{ now.strftime('%Y年%m月%d日') }} 整栋楼租务状态</p>
     <a href="{{ url_for('tenancy.create') }}" class="btn btn-primary">➕ 新增租约</a>
 </div>
 
+<!-- 统计卡片 -->
+<div class="stats-grid-5">
+    <div class="stat-card card-primary">
+        <div class="card-title">📊 总房间</div>
+        <div class="card-value">{{ total_rooms }}</div>
+        <div class="stat-sub">可出租房间（不含公共用电）</div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-title">🏠 已出租</div>
+        <div class="card-value">{{ rented_count }}</div>
+        <div class="stat-sub">出租率 {{ occupancy_rate }}%</div>
+    </div>
+    <div class="stat-card card-warning">
+        <div class="card-title">🏚️ 空置</div>
+        <div class="card-value">{{ vacant_count }}</div>
+        <div class="stat-sub">待出租</div>
+    </div>
+    <div class="stat-card card-purple" style="background: #f3e8ff; border-left: 4px solid #8b5cf6;">
+        <div class="card-title" style="color: #6d28d9;">🏡 自用</div>
+        <div class="card-value" style="color: #6d28d9;">{{ self_use_count }}</div>
+        <div class="stat-sub" style="color: #7c3aed;">房东自住/自营</div>
+    </div>
+    <div class="stat-card card-info">
+        <div class="card-title">💰 月租金</div>
+        <div class="card-value">¥{{ "%.2f"|format(total_monthly_rent) }}</div>
+        <div class="stat-sub">
+            {% if expiring_soon_count > 0 %}
+                ⚠️ {{ expiring_soon_count }} 间即将到期
+            {% endif %}
+            {% if overdue_count > 0 %}
+                · 🔴 {{ overdue_count }} 间逾期
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- 筛选栏 -->
 <div class="filter-bar">
-    <form method="get" style="display:contents;">
+    <form method="get" style="display: contents;">
         <div class="form-group">
-            <label>状态</label>
-            <select name="status">
-                <option value="all" {% if status_filter == 'all' %}selected{% endif %}>全部</option>
+            <label>状态：</label>
+            <select name="status" onchange="this.form.submit()">
+                <option value="all" {% if status_filter == 'all' %}selected{% endif %}>全部房间</option>
                 <option value="active" {% if status_filter == 'active' %}selected{% endif %}>进行中</option>
+                <option value="expiring" {% if status_filter == 'expiring' %}selected{% endif %}>即将到期</option>
+                <option value="overdue" {% if status_filter == 'overdue' %}selected{% endif %}>逾期</option>
+                <option value="vacant" {% if status_filter == 'vacant' %}selected{% endif %}>空置</option>
+                <option value="self_use" {% if status_filter == 'self_use' %}selected{% endif %}>自用</option>
                 <option value="ended" {% if status_filter == 'ended' %}selected{% endif %}>已结束</option>
-                <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>待生效</option>
             </select>
         </div>
-        <button type="submit" class="btn btn-primary">🔍 筛选</button>
+        <input type="hidden" name="view" value="{{ view_mode }}">
+        <noscript><button type="submit" class="btn btn-primary">🔍 筛选</button></noscript>
         <a href="{{ url_for('tenancy.index') }}" class="btn btn-secondary">↺ 重置</a>
+        
+        <div class="view-toggle">
+            <button type="button" class="btn btn-sm {% if view_mode == 'card' %}btn-primary{% else %}btn-secondary{% endif %}" onclick="switchView('card')">🃏 卡片</button>
+            <button type="button" class="btn btn-sm {% if view_mode == 'list' %}btn-primary{% else %}btn-secondary{% endif %}" onclick="switchView('list')">📋 列表</button>
+        </div>
     </form>
 </div>
 
-<div class="card">
-    <table class="data-table">
-        <thead>
-            <tr>
-                <th>房间</th>
-                <th>租客</th>
-                <th>租期</th>
-                <th>月租金</th>
-                <th>押金</th>
-                <th>状态</th>
-                <th>操作</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for t in tenancies %}
-            <tr>
-                <td><strong>{{ t.room.name }}</strong></td>
-                <td>{{ t.tenant_name or '-' }}</td>
-                <td>
-                    {{ t.start_date.strftime('%Y-%m-%d') }}
-                    ~
-                    {% if t.end_date %}
-                        {{ t.end_date.strftime('%Y-%m-%d') }}
-                    {% else %}
-                        <span style="color:var(--color-primary);">进行中</span>
+<!-- 卡片视图 -->
+<div id="cardView" class="{% if view_mode == 'card' %}active{% endif %}">
+    {% for floor, items in sorted_floors %}
+    <div class="floor-group">
+        <div class="floor-header">
+            <h4>{% if floor == 0 %}🏢 公共区域{% else %}{{ floor }} 层{% endif %}</h4>
+            <span class="badge-count">{{ items|length }} 间</span>
+        </div>
+        <div class="room-grid">
+            {% for item in items %}
+                {% set room = item.room %}
+                {% set status = item.status %}
+                {% set tenancy = item.tenancy %}
+                
+                {% if tenancy %}
+                    {% set link_url = url_for('tenancy.detail', tenancy_id=tenancy.id) %}
+                {% elif room.room_type in ['房东自住', '商铺自营'] %}
+                    {% set link_url = '#' %}
+                {% else %}
+                    {% set link_url = url_for('tenancy.create') + '?room_id=' + room.id|string %}
+                {% endif %}
+                
+                <a href="{{ link_url }}" class="room-card status-{{ status }}" 
+                   {% if link_url == '#' %}onclick="alert('{{ room.name }} 为房东自用，无需租约'); return false;"{% endif %}>
+                    <div class="room-name">{{ room.name }}</div>
+                    <div class="room-status">
+                        {% if status == 'long_term' %}🟢 长租
+                        {% elif status == 'short_term' %}🔵 短租
+                        {% elif status == 'expiring' %}🟠 即将到期
+                        {% elif status == 'overdue' %}🔴 逾期
+                        {% elif status == 'vacant' %}⚪ 空置
+                        {% elif status == 'self_use' %}🟣 自用
+                        {% else %}{{ status }}{% endif %}
+                        {% if tenancy %}
+                            <span style="font-size:11px;opacity:0.7;display:block;">{{ tenancy.tenant_name }}</span>
+                        {% elif status == 'vacant' %}
+                            <span style="font-size:11px;opacity:0.7;">点击出租</span>
+                        {% endif %}
+                    </div>
+                    {% if tenancy %}
+                        <div class="room-detail">¥{{ "%.2f"|format(tenancy.monthly_rent) }}/月</div>
+                        {% if tenancy.end_date %}
+                            <div class="room-detail" style="font-size:10px;opacity:0.6;">
+                                到期：{{ tenancy.end_date.strftime('%Y-%m-%d') }}
+                            </div>
+                        {% endif %}
                     {% endif %}
-                </td>
-                <td>¥{{ "%.2f"|format(t.monthly_rent) }}</td>
-                <td>¥{{ "%.2f"|format(t.deposit or 0) }}</td>
-                <td>
-                    {% if t.status == 'active' %}
-                        <span class="badge badge-success">✅ 进行中</span>
-                    {% elif t.status == 'ended' %}
-                        <span class="badge badge-secondary">已结束</span>
-                    {% elif t.status == 'pending' %}
-                        <span class="badge badge-warning">⏳ 待生效</span>
-                    {% endif %}
-                </td>
-                <td>
-                    <a href="{{ url_for('tenancy.detail', tenancy_id=t.id) }}" class="btn btn-sm btn-primary">详情</a>
-                    <a href="{{ url_for('tenancy.edit', tenancy_id=t.id) }}" class="btn btn-sm btn-secondary">编辑</a>
-                    {% if t.status == 'active' %}
-                    <a href="{{ url_for('tenancy.end', tenancy_id=t.id) }}" class="btn btn-sm btn-warning" onclick="return confirm('确认终止该租约？')">终止</a>
-                    {% endif %}
-                </td>
-            </tr>
-            {% else %}
-            <tr><td colspan="7" style="text-align:center;color:#999;">暂无租约记录</td></tr>
+                </a>
             {% endfor %}
-        </tbody>
-    </table>
+        </div>
+    </div>
+    {% endfor %}
 </div>
+
+<!-- 列表视图（显示所有房间） -->
+<div id="listView" class="{% if view_mode == 'list' %}active{% endif %}">
+    <div style="overflow-x: auto;">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>房间</th>
+                    <th>楼层</th>
+                    <th>租客</th>
+                    <th>租期</th>
+                    <th>月租金</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in room_tenancy_list %}
+                {% set room = item.room %}
+                {% set tenancy = item.tenancy %}
+                {% set status = item.status %}
+                <tr>
+                    <td><strong>{{ room.name }}</strong></td>
+                    <td>{% if room.floor == 0 %}公共{% else %}{{ room.floor }}层{% endif %}</td>
+                    <td>
+                        {% if tenancy %}
+                            {{ tenancy.tenant_name or '-' }}
+                        {% elif status == 'self_use' %}
+                            <span style="color:#8b5cf6;">房东自用</span>
+                        {% elif status == 'vacant' %}
+                            <span style="color:#f59e0b;">空置</span>
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                    <td style="font-size:13px;">
+                        {% if tenancy %}
+                            {{ tenancy.start_date.strftime('%Y-%m-%d') }}
+                            ~
+                            {% if tenancy.end_date %}
+                                {{ tenancy.end_date.strftime('%Y-%m-%d') }}
+                            {% else %}
+                                <span style="color:var(--color-primary);">进行中</span>
+                            {% endif %}
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if tenancy %}
+                            ¥{{ "%.2f"|format(tenancy.monthly_rent) }}
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if status == 'long_term' %}
+                            <span class="badge-tenancy-status badge-status-success">🟢 长租</span>
+                        {% elif status == 'short_term' %}
+                            <span class="badge-tenancy-status badge-status-primary">🔵 短租</span>
+                        {% elif status == 'expiring' %}
+                            <span class="badge-tenancy-status badge-status-orange">🟠 即将到期</span>
+                        {% elif status == 'overdue' %}
+                            <span class="badge-tenancy-status badge-status-danger">🔴 逾期</span>
+                        {% elif status == 'vacant' %}
+                            <span class="badge-tenancy-status badge-status-warning">⚪ 空置</span>
+                        {% elif status == 'self_use' %}
+                            <span class="badge-tenancy-status badge-status-secondary">🟣 自用</span>
+                        {% else %}
+                            <span class="badge-tenancy-status badge-status-secondary">{{ status }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if tenancy %}
+                            <a href="{{ url_for('tenancy.detail', tenancy_id=tenancy.id) }}" class="btn btn-sm btn-primary">详情</a>
+                            {% if tenancy.status == 'active' %}
+                            <a href="{{ url_for('tenancy.end', tenancy_id=tenancy.id) }}" class="btn btn-sm btn-warning" onclick="return confirm('确认终止该租约？')">终止</a>
+                            {% endif %}
+                        {% elif status == 'vacant' %}
+                            <a href="{{ url_for('tenancy.create') }}?room_id={{ room.id }}" class="btn btn-sm btn-success">出租</a>
+                        {% else %}
+                            <span style="color:var(--text-tertiary);font-size:12px;">—</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 公共用电备注 -->
+<div style="margin-top: 16px; padding: 12px 16px; background: var(--color-gray-50); border-radius: var(--radius-md); border: 1px solid var(--border-light); font-size: var(--text-sm); color: var(--text-tertiary); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+    <span>⚡</span>
+    <span>公共用电房间：<strong>{{ public_rooms }}</strong> 间（电梯、公共照明等），不在上述统计范围内。</span>
+    <span style="margin-left: auto; font-size: 12px; opacity: 0.7;">💡 提示：点击空置房间卡片可直接创建租约</span>
+</div>
+
+<script>
+function switchView(view) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', view);
+    window.location.href = url.toString();
+}
+</script>
 {% endblock %}
