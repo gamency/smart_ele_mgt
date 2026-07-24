@@ -3,6 +3,7 @@ from models import db, Room, TenancyRecord, RentBill, MeterReading, PublicExpens
 from datetime import datetime, timedelta
 from utils.config_utils import get_cold_water_price, get_hot_water_price
 
+
 def get_room_usage(room_id, resource_type, start_date, end_date):
     """获取某个房间在指定时间段内的用量"""
     readings = MeterReading.query.filter(
@@ -12,7 +13,7 @@ def get_room_usage(room_id, resource_type, start_date, end_date):
         MeterReading.reading_date <= end_date,
         MeterReading.reading_value.isnot(None)
     ).order_by(MeterReading.reading_date.asc()).all()
-    
+
     if len(readings) < 2:
         return 0
     total = readings[-1].reading_value - readings[0].reading_value
@@ -45,39 +46,37 @@ def get_public_share(room_id, start_date, end_date):
             TenancyRecord.end_date >= start_date
         )
     ).count()
-    
+
     if active_tenants == 0:
         return 0
-    
+
     # 获取可分摊的公共支出
     shareable_expenses = PublicExpense.query.filter(
         PublicExpense.expense_date >= start_date,
         PublicExpense.expense_date <= end_date,
         PublicExpense.is_shareable == True
     ).all()
-    
+
     total_expense = sum(e.amount for e in shareable_expenses)
     return round(total_expense / active_tenants, 2)
 
 
 def calculate_rent_prorated(tenancy, start_date, end_date):
     """按天折算租金"""
-    # 租约在周期内的有效天数
     effective_start = max(tenancy.start_date, start_date)
     effective_end = min(tenancy.end_date or end_date, end_date)
-    
+
     if effective_start >= effective_end:
         return 0
-    
+
     total_days = (end_date - start_date).days + 1
     days_lived = (effective_end - effective_start).days + 1
-    
+
     return round(tenancy.monthly_rent * days_lived / total_days, 2)
 
 
 def generate_bill_for_tenancy(tenancy, year, month):
     """为单个租约生成指定自然月的账单"""
-    # 检查是否已存在该月账单
     existing = RentBill.query.filter_by(
         room_id=tenancy.room_id,
         tenancy_id=tenancy.id,
@@ -85,42 +84,38 @@ def generate_bill_for_tenancy(tenancy, year, month):
     ).first()
     if existing:
         return existing
-    
+
     start_date = datetime(year, month, 1).date()
     if month == 12:
         end_date = datetime(year + 1, 1, 1).date() - timedelta(days=1)
     else:
         end_date = datetime(year, month + 1, 1).date() - timedelta(days=1)
-    
-    # 检查租约是否覆盖该月份
+
     if tenancy.end_date and tenancy.end_date < start_date:
-        return None  # 租约已结束
+        return None
     if tenancy.start_date > end_date:
-        return None  # 租约尚未开始
-    
+        return None
+
     room = tenancy.room
-    
-    # 计算各费用
+
     rent_amount = calculate_rent_prorated(tenancy, start_date, end_date)
-    
-    # 水电用量
+
     electricity_usage = get_room_electricity(room.id, start_date, end_date)
     cold_water_usage = get_room_cold_water(room.id, start_date, end_date)
     hot_water_usage = get_room_hot_water(room.id, start_date, end_date)
-    
-    # 获取单价
+
     electricity_price = room.price_per_kwh if room.price_per_kwh else 1.0
     cold_water_price = get_cold_water_price()
     hot_water_price = get_hot_water_price()
-    
+
     electricity_amount_cost = round(electricity_usage * electricity_price, 2)
     cold_water_amount_cost = round(cold_water_usage * cold_water_price, 2)
     hot_water_amount_cost = round(hot_water_usage * hot_water_price, 2)
     public_share_amount = get_public_share(room.id, start_date, end_date)
-    
-    total_amount = round(rent_amount + electricity_amount_cost + cold_water_amount_cost + 
+
+    total_amount = round(rent_amount + electricity_amount_cost + cold_water_amount_cost +
                          hot_water_amount_cost + public_share_amount, 2)
-    
+
     bill = RentBill(
         room_id=tenancy.room_id,
         tenancy_id=tenancy.id,
@@ -147,8 +142,7 @@ def generate_bills_for_month(year, month):
         end_date = datetime(year + 1, 1, 1).date() - timedelta(days=1)
     else:
         end_date = datetime(year, month + 1, 1).date() - timedelta(days=1)
-    
-    # 获取所有在当月有效的租约
+
     tenancies = TenancyRecord.query.filter(
         TenancyRecord.status == 'active',
         TenancyRecord.start_date <= end_date,
@@ -157,7 +151,7 @@ def generate_bills_for_month(year, month):
             TenancyRecord.end_date >= start_date
         )
     ).all()
-    
+
     count = 0
     for tenancy in tenancies:
         bill = generate_bill_for_tenancy(tenancy, year, month)
