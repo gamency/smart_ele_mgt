@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}{{ tenancy.room.name }} - 租约账单{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🏠 {{ tenancy.room.name }} - 租约账单</h1>
+    <p class="subtitle">
+        {{ tenancy.tenant_name }} | 
+        {{ tenancy.start_date.strftime('%Y-%m-%d') }} ~ 
+        {% if tenancy.end_date %}{{ tenancy.end_date.strftime('%Y-%m-%d') }}{% else %}进行中{% endif %}
+        | 月租金 ¥{{ "%.2f"|format(tenancy.monthly_rent) }}
+    </p>
+    <a href="{{ url_for('billing.overview') }}" class="btn btn-secondary">← 返回账务概览</a>
+</div>
+
+<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:16px;">
+        <h3 style="margin:0;">📋 账单历史</h3>
+        <span style="font-size:var(--text-sm);color:var(--text-tertiary);">共 {{ bills|length }} 笔</span>
+    </div>
+    <div style="overflow-x:auto;">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>期间</th>
+                    <th>应收</th>
+                    <th>已收</th>
+                    <th>余额</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for bill in bills %}
+                <tr>
+                    <td>{{ bill.period_start.strftime('%Y-%m-%d') }} ~ {{ bill.period_end.strftime('%Y-%m-%d') }}</td>
+                    <td style="font-weight:600;">¥{{ "%.2f"|format(bill.total_amount) }}</td>
+                    <td>¥{{ "%.2f"|format(bill.paid_amount) }}</td>
+                    <td style="font-weight:600;{% if bill.balance > 0 %}color:var(--color-danger);{% else %}color:var(--color-success);{% endif %}">
+                        ¥{{ "%.2f"|format(bill.balance) }}
+                    </td>
+                    <td>
+                        {% if bill.status == 'paid' %}
+                            <span class="badge-status badge-status-paid">✅ 已收</span>
+                        {% elif bill.status == 'pending' %}
+                            <span class="badge-status badge-status-pending">⏳ 待收</span>
+                        {% elif bill.status == 'partial' %}
+                            <span class="badge-status badge-status-partial">🟡 部分</span>
+                        {% elif bill.status == 'waived' %}
+                            <span class="badge-status badge-status-waived">⏸️ 已免</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-primary" onclick="showBillDetail({{ bill.id }})">详情</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" style="text-align:center;color:var(--text-tertiary);padding:30px 0;">📭 暂无账单</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 复用 overview.html 的账单详情弹窗脚本 -->
+<script>
+function showBillDetail(billId) {
+    // 直接跳转到账单详情页（原有功能）
+    window.location.href = '/billing/' + billId;
+}
+</script>
+{% endblock %}
