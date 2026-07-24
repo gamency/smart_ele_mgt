@@ -150,7 +150,8 @@ def overview():
                          room_id=room_id,
                          view_mode=view_mode,
                          years=years,
-                         months=months)
+                         months=months,
+                          **stats)
 
 # ========== API：统计卡片数据 ==========
 @bp.route('/api/stats')
