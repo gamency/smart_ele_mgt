@@ -111,7 +111,6 @@
     <p class="subtitle">{{ start.strftime('%Y年%m月%d日') if start else now.strftime('%Y年%m月%d日') }} 整栋楼用水概览</p>
 </div>
 
-<!-- ===== 功能入口 ===== -->
 <!-- ===== 功能入口（6个） ===== -->
 <div class="module-grid">
     <a href="{{ url_for('smart_meter.photo', type='cold_water') }}" class="module-card">
@@ -295,7 +294,7 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
 
     <!-- ===== 卡片视图 ===== -->
-    <div id="waterCardView">
+    <div id="roomCardView">
         {% for floor, items in sorted_floors %}
         <div style="margin-bottom: 24px;">
             <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 6px 0; border-bottom: 2px solid var(--border-light);">
@@ -311,7 +310,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 {% set room = item.room %}
                 {% set usage = item.usage %}
                 {% set total = usage.total %}
-                <div class="room-card" style="background: white; border: 2px solid var(--border-light); border-radius: var(--radius-md); padding: 16px; text-align: center; transition: all 0.25s; min-height: 130px;">
+                <a href="{{ url_for('water.room_detail', room_id=room.id) }}?period={{ period }}&start={{ start }}&end={{ end }}" 
+                   class="room-card" 
+                   style="background: white; border: 2px solid var(--border-light); border-radius: var(--radius-md); padding: 16px; text-align: center; transition: all 0.25s; min-height: 130px; text-decoration: none; color: var(--text-primary); display: block;">
                     <div style="font-size: 18px; font-weight: 700;">{{ room.name }}</div>
                     <div style="font-size: 13px; color: var(--text-secondary);">
                         {{ display_floor(room.floor) }} · {{ room.room_type }}
@@ -326,7 +327,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div style="font-size: 13px; margin-top: 4px; color: var(--text-tertiary);">
                         水费 ¥{{ "%.2f"|format(usage.total_cost) }}
                     </div>
-                </div>
+                </a>
                 {% endfor %}
             </div>
         </div>
@@ -334,7 +335,7 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
 
     <!-- ===== 列表视图 ===== -->
-    <div id="waterListView" style="display: none; overflow-x: auto;">
+    <div id="roomListView" style="display: none; overflow-x: auto;">
         <table class="data-table">
             <thead>
                 <tr>
@@ -490,8 +491,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // ===== 卡片/列表视图切换 =====
 function switchWaterView(view) {
-    const cardView = document.getElementById('waterCardView');
-    const listView = document.getElementById('waterListView');
+    const cardView = document.getElementById('roomCardView');
+    const listView = document.getElementById('roomListView');
     const cardBtn = document.getElementById('waterCardViewBtn');
     const listBtn = document.getElementById('waterListViewBtn');
 

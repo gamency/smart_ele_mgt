@@ -1,264 +1,595 @@
-# routes/water.py 中新增
+{% extends "base.html" %}
 
-@bp.route('/room/<int:room_id>')
-def room_detail(room_id):
-    """房间用水详情页面"""
-    room = Room.query.get_or_404(room_id)
-    today = datetime.now().date()
-    period = request.args.get('period', 'month')
-    view = request.args.get('view', 'daily')
-    
-    # 处理时间周期
-    if period == 'today':
-        start = today
-        end = today
-    elif period == 'week':
-        start = today - timedelta(days=today.weekday())
-        end = today
-    elif period == 'month':
-        start = today.replace(day=1)
-        end = today
-    elif period == 'last_month':
-        last_month = today.replace(day=1) - timedelta(days=1)
-        start = last_month.replace(day=1)
-        end = last_month
-    else:
-        start_str = request.args.get('start', today.replace(day=1).strftime('%Y-%m-%d'))
-        end_str = request.args.get('end', today.strftime('%Y-%m-%d'))
-        start = datetime.strptime(start_str, '%Y-%m-%d').date()
-        end = datetime.strptime(end_str, '%Y-%m-%d').date()
-    
-    # 获取水费价格
-    cold_price = get_cold_water_price()
-    hot_price = get_hot_water_price()
-    
-    # 获取所有房间（用于切换下拉）
-    all_rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
-    
-    # ===== 计算跨期用水 =====
-    cold_readings = MeterReading.query.filter(
-        MeterReading.room_id == room_id,
-        MeterReading.resource_type == 'cold_water',
-        MeterReading.reading_date >= start,
-        MeterReading.reading_date <= end,
-        MeterReading.reading_value.isnot(None)
-    ).order_by(MeterReading.reading_date.asc(), MeterReading.point_id.asc()).all()
-    
-    hot_readings = MeterReading.query.filter(
-        MeterReading.room_id == room_id,
-        MeterReading.resource_type == 'hot_water',
-        MeterReading.reading_date >= start,
-        MeterReading.reading_date <= end,
-        MeterReading.reading_value.isnot(None)
-    ).order_by(MeterReading.reading_date.asc(), MeterReading.point_id.asc()).all()
-    
-    cold_cross = 0
-    hot_cross = 0
-    cross_usage = None
-    cross_cost = 0
-    first_info = None
-    last_info = None
-    
-    if len(cold_readings) >= 2:
-        cold_cross = cold_readings[-1].reading_value - cold_readings[0].reading_value
-        cold_cross = max(0, cold_cross)
-        first_info = {'date': cold_readings[0].reading_date.strftime('%Y-%m-%d')}
-        last_info = {'date': cold_readings[-1].reading_date.strftime('%Y-%m-%d')}
-    
-    if len(hot_readings) >= 2:
-        hot_cross = hot_readings[-1].reading_value - hot_readings[0].reading_value
-        hot_cross = max(0, hot_cross)
-        if not first_info:
-            first_info = {'date': hot_readings[0].reading_date.strftime('%Y-%m-%d')}
-        if not last_info:
-            last_info = {'date': hot_readings[-1].reading_date.strftime('%Y-%m-%d')}
-    
-    cross_usage = round(cold_cross + hot_cross, 2)
-    cross_cost = round(cold_cross * cold_price + hot_cross * hot_price, 2)
-    
-    # ===== 每日明细数据（用于图表和表格） =====
-    daily_data = []
-    current = start
-    while current <= end:
-        # 查当日读数
-        cold_day = MeterReading.query.filter(
-            MeterReading.room_id == room_id,
-            MeterReading.reading_date == current,
-            MeterReading.resource_type == 'cold_water'
-        ).first()
-        hot_day = MeterReading.query.filter(
-            MeterReading.room_id == room_id,
-            MeterReading.reading_date == current,
-            MeterReading.resource_type == 'hot_water'
-        ).first()
-        
-        cold_val = cold_day.reading_value if cold_day else None
-        hot_val = hot_day.reading_value if hot_day else None
-        
-        # 计算日用水（如果有前一天的读数）
-        day_cold = 0
-        day_hot = 0
-        day_total = None
-        day_cost = None
-        status = 'missing'
-        
-        if cold_val is not None and hot_val is not None:
-            status = 'complete'
-        elif cold_val is not None or hot_val is not None:
-            status = 'partial'
-        
-        # 如果有前一天读数，计算增量
-        prev_cold = MeterReading.query.filter(
-            MeterReading.room_id == room_id,
-            MeterReading.reading_date < current,
-            MeterReading.resource_type == 'cold_water'
-        ).order_by(MeterReading.reading_date.desc()).first()
-        prev_hot = MeterReading.query.filter(
-            MeterReading.room_id == room_id,
-            MeterReading.reading_date < current,
-            MeterReading.resource_type == 'hot_water'
-        ).order_by(MeterReading.reading_date.desc()).first()
-        
-        if cold_val is not None and prev_cold:
-            day_cold = cold_val - prev_cold.reading_value
-            day_cold = max(0, day_cold)
-        if hot_val is not None and prev_hot:
-            day_hot = hot_val - prev_hot.reading_value
-            day_hot = max(0, day_hot)
-        
-        if day_cold > 0 or day_hot > 0:
-            day_total = round(day_cold + day_hot, 2)
-            day_cost = round(day_cold * cold_price + day_hot * hot_price, 2)
-        
-        daily_data.append({
-            'date': current.strftime('%Y-%m-%d'),
-            'cold_reading': cold_val,
-            'hot_reading': hot_val,
-            'cold': round(day_cold, 2),
-            'hot': round(day_hot, 2),
-            'total': day_total,
-            'cost': day_cost,
-            'status': status
-        })
-        current += timedelta(days=1)
-    
-    # ===== 月度数据（用于月度趋势图） =====
-    monthly_data = []
-    # 从 start 往前推12个月
-    for i in range(11, -1, -1):
-        m_date = start.replace(day=1) - timedelta(days=30*i)
-        m_start = m_date.replace(day=1)
-        if m_date.month == 12:
-            m_end = datetime(m_date.year + 1, 1, 1).date() - timedelta(days=1)
-        else:
-            m_end = datetime(m_date.year, m_date.month + 1, 1).date() - timedelta(days=1)
-        
-        # 查该月冷热水读数
-        m_cold = MeterReading.query.filter(
-            MeterReading.room_id == room_id,
-            MeterReading.resource_type == 'cold_water',
-            MeterReading.reading_date >= m_start,
-            MeterReading.reading_date <= m_end,
-            MeterReading.reading_value.isnot(None)
-        ).order_by(MeterReading.reading_date.asc()).all()
-        m_hot = MeterReading.query.filter(
-            MeterReading.room_id == room_id,
-            MeterReading.resource_type == 'hot_water',
-            MeterReading.reading_date >= m_start,
-            MeterReading.reading_date <= m_end,
-            MeterReading.reading_value.isnot(None)
-        ).order_by(MeterReading.reading_date.asc()).all()
-        
-        m_cold_total = 0
-        m_hot_total = 0
-        if len(m_cold) >= 2:
-            m_cold_total = m_cold[-1].reading_value - m_cold[0].reading_value
-            m_cold_total = max(0, m_cold_total)
-        if len(m_hot) >= 2:
-            m_hot_total = m_hot[-1].reading_value - m_hot[0].reading_value
-            m_hot_total = max(0, m_hot_total)
-        
-        monthly_data.append({
-            'month': m_start.strftime('%Y-%m'),
-            'cold': round(m_cold_total, 2),
-            'hot': round(m_hot_total, 2)
-        })
-    
-    # ===== 环比计算 =====
-    change_pct = None
-    prev_end = start - timedelta(days=1)
-    prev_start = prev_end - timedelta(days=(end - start).days)
-    
-    prev_cold = MeterReading.query.filter(
-        MeterReading.room_id == room_id,
-        MeterReading.resource_type == 'cold_water',
-        MeterReading.reading_date >= prev_start,
-        MeterReading.reading_date <= prev_end,
-        MeterReading.reading_value.isnot(None)
-    ).order_by(MeterReading.reading_date.asc()).all()
-    prev_hot = MeterReading.query.filter(
-        MeterReading.room_id == room_id,
-        MeterReading.resource_type == 'hot_water',
-        MeterReading.reading_date >= prev_start,
-        MeterReading.reading_date <= prev_end,
-        MeterReading.reading_value.isnot(None)
-    ).order_by(MeterReading.reading_date.asc()).all()
-    
-    prev_usage = 0
-    if len(prev_cold) >= 2:
-        prev_usage += prev_cold[-1].reading_value - prev_cold[0].reading_value
-    if len(prev_hot) >= 2:
-        prev_usage += prev_hot[-1].reading_value - prev_hot[0].reading_value
-    prev_usage = max(0, prev_usage)
-    
-    if prev_usage > 0 and cross_usage > 0:
-        change_pct = round((cross_usage - prev_usage) / prev_usage * 100, 1)
-    elif prev_usage == 0 and cross_usage > 0:
-        change_pct = 100
-    
-    # ===== 本月用水 =====
-    month_start = today.replace(day=1)
-    m_cold = MeterReading.query.filter(
-        MeterReading.room_id == room_id,
-        MeterReading.resource_type == 'cold_water',
-        MeterReading.reading_date >= month_start,
-        MeterReading.reading_date <= today
-    ).order_by(MeterReading.reading_date.asc()).all()
-    m_hot = MeterReading.query.filter(
-        MeterReading.room_id == room_id,
-        MeterReading.resource_type == 'hot_water',
-        MeterReading.reading_date >= month_start,
-        MeterReading.reading_date <= today
-    ).order_by(MeterReading.reading_date.asc()).all()
-    
-    month_cold = 0
-    month_hot = 0
-    if len(m_cold) >= 2:
-        month_cold = m_cold[-1].reading_value - m_cold[0].reading_value
-        month_cold = max(0, month_cold)
-    if len(m_hot) >= 2:
-        month_hot = m_hot[-1].reading_value - m_hot[0].reading_value
-        month_hot = max(0, month_hot)
-    
-    return render_template('water/room_detail.html',
-                         room=room,
-                         all_rooms=all_rooms,
-                         start=start,
-                         end=end,
-                         period=period,
-                         view=view,
-                         cold_price=cold_price,
-                         hot_price=hot_price,
-                         cross_usage=cross_usage,
-                         cross_cost=cross_cost,
-                         cold_cross=round(cold_cross, 2),
-                         hot_cross=round(hot_cross, 2),
-                         first_info=first_info,
-                         last_info=last_info,
-                         change_pct=change_pct,
-                         month_cold=round(month_cold, 2),
-                         month_hot=round(month_hot, 2),
-                         month_total=round(month_cold + month_hot, 2),
-                         daily_data=daily_data,
-                         monthly_data=monthly_data,
-                         now=datetime.now())
+{% block title %}{{ room.name }} - 用水详情{% endblock %}
+
+{% block extra_head %}
+<style>
+.stats-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    margin-bottom: 24px;
+}
+@media (max-width: 900px) {
+    .stats-grid-3 { grid-template-columns: 1fr; }
+}
+.stat-card {
+    position: relative;
+    border-radius: 12px;
+    padding: 24px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    border: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 140px;
+}
+.stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+}
+.card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+.card-title {
+    font-size: 13px;
+    font-weight: 500;
+    opacity: 0.9;
+}
+.card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.card-value {
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+.card-value small {
+    font-size: 14px;
+    font-weight: 400;
+    opacity: 0.7;
+    margin-left: 2px;
+}
+.card-value .no-data {
+    font-size: var(--text-base);
+    color: var(--text-tertiary);
+    font-weight: 400;
+}
+.card-desc {
+    font-size: 12px;
+    opacity: 0.75;
+    line-height: 1.4;
+}
+.card-blue {
+    background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
+    color: white;
+    box-shadow: 0 4px 16px rgba(59, 130, 246, 0.25);
+}
+.card-blue .card-title, .card-blue .card-desc, .card-blue .card-value small {
+    color: rgba(255,255,255,0.85);
+}
+.card-green {
+    background: linear-gradient(135deg, #059669 0%, #34d399 100%);
+    color: white;
+    box-shadow: 0 4px 16px rgba(5, 150, 105, 0.25);
+}
+.card-green .card-title, .card-green .card-desc, .card-green .card-value small {
+    color: rgba(255,255,255,0.85);
+}
+.card-purple {
+    background: linear-gradient(135deg, #7c3aed 0%, #a78bfa 100%);
+    color: white;
+    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.25);
+}
+.card-purple .card-title, .card-purple .card-desc, .card-purple .card-value small {
+    color: rgba(255,255,255,0.85);
+}
+.card-orange {
+    background: linear-gradient(135deg, #d97706 0%, #fbbf24 100%);
+    color: white;
+    box-shadow: 0 4px 16px rgba(217, 119, 6, 0.25);
+}
+.card-orange .card-title, .card-orange .card-desc, .card-orange .card-value small {
+    color: rgba(255,255,255,0.85);
+}
+.text-danger { color: #ff6b6b !important; }
+.text-success { color: #51cf66 !important; }
+.text-muted { color: #adb5bd; }
+.status-missing td {
+    background: rgba(231, 76, 60, 0.05);
+}
+.cross-row {
+    background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+}
+.cross-row td {
+    border-top: 2px solid #059669;
+    padding: 16px 12px;
+}
+.cross-row-no-data {
+    background: #fef2f2;
+}
+.cross-row-no-data td {
+    border-top: 2px solid #dc2626;
+    padding: 16px 12px;
+    color: #dc2626;
+}
+.btn-filter:hover {
+    background: var(--color-gray-100);
+}
+.btn-filter.active:hover {
+    background: var(--color-primary-dark, #2563eb);
+}
+.view-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 20px;
+    background: var(--color-gray-100);
+    padding: 4px;
+    border-radius: 8px;
+    flex-wrap: wrap;
+}
+.view-tabs .tab {
+    padding: 8px 20px;
+    border-radius: 6px;
+    text-decoration: none;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text-secondary);
+    transition: all 0.2s;
+}
+.view-tabs .tab:hover {
+    background: rgba(255,255,255,0.5);
+}
+.view-tabs .tab.active {
+    background: white;
+    color: var(--text-primary);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+.chart-card {
+    padding: 20px;
+}
+.chart-card h3 {
+    margin-top: 0;
+    margin-bottom: 8px;
+}
+.chart-card .chart-note {
+    font-size: var(--text-sm);
+    color: var(--text-tertiary);
+    margin-bottom: 16px;
+}
+.chart-card canvas {
+    max-height: 300px;
+}
+.water-stack {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+.water-stack .cold { background: #3b82f6; }
+.water-stack .hot { background: #ef4444; }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- ===== 页面标题 + 房间切换 + 导出/打印 ===== -->
+<div class="page-header" style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 12px;">
+    <h1 style="margin: 0;">💧 {{ room.name }} 用水详情</h1>
+    <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <label style="font-size: var(--text-sm); color: var(--text-secondary);">切换房间：</label>
+        <select onchange="location.href='/water/room/' + this.value" style="padding: 0.4rem 0.8rem; border-radius: var(--radius-sm); border: 1px solid var(--border-medium);">
+            {% for r in all_rooms %}
+                <option value="{{ r.id }}" {% if r.id == room.id %}selected{% endif %}>
+                    {{ r.name }} ({{ display_floor(r.floor) }})
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="room-meta" style="margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <span>{{ display_floor(room.floor) }}</span>
+        <span class="type-{{ room.room_type }}">{{ room.room_type }}</span>
+        <span>冷水单价：¥{{ "%.2f"|format(cold_price) }}/吨</span>
+        <span>热水单价：¥{{ "%.2f"|format(hot_price) }}/吨</span>
+        <button onclick="window.print()" class="btn btn-print" style="padding: 4px 12px; font-size: var(--text-sm);">🖨️ 打印</button>
+    </div>
+</div>
+
+<!-- ===== 时间筛选栏 ===== -->
+<div class="filter-section" style="background: white; border-radius: var(--radius-md); padding: 16px 20px; margin-bottom: 20px; border: 1px solid var(--border-light); box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: var(--text-base);">📅</span>
+            <span style="font-weight: 500; color: var(--text-secondary);">查询时间：</span>
+            <span style="font-weight: 600; color: var(--text-primary); background: var(--color-gray-50); padding: 2px 12px; border-radius: 12px; border: 1px solid var(--border-light);">
+                {{ start }} 至 {{ end }}
+            </span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <form method="get" action="{{ url_for('water.room_detail', room_id=room.id) }}" style="display: contents;">
+                <input type="hidden" name="period" value="today">
+                <input type="hidden" name="view" value="{{ view }}">
+                <button type="submit" class="btn-filter {% if period == 'today' %}active{% endif %}" 
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'today' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'today' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    今日
+                </button>
+            </form>
+            <form method="get" action="{{ url_for('water.room_detail', room_id=room.id) }}" style="display: contents;">
+                <input type="hidden" name="period" value="week">
+                <input type="hidden" name="view" value="{{ view }}">
+                <button type="submit" class="btn-filter {% if period == 'week' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'week' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'week' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    本周
+                </button>
+            </form>
+            <form method="get" action="{{ url_for('water.room_detail', room_id=room.id) }}" style="display: contents;">
+                <input type="hidden" name="period" value="month">
+                <input type="hidden" name="view" value="{{ view }}">
+                <button type="submit" class="btn-filter {% if period == 'month' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'month' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'month' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    本月
+                </button>
+            </form>
+            <form method="get" action="{{ url_for('water.room_detail', room_id=room.id) }}" style="display: contents;">
+                <input type="hidden" name="period" value="last_month">
+                <input type="hidden" name="view" value="{{ view }}">
+                <button type="submit" class="btn-filter {% if period == 'last_month' %}active{% endif %}"
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'last_month' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'last_month' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    上月
+                </button>
+            </form>
+            <span style="color: var(--text-tertiary); font-size: var(--text-xs); padding: 0 2px;">|</span>
+            <form method="get" action="{{ url_for('water.room_detail', room_id=room.id) }}" id="customForm" style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                <input type="hidden" name="period" value="custom">
+                <input type="hidden" name="view" value="{{ view }}">
+                <input type="date" name="start" value="{{ start if period == 'custom' else '' }}" 
+                       style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 130px; {% if period != 'custom' %}display: none;{% endif %}" 
+                       id="waterCustomStart">
+                <span style="color: var(--text-tertiary); font-size: var(--text-sm); {% if period != 'custom' %}display: none;{% endif %}" id="waterCustomDash">—</span>
+                <input type="date" name="end" value="{{ end if period == 'custom' else '' }}" 
+                       style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 130px; {% if period != 'custom' %}display: none;{% endif %}" 
+                       id="waterCustomEnd">
+                <button type="submit" class="btn btn-primary" style="padding: 4px 16px; font-size: var(--text-sm); {% if period != 'custom' %}display: none;{% endif %}" id="waterCustomQueryBtn">查询</button>
+                <button type="button" onclick="toggleWaterCustom()" class="btn-filter {% if period == 'custom' %}active{% endif %}" 
+                        style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period == 'custom' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period == 'custom' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                    自定义
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function toggleWaterCustom() {
+    const start = document.getElementById('waterCustomStart');
+    const end = document.getElementById('waterCustomEnd');
+    const dash = document.getElementById('waterCustomDash');
+    const btn = document.getElementById('waterCustomQueryBtn');
+    const isHidden = start.style.display === 'none';
+    start.style.display = isHidden ? 'inline-block' : 'none';
+    end.style.display = isHidden ? 'inline-block' : 'none';
+    dash.style.display = isHidden ? 'inline' : 'none';
+    btn.style.display = isHidden ? 'inline-block' : 'none';
+    if (isHidden) {
+        const today = new Date().toISOString().split('T')[0];
+        if (!start.value) start.value = today;
+        if (!end.value) end.value = today;
+    }
+}
+document.addEventListener('DOMContentLoaded', function() {
+    {% if period == 'custom' %}
+        document.getElementById('waterCustomStart').style.display = 'inline-block';
+        document.getElementById('waterCustomEnd').style.display = 'inline-block';
+        document.getElementById('waterCustomDash').style.display = 'inline';
+        document.getElementById('waterCustomQueryBtn').style.display = 'inline-block';
+    {% endif %}
+});
+</script>
+
+<!-- ===== 统计卡片：4卡片 ===== -->
+<div class="stats-grid stats-grid-3">
+    <!-- 卡片1：跨期实际用水 -->
+    <div class="stat-card card-blue">
+        <div class="card-header">
+            <span class="card-title">💧 跨期实际用水</span>
+        </div>
+        <div class="card-body">
+            {% if cross_usage is not none and cross_usage >= 0 %}
+                <div class="card-value">{{ cross_usage }} <small>吨</small></div>
+                <div class="card-desc">
+                    {% if first_info and last_info %}
+                    {{ first_info.date }} → {{ last_info.date }}
+                    {% endif %}
+                    <span style="display:block;font-size:11px;opacity:0.8;">
+                        ❄️ 冷水 {{ cold_cross }} 吨 | 🔥 热水 {{ hot_cross }} 吨
+                    </span>
+                </div>
+            {% else %}
+                <div class="card-value" style="font-size: var(--text-base);">
+                    <span style="color: rgba(255,255,255,0.7);">— 无有效抄表数据</span>
+                </div>
+                <div class="card-desc">请在查询区间内补录首尾读数</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- 卡片2：周期总水费 -->
+    <div class="stat-card card-green">
+        <div class="card-header">
+            <span class="card-title">💰 周期总水费</span>
+        </div>
+        <div class="card-body">
+            {% if cross_usage is not none and cross_usage >= 0 %}
+                <div class="card-value">¥{{ "%.2f"|format(cross_cost) }}</div>
+                <div class="card-desc">
+                    冷水 {{ cold_cross }} 吨 × ¥{{ "%.2f"|format(cold_price) }} = ¥{{ "%.2f"|format(cold_cross * cold_price if cold_cross else 0) }}
+                    <br>
+                    热水 {{ hot_cross }} 吨 × ¥{{ "%.2f"|format(hot_price) }} = ¥{{ "%.2f"|format(hot_cross * hot_price if hot_cross else 0) }}
+                </div>
+            {% else %}
+                <div class="card-value" style="font-size: var(--text-base);">
+                    <span style="color: rgba(255,255,255,0.7);">— 无法计算</span>
+                </div>
+                <div class="card-desc">请先录入抄表数据</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- 卡片3：环比变化 -->
+    <div class="stat-card card-purple">
+        <div class="card-header">
+            <span class="card-title">📈 环比变化</span>
+        </div>
+        <div class="card-body">
+            {% if cross_usage is not none and cross_usage >= 0 and change_pct is not none %}
+                <div class="card-value {% if change_pct > 0 %}text-danger{% elif change_pct < 0 %}text-success{% endif %}">
+                    {% if change_pct > 0 %}↑{% elif change_pct < 0 %}↓{% endif %}{{ change_pct|abs }}%
+                </div>
+                <div class="card-desc">与上期对比</div>
+            {% else %}
+                <div class="card-value" style="font-size: var(--text-base);">
+                    <span style="color: rgba(255,255,255,0.7);">— 无数据</span>
+                </div>
+                <div class="card-desc">需要至少两期数据</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- 卡片4：本月用水 -->
+    <div class="stat-card card-orange">
+        <div class="card-header">
+            <span class="card-title">📊 本月用水</span>
+        </div>
+        <div class="card-body">
+            <div class="card-value">
+                <span style="font-size:20px;">❄️ {{ month_cold|default(0) }}</span>
+                <span style="font-size:16px;">吨</span>
+                <span style="margin-left:12px;font-size:20px;">🔥 {{ month_hot|default(0) }}</span>
+                <span style="font-size:16px;">吨</span>
+            </div>
+            <div class="card-desc">本月合计 {{ month_total|default(0) }} 吨</div>
+        </div>
+    </div>
+</div>
+
+<!-- 差异警告 -->
+{% if cross_diff_warning and cross_usage is not none and cross_usage >= 0 %}
+<div class="alert alert-warning">
+    ⚠️ <strong>注意：</strong>本期部分日期无完整抄表数据，日用水合计可能不完整。
+    建议以<strong>跨期实际用水（{{ cross_usage }}吨）</strong>为准进行计算。
+</div>
+{% endif %}
+
+{% if cross_usage is none or cross_usage < 0 %}
+<div class="alert alert-danger">
+    ⚠️ <strong>无法计算跨期用水：</strong>查询区间（{{ start }} 至 {{ end }}）内没有完整的首尾抄表数据。
+    请先录入该区间内的水表读数。
+</div>
+{% endif %}
+
+<!-- ===== 视图切换 ===== -->
+<div class="view-tabs">
+    <a href="?view=daily&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'daily' %}active{% endif %}">📈 每日趋势</a>
+    <a href="?view=monthly&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'monthly' %}active{% endif %}">📊 每月趋势</a>
+    <a href="?view=table&period={{ period }}&start={{ start }}&end={{ end }}" class="tab {% if view == 'table' %}active{% endif %}">📋 明细表格</a>
+</div>
+
+<!-- ===== 每日趋势 ===== -->
+{% if view == 'daily' %}
+<div class="card chart-card">
+    <h3>📈 每日用水量趋势</h3>
+    <p class="chart-note">🔵 冷水 · 🔴 热水 · 每日用水量变化</p>
+    <div style="position: relative; height: 300px;">
+        <canvas id="dailyTrendChart"></canvas>
+    </div>
+</div>
+<script>
+const dailyData = {{ daily_data | default([]) | tojson }};
+const ctx = document.getElementById('dailyTrendChart');
+if (ctx && dailyData.length > 0) {
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: dailyData.map(d => d.date),
+            datasets: [
+                {
+                    label: '冷水 (吨)',
+                    data: dailyData.map(d => d.cold || 0),
+                    borderColor: 'rgb(59, 130, 246)',
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    fill: true,
+                    tension: 0.3
+                },
+                {
+                    label: '热水 (吨)',
+                    data: dailyData.map(d => d.hot || 0),
+                    borderColor: 'rgb(239, 68, 68)',
+                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    fill: true,
+                    tension: 0.3
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'top', labels: { font: { size: 14 } } }
+            },
+            scales: {
+                y: { beginAtZero: true, title: { display: true, text: '用水量 (吨)' } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+} else {
+    document.getElementById('dailyTrendChart').parentElement.innerHTML = '<div style="text-align:center;padding:40px 0;color:#999;">暂无每日用水数据</div>';
+}
+</script>
+{% endif %}
+
+<!-- ===== 每月趋势 ===== -->
+{% if view == 'monthly' %}
+<div class="card chart-card">
+    <h3>📊 每月用水量趋势</h3>
+    <p class="chart-note">🔵 冷水 · 🔴 热水 · 月度用水量变化</p>
+    <div style="position: relative; height: 300px;">
+        <canvas id="monthlyTrendChart"></canvas>
+    </div>
+</div>
+<script>
+const monthlyData = {{ monthly_data | default([]) | tojson }};
+const ctx = document.getElementById('monthlyTrendChart');
+if (ctx && monthlyData.length > 0) {
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: monthlyData.map(d => d.month),
+            datasets: [
+                {
+                    label: '冷水 (吨)',
+                    data: monthlyData.map(d => d.cold || 0),
+                    backgroundColor: 'rgba(59, 130, 246, 0.7)',
+                    borderColor: 'rgba(59, 130, 246, 1)',
+                    borderWidth: 1
+                },
+                {
+                    label: '热水 (吨)',
+                    data: monthlyData.map(d => d.hot || 0),
+                    backgroundColor: 'rgba(239, 68, 68, 0.7)',
+                    borderColor: 'rgba(239, 68, 68, 1)',
+                    borderWidth: 1
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'top', labels: { font: { size: 14 } } },
+                tooltip: {
+                    callbacks: {
+                        afterBody: function(items) {
+                            const total = items.reduce((sum, item) => sum + item.parsed.y, 0);
+                            return '合计: ' + total + ' 吨';
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: { grid: { display: false } },
+                y: { beginAtZero: true, title: { display: true, text: '用水量 (吨)' } }
+            }
+        }
+    });
+} else {
+    document.getElementById('monthlyTrendChart').parentElement.innerHTML = '<div style="text-align:center;padding:40px 0;color:#999;">暂无月度用水数据</div>';
+}
+</script>
+{% endif %}
+
+<!-- ===== 明细表格 ===== -->
+{% if view == 'table' %}
+<div class="card">
+    <h3>📋 抄表明细</h3>
+    <div style="overflow-x: auto;">
+        <table class="data-table detail-table">
+            <thead>
+                <tr>
+                    <th>日期</th>
+                    <th>冷水读数</th>
+                    <th>热水读数</th>
+                    <th>日用水(吨)</th>
+                    <th>水费(元)</th>
+                    <th>状态</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for day in daily_data %}
+                <tr class="status-{{ day.status }}">
+                    <td>{{ day.date }}</td>
+                    <td>{% if day.cold_reading is not none %}{{ day.cold_reading }}{% else %}—{% endif %}</td>
+                    <td>{% if day.hot_reading is not none %}{{ day.hot_reading }}{% else %}—{% endif %}</td>
+                    <td>
+                        {% if day.total is not none %}
+                            {{ day.total }}
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if day.cost is not none %}
+                            ¥{{ day.cost }}
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if day.status == 'complete' %}✅ 完整
+                        {% elif day.status == 'partial' %}🟡 部分
+                        {% else %}🔴 漏抄{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                {% if cross_usage is not none and cross_usage >= 0 %}
+                <tr class="cross-row">
+                    <td colspan="3">
+                        <strong>💧 跨期实际用水（推荐计费依据）</strong><br>
+                        <small>
+                            {% if first_info and last_info %}
+                            {{ first_info.date }} → {{ last_info.date }}
+                            {% endif %}
+                        </small>
+                    </td>
+                    <td><strong style="color: #059669; font-size: 16px;">{{ cross_usage }}</strong></td>
+                    <td><strong style="color: #059669; font-size: 16px;">¥{{ "%.2f"|format(cross_cost) }}</strong></td>
+                    <td></td>
+                </tr>
+                {% else %}
+                <tr class="cross-row-no-data">
+                    <td colspan="3">
+                        <strong>💧 跨期实际用水</strong><br>
+                        <small>⚠️ 查询区间内无有效抄表数据，无法计算跨期用水</small>
+                    </td>
+                    <td><span style="color: var(--text-tertiary);">—</span></td>
+                    <td><span style="color: var(--text-tertiary);">—</span></td>
+                    <td></td>
+                </tr>
+                {% endif %}
+            </tfoot>
+        </table>
+    </div>
+    <p class="note">— 表示该日无完整抄表数据；跨期实际用水 = 周期内最早读数 → 最晚读数差值，不受漏抄影响</p>
+</div>
+{% endif %}
+
+{% endblock %}
