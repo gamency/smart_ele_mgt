@@ -1,0 +1,264 @@
+# routes/water.py 中新增
+
+@bp.route('/room/<int:room_id>')
+def room_detail(room_id):
+    """房间用水详情页面"""
+    room = Room.query.get_or_404(room_id)
+    today = datetime.now().date()
+    period = request.args.get('period', 'month')
+    view = request.args.get('view', 'daily')
+    
+    # 处理时间周期
+    if period == 'today':
+        start = today
+        end = today
+    elif period == 'week':
+        start = today - timedelta(days=today.weekday())
+        end = today
+    elif period == 'month':
+        start = today.replace(day=1)
+        end = today
+    elif period == 'last_month':
+        last_month = today.replace(day=1) - timedelta(days=1)
+        start = last_month.replace(day=1)
+        end = last_month
+    else:
+        start_str = request.args.get('start', today.replace(day=1).strftime('%Y-%m-%d'))
+        end_str = request.args.get('end', today.strftime('%Y-%m-%d'))
+        start = datetime.strptime(start_str, '%Y-%m-%d').date()
+        end = datetime.strptime(end_str, '%Y-%m-%d').date()
+    
+    # 获取水费价格
+    cold_price = get_cold_water_price()
+    hot_price = get_hot_water_price()
+    
+    # 获取所有房间（用于切换下拉）
+    all_rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
+    
+    # ===== 计算跨期用水 =====
+    cold_readings = MeterReading.query.filter(
+        MeterReading.room_id == room_id,
+        MeterReading.resource_type == 'cold_water',
+        MeterReading.reading_date >= start,
+        MeterReading.reading_date <= end,
+        MeterReading.reading_value.isnot(None)
+    ).order_by(MeterReading.reading_date.asc(), MeterReading.point_id.asc()).all()
+    
+    hot_readings = MeterReading.query.filter(
+        MeterReading.room_id == room_id,
+        MeterReading.resource_type == 'hot_water',
+        MeterReading.reading_date >= start,
+        MeterReading.reading_date <= end,
+        MeterReading.reading_value.isnot(None)
+    ).order_by(MeterReading.reading_date.asc(), MeterReading.point_id.asc()).all()
+    
+    cold_cross = 0
+    hot_cross = 0
+    cross_usage = None
+    cross_cost = 0
+    first_info = None
+    last_info = None
+    
+    if len(cold_readings) >= 2:
+        cold_cross = cold_readings[-1].reading_value - cold_readings[0].reading_value
+        cold_cross = max(0, cold_cross)
+        first_info = {'date': cold_readings[0].reading_date.strftime('%Y-%m-%d')}
+        last_info = {'date': cold_readings[-1].reading_date.strftime('%Y-%m-%d')}
+    
+    if len(hot_readings) >= 2:
+        hot_cross = hot_readings[-1].reading_value - hot_readings[0].reading_value
+        hot_cross = max(0, hot_cross)
+        if not first_info:
+            first_info = {'date': hot_readings[0].reading_date.strftime('%Y-%m-%d')}
+        if not last_info:
+            last_info = {'date': hot_readings[-1].reading_date.strftime('%Y-%m-%d')}
+    
+    cross_usage = round(cold_cross + hot_cross, 2)
+    cross_cost = round(cold_cross * cold_price + hot_cross * hot_price, 2)
+    
+    # ===== 每日明细数据（用于图表和表格） =====
+    daily_data = []
+    current = start
+    while current <= end:
+        # 查当日读数
+        cold_day = MeterReading.query.filter(
+            MeterReading.room_id == room_id,
+            MeterReading.reading_date == current,
+            MeterReading.resource_type == 'cold_water'
+        ).first()
+        hot_day = MeterReading.query.filter(
+            MeterReading.room_id == room_id,
+            MeterReading.reading_date == current,
+            MeterReading.resource_type == 'hot_water'
+        ).first()
+        
+        cold_val = cold_day.reading_value if cold_day else None
+        hot_val = hot_day.reading_value if hot_day else None
+        
+        # 计算日用水（如果有前一天的读数）
+        day_cold = 0
+        day_hot = 0
+        day_total = None
+        day_cost = None
+        status = 'missing'
+        
+        if cold_val is not None and hot_val is not None:
+            status = 'complete'
+        elif cold_val is not None or hot_val is not None:
+            status = 'partial'
+        
+        # 如果有前一天读数，计算增量
+        prev_cold = MeterReading.query.filter(
+            MeterReading.room_id == room_id,
+            MeterReading.reading_date < current,
+            MeterReading.resource_type == 'cold_water'
+        ).order_by(MeterReading.reading_date.desc()).first()
+        prev_hot = MeterReading.query.filter(
+            MeterReading.room_id == room_id,
+            MeterReading.reading_date < current,
+            MeterReading.resource_type == 'hot_water'
+        ).order_by(MeterReading.reading_date.desc()).first()
+        
+        if cold_val is not None and prev_cold:
+            day_cold = cold_val - prev_cold.reading_value
+            day_cold = max(0, day_cold)
+        if hot_val is not None and prev_hot:
+            day_hot = hot_val - prev_hot.reading_value
+            day_hot = max(0, day_hot)
+        
+        if day_cold > 0 or day_hot > 0:
+            day_total = round(day_cold + day_hot, 2)
+            day_cost = round(day_cold * cold_price + day_hot * hot_price, 2)
+        
+        daily_data.append({
+            'date': current.strftime('%Y-%m-%d'),
+            'cold_reading': cold_val,
+            'hot_reading': hot_val,
+            'cold': round(day_cold, 2),
+            'hot': round(day_hot, 2),
+            'total': day_total,
+            'cost': day_cost,
+            'status': status
+        })
+        current += timedelta(days=1)
+    
+    # ===== 月度数据（用于月度趋势图） =====
+    monthly_data = []
+    # 从 start 往前推12个月
+    for i in range(11, -1, -1):
+        m_date = start.replace(day=1) - timedelta(days=30*i)
+        m_start = m_date.replace(day=1)
+        if m_date.month == 12:
+            m_end = datetime(m_date.year + 1, 1, 1).date() - timedelta(days=1)
+        else:
+            m_end = datetime(m_date.year, m_date.month + 1, 1).date() - timedelta(days=1)
+        
+        # 查该月冷热水读数
+        m_cold = MeterReading.query.filter(
+            MeterReading.room_id == room_id,
+            MeterReading.resource_type == 'cold_water',
+            MeterReading.reading_date >= m_start,
+            MeterReading.reading_date <= m_end,
+            MeterReading.reading_value.isnot(None)
+        ).order_by(MeterReading.reading_date.asc()).all()
+        m_hot = MeterReading.query.filter(
+            MeterReading.room_id == room_id,
+            MeterReading.resource_type == 'hot_water',
+            MeterReading.reading_date >= m_start,
+            MeterReading.reading_date <= m_end,
+            MeterReading.reading_value.isnot(None)
+        ).order_by(MeterReading.reading_date.asc()).all()
+        
+        m_cold_total = 0
+        m_hot_total = 0
+        if len(m_cold) >= 2:
+            m_cold_total = m_cold[-1].reading_value - m_cold[0].reading_value
+            m_cold_total = max(0, m_cold_total)
+        if len(m_hot) >= 2:
+            m_hot_total = m_hot[-1].reading_value - m_hot[0].reading_value
+            m_hot_total = max(0, m_hot_total)
+        
+        monthly_data.append({
+            'month': m_start.strftime('%Y-%m'),
+            'cold': round(m_cold_total, 2),
+            'hot': round(m_hot_total, 2)
+        })
+    
+    # ===== 环比计算 =====
+    change_pct = None
+    prev_end = start - timedelta(days=1)
+    prev_start = prev_end - timedelta(days=(end - start).days)
+    
+    prev_cold = MeterReading.query.filter(
+        MeterReading.room_id == room_id,
+        MeterReading.resource_type == 'cold_water',
+        MeterReading.reading_date >= prev_start,
+        MeterReading.reading_date <= prev_end,
+        MeterReading.reading_value.isnot(None)
+    ).order_by(MeterReading.reading_date.asc()).all()
+    prev_hot = MeterReading.query.filter(
+        MeterReading.room_id == room_id,
+        MeterReading.resource_type == 'hot_water',
+        MeterReading.reading_date >= prev_start,
+        MeterReading.reading_date <= prev_end,
+        MeterReading.reading_value.isnot(None)
+    ).order_by(MeterReading.reading_date.asc()).all()
+    
+    prev_usage = 0
+    if len(prev_cold) >= 2:
+        prev_usage += prev_cold[-1].reading_value - prev_cold[0].reading_value
+    if len(prev_hot) >= 2:
+        prev_usage += prev_hot[-1].reading_value - prev_hot[0].reading_value
+    prev_usage = max(0, prev_usage)
+    
+    if prev_usage > 0 and cross_usage > 0:
+        change_pct = round((cross_usage - prev_usage) / prev_usage * 100, 1)
+    elif prev_usage == 0 and cross_usage > 0:
+        change_pct = 100
+    
+    # ===== 本月用水 =====
+    month_start = today.replace(day=1)
+    m_cold = MeterReading.query.filter(
+        MeterReading.room_id == room_id,
+        MeterReading.resource_type == 'cold_water',
+        MeterReading.reading_date >= month_start,
+        MeterReading.reading_date <= today
+    ).order_by(MeterReading.reading_date.asc()).all()
+    m_hot = MeterReading.query.filter(
+        MeterReading.room_id == room_id,
+        MeterReading.resource_type == 'hot_water',
+        MeterReading.reading_date >= month_start,
+        MeterReading.reading_date <= today
+    ).order_by(MeterReading.reading_date.asc()).all()
+    
+    month_cold = 0
+    month_hot = 0
+    if len(m_cold) >= 2:
+        month_cold = m_cold[-1].reading_value - m_cold[0].reading_value
+        month_cold = max(0, month_cold)
+    if len(m_hot) >= 2:
+        month_hot = m_hot[-1].reading_value - m_hot[0].reading_value
+        month_hot = max(0, month_hot)
+    
+    return render_template('water/room_detail.html',
+                         room=room,
+                         all_rooms=all_rooms,
+                         start=start,
+                         end=end,
+                         period=period,
+                         view=view,
+                         cold_price=cold_price,
+                         hot_price=hot_price,
+                         cross_usage=cross_usage,
+                         cross_cost=cross_cost,
+                         cold_cross=round(cold_cross, 2),
+                         hot_cross=round(hot_cross, 2),
+                         first_info=first_info,
+                         last_info=last_info,
+                         change_pct=change_pct,
+                         month_cold=round(month_cold, 2),
+                         month_hot=round(month_hot, 2),
+                         month_total=round(month_cold + month_hot, 2),
+                         daily_data=daily_data,
+                         monthly_data=monthly_data,
+                         now=datetime.now())
