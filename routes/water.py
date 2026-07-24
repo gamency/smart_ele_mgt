@@ -1,6 +1,6 @@
 # routes/water.py
 from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash
-from models import db, Room, Meter, MeterReading, DailyStat, SystemConfig
+from models import db, Room, Meter, MeterReading, DailyStat, SystemConfig, ExternalBill
 from datetime import datetime, timedelta
 from sqlalchemy import func, and_
 import calendar
@@ -480,3 +480,325 @@ def room_detail(room_id):
                          daily_data=daily_data,
                          monthly_data=monthly_data,
                          now=datetime.now())
+
+# routes/water.py 追加
+
+# ========== 水业公司对账模型（使用 ExternalBill 表） ==========
+# 如果还没有 ExternalBill 表，需要创建，但 models.py 中已有定义
+# resource_type 用于区分电/水
+
+@bp.route('/reconciliation')
+def reconciliation():
+    """水业公司对账页面"""
+    today = datetime.now().date()
+    period = request.args.get('period', 'year')  # year / custom
+    year = request.args.get('year', type=int, default=today.year)
+    
+    # 处理年份
+    if period == 'year':
+        start_date = datetime(year, 1, 1).date()
+        end_date = datetime(year, 12, 31).date()
+    else:
+        start_str = request.args.get('start', f'{year}-01-01')
+        end_str = request.args.get('end', f'{year}-12-31')
+        start_date = datetime.strptime(start_str, '%Y-%m-%d').date()
+        end_date = datetime.strptime(end_str, '%Y-%m-%d').date()
+    
+    # ===== 1. 获取水业公司月度账单 =====
+    water_bills = ExternalBill.query.filter(
+        ExternalBill.resource_type == 'water',
+        ExternalBill.period_start >= start_date,
+        ExternalBill.period_end <= end_date
+    ).order_by(ExternalBill.period_start.asc()).all()
+    
+    bill_map = {}
+    for bill in water_bills:
+        month_key = bill.period_start.strftime('%Y-%m')
+        bill_map[month_key] = {
+            'id': bill.id,
+            'total_usage': bill.total_usage,
+            'total_amount': bill.total_amount,
+            'period_start': bill.period_start,
+            'period_end': bill.period_end,
+            'note': bill.note
+        }
+    
+    # ===== 2. 计算系统月度用水统计 =====
+    monthly_data = []
+    current = datetime(year, 1, 1).date()
+    while current <= end_date:
+        month_key = current.strftime('%Y-%m')
+        month_start = current
+        if current.month == 12:
+            month_end = datetime(current.year + 1, 1, 1).date() - timedelta(days=1)
+        else:
+            month_end = datetime(current.year, current.month + 1, 1).date() - timedelta(days=1)
+        
+        # 获取该月所有房间的冷热水用量
+        cold_total = 0
+        hot_total = 0
+        
+        # 冷水
+        cold_readings = MeterReading.query.filter(
+            MeterReading.resource_type == 'cold_water',
+            MeterReading.reading_date >= month_start,
+            MeterReading.reading_date <= month_end,
+            MeterReading.reading_value.isnot(None)
+        ).order_by(MeterReading.reading_date.asc()).all()
+        if len(cold_readings) >= 2:
+            cold_total = cold_readings[-1].reading_value - cold_readings[0].reading_value
+            cold_total = max(0, cold_total)
+        
+        # 热水
+        hot_readings = MeterReading.query.filter(
+            MeterReading.resource_type == 'hot_water',
+            MeterReading.reading_date >= month_start,
+            MeterReading.reading_date <= month_end,
+            MeterReading.reading_value.isnot(None)
+        ).order_by(MeterReading.reading_date.asc()).all()
+        if len(hot_readings) >= 2:
+            hot_total = hot_readings[-1].reading_value - hot_readings[0].reading_value
+            hot_total = max(0, hot_total)
+        
+        system_total = round(cold_total + hot_total, 2)
+        cold_total = round(cold_total, 2)
+        hot_total = round(hot_total, 2)
+        
+        # 获取水业公司账单
+        bill = bill_map.get(month_key)
+        bill_usage = bill['total_usage'] if bill else None
+        
+        # 计算偏差
+        diff = None
+        diff_pct = None
+        status = 'missing'
+        if bill_usage is not None:
+            if system_total > 0:
+                diff = round(system_total - bill_usage, 2)
+                diff_pct = round(diff / bill_usage * 100, 2) if bill_usage else 0
+                if abs(diff_pct) > 10:
+                    status = 'danger'
+                elif abs(diff_pct) > 3:
+                    status = 'warning'
+                else:
+                    status = 'normal'
+            else:
+                status = 'system_missing'
+        
+        monthly_data.append({
+            'month': month_key,
+            'month_label': current.strftime('%Y年%m月'),
+            'bill_usage': bill_usage,
+            'cold_usage': cold_total,
+            'hot_usage': hot_total,
+            'system_total': system_total,
+            'diff': diff,
+            'diff_pct': diff_pct,
+            'status': status,
+            'bill_id': bill['id'] if bill else None,
+            'bill': bill
+        })
+        
+        # 下个月
+        if current.month == 12:
+            current = datetime(current.year + 1, 1, 1).date()
+        else:
+            current = datetime(current.year, current.month + 1, 1).date()
+    
+    # ===== 3. 汇总统计 =====
+    bill_total = sum(d['bill_usage'] for d in monthly_data if d['bill_usage'] is not None)
+    system_total = sum(d['system_total'] for d in monthly_data)
+    cold_total = sum(d['cold_usage'] for d in monthly_data)
+    hot_total = sum(d['hot_usage'] for d in monthly_data)
+    valid_months = sum(1 for d in monthly_data if d['bill_usage'] is not None)
+    total_months = len(monthly_data)
+    diff_total = round(system_total - bill_total, 2) if bill_total > 0 else None
+    diff_pct_total = round(diff_total / bill_total * 100, 2) if bill_total > 0 else 0
+    
+    # 状态统计
+    normal_count = sum(1 for d in monthly_data if d['status'] == 'normal')
+    warning_count = sum(1 for d in monthly_data if d['status'] == 'warning')
+    danger_count = sum(1 for d in monthly_data if d['status'] == 'danger')
+    missing_count = sum(1 for d in monthly_data if d['status'] == 'missing' or d['status'] == 'system_missing')
+    
+    return render_template('water/reconciliation.html',
+                         now=datetime.now(),
+                         year=year,
+                         period=period,
+                         start_date=start_date,
+                         end_date=end_date,
+                         monthly_data=monthly_data,
+                         bill_total=round(bill_total, 2),
+                         system_total=round(system_total, 2),
+                         cold_total=round(cold_total, 2),
+                         hot_total=round(hot_total, 2),
+                         diff_total=diff_total,
+                         diff_pct_total=diff_pct_total,
+                         valid_months=valid_months,
+                         total_months=total_months,
+                         normal_count=normal_count,
+                         warning_count=warning_count,
+                         danger_count=danger_count,
+                         missing_count=missing_count)
+
+
+@bp.route('/reconciliation/bill_input', methods=['GET', 'POST'])
+def reconciliation_bill_input():
+    """录入/编辑水业公司月度账单"""
+    if request.method == 'POST':
+        month_str = request.form.get('month')
+        total_usage = request.form.get('total_usage', type=float)
+        total_amount = request.form.get('total_amount', type=float)
+        note = request.form.get('note', '')
+        bill_id = request.form.get('bill_id', type=int)
+        
+        if not month_str or total_usage is None:
+            flash('请填写完整信息', 'danger')
+            return redirect(url_for('water.reconciliation_bill_input'))
+        
+        # 解析月份
+        month_date = datetime.strptime(month_str, '%Y-%m').date()
+        if month_date.month == 12:
+            period_start = month_date
+            period_end = datetime(month_date.year + 1, 1, 1).date() - timedelta(days=1)
+        else:
+            period_start = month_date
+            period_end = datetime(month_date.year, month_date.month + 1, 1).date() - timedelta(days=1)
+        
+        if bill_id:
+            # 编辑现有账单
+            bill = ExternalBill.query.get(bill_id)
+            if bill:
+                bill.total_usage = total_usage
+                bill.total_amount = total_amount
+                bill.note = note
+                bill.updated_at = datetime.now()
+                db.session.commit()
+                flash(f'{month_str} 水业公司账单已更新', 'success')
+        else:
+            # 检查是否已存在
+            existing = ExternalBill.query.filter(
+                ExternalBill.resource_type == 'water',
+                ExternalBill.period_start == period_start,
+                ExternalBill.period_end == period_end
+            ).first()
+            if existing:
+                flash(f'{month_str} 账单已存在，请编辑', 'warning')
+                return redirect(url_for('water.reconciliation_bill_input', edit=existing.id))
+            
+            # 创建新账单
+            bill = ExternalBill(
+                resource_type='water',
+                period_start=period_start,
+                period_end=period_end,
+                total_usage=total_usage,
+                total_amount=total_amount,
+                note=note
+            )
+            db.session.add(bill)
+            db.session.commit()
+            flash(f'{month_str} 水业公司账单已录入', 'success')
+        
+        return redirect(url_for('water.reconciliation'))
+    
+    # GET 请求：显示表单
+    edit_id = request.args.get('edit', type=int)
+    edit_bill = None
+    if edit_id:
+        edit_bill = ExternalBill.query.get(edit_id)
+    
+    # 预填月份
+    prefill_month = request.args.get('month')
+    if prefill_month:
+        try:
+            datetime.strptime(prefill_month, '%Y-%m')
+        except ValueError:
+            prefill_month = datetime.now().strftime('%Y-%m')
+    else:
+        prefill_month = datetime.now().strftime('%Y-%m')
+    
+    return render_template('water/bill_input.html',
+                         edit_bill=edit_bill,
+                         prefill_month=prefill_month)
+
+
+@bp.route('/reconciliation/bill_delete/<int:bill_id>', methods=['POST'])
+def reconciliation_bill_delete(bill_id):
+    """删除水业公司账单"""
+    bill = ExternalBill.query.get_or_404(bill_id)
+    month_label = bill.period_start.strftime('%Y-%m')
+    db.session.delete(bill)
+    db.session.commit()
+    flash(f'{month_label} 账单已删除', 'success')
+    return redirect(url_for('water.reconciliation'))
+
+
+@bp.route('/reconciliation/api/month_detail/<month_str>')
+def reconciliation_month_detail(month_str):
+    """API：获取某月详细对账数据（下钻）"""
+    month_date = datetime.strptime(month_str, '%Y-%m').date()
+    month_start = month_date
+    if month_date.month == 12:
+        month_end = datetime(month_date.year + 1, 1, 1).date() - timedelta(days=1)
+    else:
+        month_end = datetime(month_date.year, month_date.month + 1, 1).date() - timedelta(days=1)
+    
+    # 获取该月所有房间的冷热水用量
+    rooms = Room.query.filter_by(status='active').all()
+    room_details = []
+    cold_total = 0
+    hot_total = 0
+    
+    for room in rooms:
+        cold = MeterReading.query.filter(
+            MeterReading.room_id == room.id,
+            MeterReading.resource_type == 'cold_water',
+            MeterReading.reading_date >= month_start,
+            MeterReading.reading_date <= month_end,
+            MeterReading.reading_value.isnot(None)
+        ).order_by(MeterReading.reading_date.asc()).all()
+        hot = MeterReading.query.filter(
+            MeterReading.room_id == room.id,
+            MeterReading.resource_type == 'hot_water',
+            MeterReading.reading_date >= month_start,
+            MeterReading.reading_date <= month_end,
+            MeterReading.reading_value.isnot(None)
+        ).order_by(MeterReading.reading_date.asc()).all()
+        
+        cold_usage = 0
+        hot_usage = 0
+        if len(cold) >= 2:
+            cold_usage = cold[-1].reading_value - cold[0].reading_value
+            cold_usage = max(0, cold_usage)
+        if len(hot) >= 2:
+            hot_usage = hot[-1].reading_value - hot[0].reading_value
+            hot_usage = max(0, hot_usage)
+        
+        cold_total += cold_usage
+        hot_total += hot_usage
+        
+        room_details.append({
+            'room_id': room.id,
+            'room_name': room.name,
+            'floor': room.floor,
+            'room_type': room.room_type,
+            'cold_usage': round(cold_usage, 2),
+            'hot_usage': round(hot_usage, 2),
+            'total': round(cold_usage + hot_usage, 2)
+        })
+    
+    # 获取水业公司账单
+    bill = ExternalBill.query.filter(
+        ExternalBill.resource_type == 'water',
+        ExternalBill.period_start == month_start,
+        ExternalBill.period_end == month_end
+    ).first()
+    
+    return jsonify({
+        'month': month_str,
+        'bill_usage': bill.total_usage if bill else None,
+        'system_total': round(cold_total + hot_total, 2),
+        'cold_total': round(cold_total, 2),
+        'hot_total': round(hot_total, 2),
+        'rooms': room_details
+    })

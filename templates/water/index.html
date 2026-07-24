@@ -128,11 +128,16 @@
         <div class="label">用水分布</div>
         <div class="desc">查看用水详情</div>
     </a>
-    <a href="{{ url_for('water.index') }}" class="module-card">
+    <!-- <a href="{{ url_for('water.index') }}" class="module-card">
         <span class="icon">💧</span>
         <div class="label">水业公司对账</div>
         <div class="desc">对账中心</div>
-    </a>
+    </a> -->
+    <a href="{{ url_for('water.reconciliation') }}" class="module-card">
+    <span class="icon">💧</span>
+    <div class="label">水业公司对账</div>
+    <div class="desc">对账中心</div>
+</a>
     <a href="{{ url_for('smart_meter.admin_records') }}" class="module-card">
         <span class="icon">📋</span>
         <div class="label">抄表记录</div>

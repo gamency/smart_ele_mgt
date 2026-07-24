@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}{% if edit_bill %}编辑{% else %}录入{% endif %}水业公司月度账单{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{% if edit_bill %}✏️ 编辑{% else %}➕ 录入{% endif %}水业公司月度账单</h1>
+    <p class="subtitle">{% if edit_bill %}修改已有账单记录{% else %}录入水业公司出具的月度用水账单{% endif %}</p>
+</div>
+
+<div class="card" style="max-width:500px;margin:0 auto;">
+    <form method="post" action="{{ url_for('water.reconciliation_bill_input') }}">
+        {% if edit_bill %}
+            <input type="hidden" name="bill_id" value="{{ edit_bill.id }}">
+        {% endif %}
+        
+        <div class="form-group" style="margin-bottom:16px;">
+            <label style="display:block;font-weight:600;font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:4px;">📅 账单月份</label>
+            <input type="month" name="month" required
+                   value="{% if edit_bill %}{{ edit_bill.period_start.strftime('%Y-%m') }}{% else %}{{ prefill_month }}{% endif %}"
+                   style="width:100%;padding:10px 14px;border:1px solid var(--border-medium);border-radius:var(--radius-md);font-size:var(--text-base);">
+        </div>
+        
+        <div class="form-group" style="margin-bottom:16px;">
+            <label style="display:block;font-weight:600;font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:4px;">💧 总用水量（吨）</label>
+            <input type="number" name="total_usage" step="0.01" required
+                   value="{% if edit_bill %}{{ edit_bill.total_usage }}{% endif %}"
+                   placeholder="请输入水业公司账单上的总用水量"
+                   style="width:100%;padding:10px 14px;border:1px solid var(--border-medium);border-radius:var(--radius-md);font-size:var(--text-base);">
+            <div style="font-size:12px;color:var(--text-tertiary);margin-top:4px;">单位：吨（m³）</div>
+        </div>
+        
+        <div class="form-group" style="margin-bottom:16px;">
+            <label style="display:block;font-weight:600;font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:4px;">💰 总金额（元）</label>
+            <input type="number" name="total_amount" step="0.01"
+                   value="{% if edit_bill %}{{ edit_bill.total_amount }}{% endif %}"
+                   placeholder="可选：填写账单总金额"
+                   style="width:100%;padding:10px 14px;border:1px solid var(--border-medium);border-radius:var(--radius-md);font-size:var(--text-base);">
+            <div style="font-size:12px;color:var(--text-tertiary);margin-top:4px;">可选，用于财务统计</div>
+        </div>
+        
+        <div class="form-group" style="margin-bottom:16px;">
+            <label style="display:block;font-weight:600;font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:4px;">📝 备注</label>
+            <input type="text" name="note"
+                   value="{% if edit_bill %}{{ edit_bill.note or '' }}{% endif %}"
+                   placeholder="可选：填写备注信息"
+                   style="width:100%;padding:10px 14px;border:1px solid var(--border-medium);border-radius:var(--radius-md);font-size:var(--text-base);">
+        </div>
+        
+        <div style="display:flex;gap:12px;margin-top:20px;">
+            <button type="submit" class="btn btn-primary" style="flex:1;padding:10px 20px;">
+                {% if edit_bill %}💾 保存修改{% else %}✅ 确认录入{% endif %}
+            </button>
+            <a href="{{ url_for('water.reconciliation') }}" class="btn btn-secondary" style="flex:1;padding:10px 20px;text-align:center;">← 返回对账</a>
+        </div>
+    </form>
+</div>
+
+<div class="info-card" style="max-width:500px;margin:20px auto 0;background:var(--color-info-bg);border:1px solid rgba(59,130,246,0.2);border-radius:var(--radius-md);padding:16px;font-size:var(--text-sm);color:#1e40af;">
+    <strong>💡 录入说明</strong>
+    <ul style="margin:8px 0 0 20px;line-height:1.8;">
+        <li>月度账单用于与系统统计的月度用水进行对账</li>
+        <li>系统会自动计算当月冷水+热水的总用量</li>
+        <li>录入后可在对账页面查看偏差分析</li>
+    </ul>
+</div>
+{% endblock %}

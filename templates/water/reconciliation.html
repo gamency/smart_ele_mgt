@@ -1,0 +1,387 @@
+{% extends "base.html" %}
+
+{% block title %}💧 水业公司对账中心{% endblock %}
+
+{% block content %}
+<style>
+    .filter-section {
+        background: white;
+        border-radius: var(--radius-md);
+        padding: 16px 20px;
+        margin-bottom: 20px;
+        border: 1px solid var(--border-light);
+    }
+    .btn-filter {
+        padding: 4px 14px;
+        border: 1px solid var(--border-light);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-secondary);
+        cursor: pointer;
+        font-size: var(--text-sm);
+        transition: all 0.2s;
+    }
+    .btn-filter.active {
+        background: var(--color-primary);
+        color: white;
+        border-color: var(--color-primary);
+    }
+    .btn-filter:hover { background: var(--color-gray-100); }
+    .badge-status-normal { background: #dcfce7; color: #166534; padding: 2px 12px; border-radius: 12px; font-size: 11px; }
+    .badge-status-warning { background: #fef3c7; color: #92400e; padding: 2px 12px; border-radius: 12px; font-size: 11px; }
+    .badge-status-danger { background: #fee2e2; color: #991b1b; padding: 2px 12px; border-radius: 12px; font-size: 11px; }
+    .badge-status-missing { background: #e5e7eb; color: #6b7280; padding: 2px 12px; border-radius: 12px; font-size: 11px; }
+    .stats-grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin-bottom: 20px;
+    }
+    @media (max-width: 768px) {
+        .stats-grid-4 { grid-template-columns: repeat(2, 1fr); }
+    }
+    .recon-summary-bar {
+        padding: 12px 20px;
+        border-radius: var(--radius-md);
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .recon-summary-bar.success { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
+    .recon-summary-bar.warning { background: #fef3c7; border: 1px solid #fcd34d; color: #92400e; }
+    .recon-summary-bar.danger { background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; }
+    .recon-summary-bar .recon-icon { font-size: 20px; }
+    .recon-summary-bar .recon-link { margin-left: auto; color: inherit; text-decoration: underline; }
+</style>
+
+<!-- ===== 页面标题 ===== -->
+<div class="page-header">
+    <h1>💧 水业公司对账中心</h1>
+    <p class="subtitle">以水业公司月度账单为基准，验证系统统计准确性</p>
+</div>
+
+<!-- ===== 时间筛选栏 ===== -->
+<div class="filter-section">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: var(--text-base);">📅</span>
+            <span style="font-weight: 500; color: var(--text-secondary);">查询年份：</span>
+            <span style="font-weight: 600; color: var(--text-primary); background: var(--color-gray-50); padding: 2px 12px; border-radius: 12px; border: 1px solid var(--border-light);">
+                {{ year }} 年
+            </span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <form method="get" action="{{ url_for('water.reconciliation') }}" style="display: contents;">
+                <input type="hidden" name="period" value="year">
+                <button type="submit" class="btn-filter {% if period == 'year' %}active{% endif %}">本年</button>
+            </form>
+            <span style="color: var(--text-tertiary); font-size: var(--text-xs); padding: 0 2px;">|</span>
+            <form method="get" action="{{ url_for('water.reconciliation') }}" id="customForm" style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+                <input type="hidden" name="period" value="custom">
+                <input type="number" name="year" value="{{ year }}" 
+                       style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 80px;">
+                <button type="submit" class="btn btn-primary" style="padding: 4px 16px; font-size: var(--text-sm);">查询</button>
+            </form>
+            <span style="margin-left: 8px;">|</span>
+            <a href="{{ url_for('water.reconciliation_bill_input') }}" class="btn btn-primary" style="padding: 4px 14px; font-size: var(--text-sm);">📋 录入月度账单</a>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 统计卡片 ===== -->
+<div class="stats-grid-4">
+    <div class="stat-card card-primary">
+        <div class="card-header"><span class="card-title">📊 水业公司合计</span></div>
+        <div class="card-value">{{ "%.1f"|format(bill_total) if bill_total > 0 else '—' }} <small>吨</small></div>
+        <div class="card-desc">有效 {{ valid_months }}/{{ total_months }} 个月</div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-header"><span class="card-title">📊 系统统计合计</span></div>
+        <div class="card-value">{{ "%.1f"|format(system_total) }} <small>吨</small></div>
+        <div class="card-desc">❄️ 冷水 {{ "%.1f"|format(cold_total) }} · 🔥 热水 {{ "%.1f"|format(hot_total) }}</div>
+    </div>
+    <div class="stat-card {% if diff_total is not none and diff_total < 0 %}card-danger{% elif diff_total is not none and diff_total > 0 %}card-success{% else %}card-gray{% endif %}" 
+         style="{% if diff_total is not none and diff_total < 0 %}background: #fff5e6; border-left: 4px solid #e67e22;{% elif diff_total is not none and diff_total > 0 %}background: #e8f8f0; border-left: 4px solid #27ae60;{% else %}background: #f5f5f5; border-left: 4px solid #bdc3c7;{% endif %}">
+        <div class="card-header">
+            <span class="card-title" style="color: #333;">⚖️ 总偏差</span>
+        </div>
+        <div class="card-value" style="{% if diff_total is not none and diff_total < 0 %}color: #e67e22;{% elif diff_total is not none and diff_total > 0 %}color: #27ae60;{% else %}color: #999;{% endif %}">
+            {% if diff_total is not none %}
+                {% if diff_total > 0 %}+{% endif %}{{ "%.1f"|format(diff_total) }} <small>吨</small>
+            {% else %}
+                —
+            {% endif %}
+        </div>
+        <div class="card-desc">
+            <span class="badge-status-normal">正常 {{ normal_count }}月</span>
+            <span class="badge-status-warning">偏高 {{ warning_count }}月</span>
+            <span class="badge-status-danger">偏低 {{ danger_count }}月</span>
+            <span class="badge-status-missing">未录入 {{ missing_count }}月</span>
+        </div>
+    </div>
+    <div class="stat-card card-info">
+        <div class="card-header"><span class="card-title">💧 冷热水占比</span></div>
+        <div class="card-value" style="font-size:20px;">
+            {% if system_total > 0 %}
+                ❄️ {{ "%.0f"|format(cold_total / system_total * 100) }}%
+                <span style="font-size:14px;font-weight:400;opacity:0.7;">·</span>
+                🔥 {{ "%.0f"|format(hot_total / system_total * 100) }}%
+            {% else %}
+                —
+            {% endif %}
+        </div>
+        <div class="card-desc">冷水 {{ "%.1f"|format(cold_total) }} 吨 · 热水 {{ "%.1f"|format(hot_total) }} 吨</div>
+    </div>
+</div>
+
+<!-- ===== 对账汇总提示 ===== -->
+{% if diff_total is not none %}
+    {% if diff_total > 0 %}
+    <div class="recon-summary-bar success">
+        <span class="recon-icon">✅</span>
+        <span class="recon-text">系统统计高于水业公司 {{ "%.1f"|format(diff_total) }} 吨（{{ "%.1f"|format(diff_pct_total) }}%），在合理范围内。</span>
+    </div>
+    {% elif diff_total < 0 %}
+    <div class="recon-summary-bar danger">
+        <span class="recon-icon">⚠️</span>
+        <span class="recon-text">系统统计低于水业公司 {{ "%.1f"|format(diff_total|abs) }} 吨（{{ "%.1f"|format(diff_pct_total|abs) }}%），可能存在漏抄或数据错误。</span>
+        <a href="#" class="recon-link">查看详情 →</a>
+    </div>
+    {% endif %}
+{% else %}
+<div class="recon-summary-bar warning">
+    <span class="recon-icon">📋</span>
+    <span class="recon-text">请录入水业公司月度账单进行对账。</span>
+    <a href="{{ url_for('water.reconciliation_bill_input') }}" class="recon-link">录入账单 →</a>
+</div>
+{% endif %}
+
+<!-- ===== 月度趋势对比图 ===== -->
+<div class="card">
+    <h3>📈 水业公司 vs 系统统计 月度对比</h3>
+    <div class="chart-legend" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;">
+        <span class="legend-item"><span class="dot" style="background:#3b82f6;display:inline-block;width:12px;height:12px;border-radius:50%;"></span> 水业公司数据</span>
+        <span class="legend-item"><span class="dot" style="background:#22c55e;display:inline-block;width:12px;height:12px;border-radius:50%;"></span> 系统合计</span>
+        <span class="legend-item"><span class="dot" style="background:#ef4444;display:inline-block;width:12px;height:12px;border-radius:50%;"></span> 偏差</span>
+    </div>
+    <div style="position: relative; height: 300px;">
+        <canvas id="reconChart"></canvas>
+    </div>
+</div>
+
+<!-- ===== 月度对账明细表格 ===== -->
+<div class="card">
+    <h3>📋 月度对账明细</h3>
+    <div style="overflow-x: auto;">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>月份</th>
+                    <th>水业公司（吨）</th>
+                    <th>系统冷水（吨）</th>
+                    <th>系统热水（吨）</th>
+                    <th>系统合计（吨）</th>
+                    <th>偏差（吨）</th>
+                    <th>偏差%</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in monthly_data %}
+                <tr class="status-{{ d.status }}">
+                    <td><strong>{{ d.month_label }}</strong></td>
+                    <td>
+                        {% if d.bill_usage is not none %}
+                            <strong style="color: var(--color-primary);">{{ "%.1f"|format(d.bill_usage) }}</strong>
+                        {% else %}
+                            <span class="text-muted">未录入</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ "%.1f"|format(d.cold_usage) }}</td>
+                    <td>{{ "%.1f"|format(d.hot_usage) }}</td>
+                    <td>{{ "%.1f"|format(d.system_total) }}</td>
+                    <td>
+                        {% if d.diff is not none %}
+                            <span class="{% if d.diff < 0 %}text-danger{% elif d.diff > 0 %}text-success{% endif %}" style="font-weight:700;">
+                                {% if d.diff > 0 %}+{% endif %}{{ "%.1f"|format(d.diff) }}
+                            </span>
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if d.diff_pct is not none %}
+                            <span class="{% if d.diff_pct < 0 %}text-danger{% elif d.diff_pct > 3 %}text-warning{% endif %}" style="font-weight:600;">
+                                {% if d.diff_pct > 0 %}+{% endif %}{{ "%.1f"|format(d.diff_pct) }}%
+                            </span>
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if d.status == 'normal' %}
+                            <span class="badge-status-normal">🟢 正常</span>
+                        {% elif d.status == 'warning' %}
+                            <span class="badge-status-warning">🟡 偏高</span>
+                        {% elif d.status == 'danger' %}
+                            <span class="badge-status-danger">🔴 偏低</span>
+                        {% elif d.status == 'missing' %}
+                            <span class="badge-status-missing">⚪ 未录入</span>
+                        {% else %}
+                            <span class="badge-status-missing">⚫ 系统缺失</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if d.bill_id %}
+                            <a href="{{ url_for('water.reconciliation_bill_input', edit=d.bill_id) }}" class="btn btn-sm btn-secondary">编辑</a>
+                            <form method="post" action="{{ url_for('water.reconciliation_bill_delete', bill_id=d.bill_id) }}" style="display:inline;" onsubmit="return confirm('确认删除 {{ d.month }} 的账单？')">
+                                <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                            </form>
+                        {% else %}
+                            <a href="{{ url_for('water.reconciliation_bill_input', month=d.month) }}" class="btn btn-sm btn-primary">录入</a>
+                        {% endif %}
+                        <button class="btn btn-sm btn-info" onclick="showMonthDetail('{{ d.month }}')">详情</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ===== 月份详情弹窗 ===== -->
+<div id="monthDetailModal" class="modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;">
+    <div class="modal-content" style="background:white;border-radius:var(--radius-md);max-width:600px;width:90%;padding:24px;max-height:90vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+            <h3 style="margin:0;" id="detailMonthTitle">月份详情</h3>
+            <button onclick="closeMonthDetail()" style="background:none;border:none;font-size:24px;cursor:pointer;">&times;</button>
+        </div>
+        <div id="monthDetailContent"></div>
+    </div>
+</div>
+
+<script>
+// ===== 月度对比图 =====
+(function() {
+    const ctx = document.getElementById('reconChart');
+    if (!ctx) return;
+    const data = {{ monthly_data | tojson }};
+    if (!data || data.length === 0) {
+        ctx.parentElement.innerHTML = '<div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);"><p>📊 暂无对账数据</p></div>';
+        return;
+    }
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: data.map(d => d.month_label),
+            datasets: [
+                {
+                    label: '水业公司',
+                    data: data.map(d => d.bill_usage),
+                    backgroundColor: 'rgba(59, 130, 246, 0.7)',
+                    borderColor: 'rgba(59, 130, 246, 1)',
+                    borderWidth: 1
+                },
+                {
+                    label: '系统合计',
+                    data: data.map(d => d.system_total),
+                    backgroundColor: 'rgba(34, 197, 94, 0.7)',
+                    borderColor: 'rgba(34, 197, 94, 1)',
+                    borderWidth: 1
+                },
+                {
+                    label: '偏差',
+                    data: data.map(d => d.diff),
+                    type: 'line',
+                    borderColor: 'rgba(239, 68, 68, 1)',
+                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 5,
+                    pointBackgroundColor: 'rgba(239, 68, 68, 1)'
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: { font: { size: 13 } }
+                }
+            },
+            scales: {
+                y: { beginAtZero: true, title: { display: true, text: '用水量 (吨)' } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+})();
+
+// ===== 月份详情 =====
+function showMonthDetail(month) {
+    const modal = document.getElementById('monthDetailModal');
+    const title = document.getElementById('detailMonthTitle');
+    const content = document.getElementById('monthDetailContent');
+    
+    title.textContent = month + ' 详细对账数据';
+    content.innerHTML = '<p style="font-size:18px;">加载中...</p>';
+    modal.style.display = 'flex';
+    
+    fetch('/water/reconciliation/api/month_detail/' + month)
+        .then(r => r.json())
+        .then(data => {
+            let html = `
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
+                    <div style="padding:12px;background:#eff6ff;border-radius:8px;">
+                        <div style="font-size:12px;color:#666;">水业公司</div>
+                        <div style="font-size:20px;font-weight:700;color:#3b82f6;">${data.bill_usage !== null ? data.bill_usage + ' 吨' : '未录入'}</div>
+                    </div>
+                    <div style="padding:12px;background:#ecfdf5;border-radius:8px;">
+                        <div style="font-size:12px;color:#666;">系统统计</div>
+                        <div style="font-size:20px;font-weight:700;color:#22c55e;">${data.system_total} 吨</div>
+                        <div style="font-size:12px;color:#999;">冷水 ${data.cold_total} · 热水 ${data.hot_total}</div>
+                    </div>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table class="data-table" style="font-size:13px;">
+                        <thead>
+                            <tr><th>房间</th><th>楼层</th><th>冷水（吨）</th><th>热水（吨）</th><th>合计（吨）</th></tr>
+                        </thead>
+                        <tbody>
+            `;
+            data.rooms.forEach(r => {
+                if (r.total > 0) {
+                    html += `<tr>
+                        <td><strong>${r.room_name}</strong></td>
+                        <td>${r.floor === 0 ? '公共' : r.floor + '层'}</td>
+                        <td>${r.cold_usage}</td>
+                        <td>${r.hot_usage}</td>
+                        <td style="font-weight:700;">${r.total}</td>
+                    </tr>`;
+                }
+            });
+            html += `</tbody></table></div>`;
+            content.innerHTML = html;
+        })
+        .catch(err => {
+            content.innerHTML = '<p style="color:red;">加载失败：' + err.message + '</p>';
+        });
+}
+
+function closeMonthDetail() {
+    document.getElementById('monthDetailModal').style.display = 'none';
+}
+
+// 点击外部关闭弹窗
+document.getElementById('monthDetailModal').addEventListener('click', function(e) {
+    if (e.target === this) closeMonthDetail();
+});
+</script>
+{% endblock %}
