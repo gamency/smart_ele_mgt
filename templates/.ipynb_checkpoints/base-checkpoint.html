@@ -123,7 +123,8 @@
     <a href="{{ url_for('tenancy.index') }}" class="{% if current_endpoint and current_endpoint.startswith('tenancy.') %}active{% endif %}">🏠 租约</a>
     
     <!-- 财务管理 -->
-    <a href="{{ url_for('financial.overview') }}" class="{% if current_endpoint and current_endpoint.startswith('financial.') %}active{% endif %}">💰 财务管理</a>
+    <!-- <a href="{{ url_for('financial.overview') }}" class="{% if current_endpoint and current_endpoint.startswith('financial.') %}active{% endif %}">💰 财务管理</a> -->
+    <a href="{{ url_for('billing.overview') }}" class="{% if current_endpoint and current_endpoint.startswith('billing.') %}active{% endif %}">💰 账务管理</a>
     
     <!-- 抄表记录（独立） -->
     <a href="{{ url_for('smart_meter.admin_records') }}" class="{% if current_endpoint == 'smart_meter.admin_records' %}active{% endif %}">📋 抄表记录</a>
