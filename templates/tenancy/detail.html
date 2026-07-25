@@ -1,79 +1,191 @@
 {% extends "base.html" %}
 
-{% block title %}租约详情{% endblock %}
+{% block title %}{{ room.name }} - 租约详情{% endblock %}
+
+{% block extra_head %}
+<style>
+    .tenancy-status {
+        padding: 4px 16px;
+        border-radius: 20px;
+        font-size: var(--text-sm);
+        font-weight: 600;
+    }
+    .tenancy-status.active { background: #dcfce7; color: #166534; }
+    .tenancy-status.ended { background: #e5e7eb; color: #4b5563; }
+    .tenancy-status.pending { background: #fef3c7; color: #92400e; }
+    
+    .history-item {
+        padding: 12px 16px;
+        border: 1px solid var(--border-light);
+        border-radius: var(--radius-md);
+        margin-bottom: 10px;
+        transition: all 0.2s;
+        background: white;
+    }
+    .history-item:hover {
+        border-color: var(--color-primary);
+        box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+    .history-item .tenant-name { font-weight: 600; font-size: var(--text-base); }
+    .history-item .tenant-period { color: var(--text-secondary); font-size: var(--text-sm); }
+    .history-item .tenant-rent { font-weight: 600; color: var(--color-primary); }
+    .badge-settled { background: #dcfce7; color: #166534; padding: 2px 12px; border-radius: 12px; font-size: 11px; }
+    .badge-unsettled { background: #fee2e2; color: #991b1b; padding: 2px 12px; border-radius: 12px; font-size: 11px; }
+    .badge-partial { background: #fef3c7; color: #92400e; padding: 2px 12px; border-radius: 12px; font-size: 11px; }
+    .history-stats { 
+        display: grid; 
+        grid-template-columns: repeat(3, 1fr); 
+        gap: 12px; 
+        margin: 16px 0; 
+        padding: 12px 16px;
+        background: var(--color-gray-50);
+        border-radius: var(--radius-md);
+    }
+    .history-stats .stat-item { text-align: center; }
+    .history-stats .stat-value { font-size: 20px; font-weight: 700; color: var(--color-primary); }
+    .history-stats .stat-label { font-size: 12px; color: var(--text-tertiary); }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="page-header">
-    <h1>📋 租约详情</h1>
-    <p class="subtitle">{{ tenancy.room.name }} - {{ tenancy.tenant_name or '未命名租客' }}</p>
+    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <h1 style="margin: 0;">📋 {{ room.name }} - 租约详情</h1>
+        <span class="tenancy-status {{ tenancy.status }}">
+            {% if tenancy.status == 'active' %}✅ 进行中
+            {% elif tenancy.status == 'ended' %}⏸️ 已结束
+            {% elif tenancy.status == 'pending' %}⏳ 待生效
+            {% endif %}
+        </span>
+    </div>
+    <p class="subtitle">{{ room.floor }}层 · {{ room.room_type }}</p>
 </div>
 
-<div class="stats-grid stats-grid-3">
-    <div class="stat-card card-primary">
-        <div class="card-title">月租金</div>
-        <div class="card-value">¥{{ "%.2f"|format(tenancy.monthly_rent) }}</div>
-    </div>
-    <div class="stat-card card-success">
-        <div class="card-title">押金</div>
-        <div class="card-value">¥{{ "%.2f"|format(tenancy.deposit or 0) }}</div>
-    </div>
-    <div class="stat-card card-warning">
-        <div class="card-title">状态</div>
-        <div class="card-value" style="font-size:20px;">
-            {% if tenancy.status == 'active' %}✅ 进行中
-            {% elif tenancy.status == 'ended' %}已结束
-            {% else %}⏳ 待生效{% endif %}
+<!-- ===== 当前租约信息 ===== -->
+<div class="card" style="border-left: 4px solid {% if tenancy.status == 'active' %}#22c55e{% elif tenancy.status == 'ended' %}#9ca3af{% else %}#f59e0b{% endif %};">
+    <h3>{% if tenancy.status == 'active' %}🟢 当前租约{% else %}📋 租约信息{% endif %}</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 12px;">
+        <div>
+            <div style="font-size: 12px; color: var(--text-tertiary);">租客</div>
+            <div style="font-size: 18px; font-weight: 600;">{{ tenancy.tenant_name or '未指定' }}</div>
+            <div style="font-size: 13px; color: var(--text-secondary);">{{ tenancy.tenant_phone or '' }}</div>
+        </div>
+        <div>
+            <div style="font-size: 12px; color: var(--text-tertiary);">租期</div>
+            <div style="font-size: 16px; font-weight: 600;">
+                {{ tenancy.start_date.strftime('%Y-%m-%d') }}
+                ~
+                {% if tenancy.end_date %}
+                    {{ tenancy.end_date.strftime('%Y-%m-%d') }}
+                {% else %}
+                    <span style="color: var(--color-primary);">进行中</span>
+                {% endif %}
+            </div>
+        </div>
+        <div>
+            <div style="font-size: 12px; color: var(--text-tertiary);">月租金</div>
+            <div style="font-size: 18px; font-weight: 600; color: var(--color-primary);">¥{{ "%.2f"|format(tenancy.monthly_rent) }}</div>
+        </div>
+        <div>
+            <div style="font-size: 12px; color: var(--text-tertiary);">押金</div>
+            <div style="font-size: 16px; font-weight: 600;">¥{{ "%.2f"|format(tenancy.deposit or 0) }}</div>
         </div>
     </div>
-</div>
-
-<div class="card">
-    <h3>📋 基本信息</h3>
-    <table class="data-table">
-        <tr><td style="width:120px;font-weight:600;">房间</td><td>{{ tenancy.room.name }}</td></tr>
-        <tr><td style="font-weight:600;">租客</td><td>{{ tenancy.tenant_name or '-' }}</td></tr>
-        <tr><td style="font-weight:600;">电话</td><td>{{ tenancy.tenant_phone or '-' }}</td></tr>
-        <tr><td style="font-weight:600;">租期</td><td>{{ tenancy.start_date.strftime('%Y-%m-%d') }} ~ {% if tenancy.end_date %}{{ tenancy.end_date.strftime('%Y-%m-%d') }}{% else %}进行中{% endif %}</td></tr>
-        <tr><td style="font-weight:600;">月租金</td><td>¥{{ "%.2f"|format(tenancy.monthly_rent) }}</td></tr>
-        <tr><td style="font-weight:600;">押金</td><td>¥{{ "%.2f"|format(tenancy.deposit or 0) }}</td></tr>
-        <tr><td style="font-weight:600;">出账模式</td><td>{{ '自然月' if tenancy.billing_mode == 'monthly' else '租期周期' }}</td></tr>
-        <tr><td style="font-weight:600;">备注</td><td>{{ tenancy.note or '-' }}</td></tr>
-    </table>
-</div>
-
-<div class="card">
-    <h3>📊 收租记录</h3>
-    <table class="data-table">
-        <thead>
-            <tr><th>周期</th><th>应收</th><th>实收</th><th>状态</th></tr>
-        </thead>
-        <tbody>
-            {% for bill in tenancy.rent_bills|sort(attribute='period_start', reverse=True) %}
-            <tr>
-                <td>{{ bill.period_start.strftime('%Y-%m-%d') }} ~ {{ bill.period_end.strftime('%Y-%m-%d') }}</td>
-                <td>¥{{ "%.2f"|format(bill.total_amount) }}</td>
-                <td>
-                    {% set paid = bill.payment_records|sum(attribute='amount') %}
-                    ¥{{ "%.2f"|format(paid) }}
-                </td>
-                <td>
-                    {% if bill.status == 'paid' %}<span class="badge badge-success">已收</span>
-                    {% elif bill.status == 'partial' %}<span class="badge badge-warning">部分</span>
-                    {% else %}<span class="badge badge-danger">未收</span>{% endif %}
-                </td>
-            </tr>
-            {% else %}
-            <tr><td colspan="4" style="text-align:center;color:#999;">暂无收租记录</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
-
-<div class="form-actions">
-    <a href="{{ url_for('tenancy.index') }}" class="btn btn-secondary">← 返回列表</a>
-    <a href="{{ url_for('tenancy.edit', tenancy_id=tenancy.id) }}" class="btn btn-primary">✏️ 编辑</a>
-    {% if tenancy.status == 'active' %}
-    <a href="{{ url_for('tenancy.end', tenancy_id=tenancy.id) }}" class="btn btn-warning" onclick="return confirm('确认终止该租约？')">终止租约</a>
+    {% if tenancy.note %}
+    <div style="margin-top: 12px; padding: 8px 12px; background: var(--color-gray-50); border-radius: var(--radius-sm); font-size: var(--text-sm); color: var(--text-secondary);">
+        📝 {{ tenancy.note }}
+    </div>
     {% endif %}
+    <div style="margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap;">
+        <a href="{{ url_for('tenancy.edit', tenancy_id=tenancy.id) }}" class="btn btn-secondary">✏️ 编辑</a>
+        {% if tenancy.status == 'active' %}
+        <a href="{{ url_for('tenancy.end', tenancy_id=tenancy.id) }}" class="btn btn-warning" onclick="return confirm('确认终止该租约？')">⏹️ 终止租约</a>
+        {% endif %}
+        <a href="{{ url_for('billing.tenancy_detail', tenancy_id=tenancy.id) }}" class="btn btn-primary">💰 查看账单</a>
+    </div>
+</div>
+
+<!-- ===== 历史租约统计 ===== -->
+<div class="history-stats">
+    <div class="stat-item">
+        <div class="stat-value">{{ all_tenancies|length }}</div>
+        <div class="stat-label">总租约次数</div>
+    </div>
+    <div class="stat-item">
+        <div class="stat-value">{{ all_tenancies|selectattr('status', 'equalto', 'ended')|list|length }}</div>
+        <div class="stat-label">已结束租约</div>
+    </div>
+    <div class="stat-item">
+        <div class="stat-value">{{ all_tenancies|selectattr('status', 'equalto', 'active')|list|length }}</div>
+        <div class="stat-label">进行中租约</div>
+    </div>
+</div>
+
+<!-- ===== 历史租约列表 ===== -->
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+        <h3 style="margin: 0;">📜 历史租约记录（共 {{ all_tenancies|length }} 次）</h3>
+        <span style="font-size: var(--text-sm); color: var(--text-tertiary);">按时间倒序排列</span>
+    </div>
+    
+    <div style="margin-top: 12px;">
+        {% for t in all_tenancies %}
+        <div class="history-item" style="{% if t.id == tenancy.id %}border-color: var(--color-primary); background: #f0f7ff;{% endif %}">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px;">
+                <div>
+                    <span class="tenant-name">{{ t.tenant_name or '未指定租客' }}</span>
+                    <span style="margin-left: 8px; font-size: 12px; color: var(--text-tertiary);">
+                        {% if t.id == tenancy.id %}⭐ 当前租约{% endif %}
+                    </span>
+                    <div class="tenant-period">
+                        {{ t.start_date.strftime('%Y-%m-%d') }} ~ 
+                        {% if t.end_date %}
+                            {{ t.end_date.strftime('%Y-%m-%d') }}
+                        {% else %}
+                            <span style="color: var(--color-primary);">进行中</span>
+                        {% endif %}
+                    </div>
+                    <div style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
+                        月租金：<span class="tenant-rent">¥{{ "%.2f"|format(t.monthly_rent) }}</span>
+                        {% if t.deposit %} · 押金：¥{{ "%.2f"|format(t.deposit) }}{% endif %}
+                    </div>
+                </div>
+                <div style="text-align: right;">
+                    <div>
+                        {% if t.status == 'active' %}
+                            <span class="tenancy-status active">✅ 进行中</span>
+                        {% elif t.status == 'ended' %}
+                            <span class="tenancy-status ended">⏸️ 已结束</span>
+                        {% elif t.status == 'pending' %}
+                            <span class="tenancy-status pending">⏳ 待生效</span>
+                        {% endif %}
+                    </div>
+                    <div style="margin-top: 4px; font-size: 13px; color: var(--text-secondary);">
+                        {% if t.bill_count > 0 %}
+                            {% if t.all_settled %}
+                                <span class="badge-settled">✅ {{ t.bill_count }} 笔账单已结清</span>
+                            {% elif t.balance > 0 %}
+                                <span class="badge-unsettled">⚠️ 余额 ¥{{ "%.2f"|format(t.balance) }}</span>
+                            {% else %}
+                                <span class="badge-partial">🟡 部分结清</span>
+                            {% endif %}
+                        {% else %}
+                            <span style="color: var(--text-tertiary); font-size: 12px;">暂无账单</span>
+                        {% endif %}
+                    </div>
+                    <div style="margin-top: 4px;">
+                        <a href="{{ url_for('billing.tenancy_detail', tenancy_id=t.id) }}" class="btn btn-sm btn-primary">💰 账单</a>
+                        <a href="{{ url_for('tenancy.detail', tenancy_id=t.id) }}" class="btn btn-sm btn-secondary">详情</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- ===== 返回按钮 ===== -->
+<div style="margin-top: 16px;">
+    <a href="{{ url_for('tenancy.index') }}" class="btn btn-secondary">← 返回租约列表</a>
 </div>
 {% endblock %}

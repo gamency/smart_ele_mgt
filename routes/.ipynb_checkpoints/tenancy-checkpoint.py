@@ -130,6 +130,17 @@ def index():
     # sorted_floors = sorted(floors.items(), key=lambda x: x[0])
     sorted_floors = sorted(floors.items(), key=lambda x: x[0] if x[0] != 999 else 9999)
 
+    # ===== 历史租客统计 =====
+    # 统计该房间曾经有过多少租客（去重）
+    all_tenancy_rooms = db.session.query(TenancyRecord.room_id).distinct().all()
+    total_tenants_history = TenancyRecord.query.filter(TenancyRecord.status == 'ended').count()
+    
+    # 统计每个房间的历史租客数（用于列表显示）
+    room_tenant_history = {}
+    for room in all_rooms:
+        count = TenancyRecord.query.filter_by(room_id=room.id).count()
+        room_tenant_history[room.id] = count
+
     return render_template('tenancy/index.html',
                          total_rooms=total_rooms,
                          rented_count=rented_count,
@@ -144,6 +155,7 @@ def index():
                          status_filter=status_filter,
                          view_mode=view_mode,
                          sorted_floors=sorted_floors,
+                         total_tenants_history=total_tenants_history,
                          now=datetime.now())
 
 
@@ -223,8 +235,32 @@ def store():
 # ========== 租约详情 ==========
 @bp.route('/<int:tenancy_id>')
 def detail(tenancy_id):
-    tenancy = TenancyRecord.query.get_or_404(tenancy_id)
-    return render_template('tenancy/detail.html', tenancy=tenancy)
+    """租约详情 - 包含历史租约"""
+    current_tenancy = TenancyRecord.query.get_or_404(tenancy_id)
+    room = current_tenancy.room
+    
+    # 获取该房间的所有租约（按时间倒序）
+    all_tenancies = TenancyRecord.query.filter_by(room_id=room.id).order_by(
+        TenancyRecord.start_date.desc()
+    ).all()
+    
+    # 为每个租约补充账单统计
+    for t in all_tenancies:
+        bills = RentBill.query.filter_by(tenancy_id=t.id).all()
+        t.bill_count = len(bills)
+        t.total_receivable = sum(b.total_amount for b in bills)
+        t.total_paid = sum(p.amount for p in PaymentRecord.query.filter_by(tenancy_id=t.id).all())
+        t.balance = t.total_receivable - t.total_paid
+        
+        # 判断账单是否全部结清
+        unpaid_bills = [b for b in bills if b.status in ['pending', 'partial']]
+        t.all_settled = len(unpaid_bills) == 0
+    
+    return render_template('tenancy/detail.html',
+                         tenancy=current_tenancy,
+                         room=room,
+                         all_tenancies=all_tenancies,
+                         now=datetime.now())
 
 
 # ========== 编辑租约页面 ==========

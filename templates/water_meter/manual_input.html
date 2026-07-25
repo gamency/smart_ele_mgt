@@ -15,12 +15,10 @@
         border: 1px solid var(--border-light);
         flex-wrap: wrap;
     }
-    .date-nav .btn-group {
-        display: flex;
-        gap: 4px;
-    }
-    .date-nav .btn-group .btn-sm {
-        padding: 4px 12px;
+    .date-nav input[type="date"] {
+        padding: 6px 10px;
+        border: 1px solid var(--border-medium);
+        border-radius: 4px;
         font-size: var(--text-sm);
     }
     .btn-quick {
@@ -38,11 +36,6 @@
         color: white;
         border-color: var(--color-primary);
     }
-    .btn-quick.active {
-        background: var(--color-primary);
-        color: white;
-        border-color: var(--color-primary);
-    }
     .water-table input[type="number"] {
         width: 80px;
         padding: 4px 6px;
@@ -54,9 +47,6 @@
         border-color: var(--color-primary);
         outline: none;
     }
-    .water-table td {
-        vertical-align: middle;
-    }
     .cold-badge { color: #3b82f6; font-weight: 600; }
     .hot-badge { color: #ef4444; font-weight: 600; }
 </style>
@@ -65,15 +55,15 @@
 {% block content %}
 <div class="page-header">
     <h1>✏️ 手动录入水表读数</h1>
-    <p class="subtitle">所有房间统一录入，支持冷水和热水</p>
+    <p class="subtitle">所有房间统一录入，支持冷水和热水（支持录入 0）</p>
 </div>
 
-<!-- ===== 日期导航 ===== -->
+<!-- ===== 日期导航（自动提交） ===== -->
 <div class="date-nav">
-    <form method="get" action="{{ url_for('water_meter.manual_input') }}" style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+    <form method="get" action="{{ url_for('water_meter.manual_input') }}" style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;" id="dateForm">
         <label style="font-weight: 500; color: var(--text-secondary);">📅 日期：</label>
-        <input type="date" name="date" value="{{ reading_date.strftime('%Y-%m-%d') }}" style="padding: 6px 10px; border: 1px solid var(--border-medium); border-radius: 4px;">
-        <button type="submit" class="btn btn-primary" style="padding: 4px 16px;">切换</button>
+        <input type="date" name="date" value="{{ reading_date.strftime('%Y-%m-%d') }}" onchange="document.getElementById('dateForm').submit();">
+        <noscript><button type="submit" class="btn btn-primary" style="padding: 4px 16px;">切换</button></noscript>
     </form>
     
     <div style="display: flex; gap: 4px; align-items: center;">
@@ -84,7 +74,7 @@
     </div>
     
     <span style="font-size: var(--text-sm); color: var(--text-tertiary); margin-left: auto;">
-        💡 提示：月初和月底是常规抄表时间
+        💡 选择日期后自动刷新
     </span>
 </div>
 
@@ -103,7 +93,7 @@ function setDate(type) {
                     String(date.getMonth() + 1).padStart(2, '0') + '-' + 
                     String(date.getDate()).padStart(2, '0');
     document.querySelector('input[name="date"]').value = dateStr;
-    document.querySelector('.date-nav form').submit();
+    document.getElementById('dateForm').submit();
 }
 </script>
 
@@ -139,13 +129,15 @@ function setDate(type) {
                         <td><strong>{{ room.name }}</strong></td>
                         <td><span style="font-size:12px; padding:2px 10px; border-radius:12px; background:var(--color-gray-100);">{{ room.room_type }}</span></td>
                         <td>
+                            {% set cold_val = existing_readings[room.id]['cold'] if existing_readings.get(room.id) and existing_readings[room.id]['cold'] is not none else '' %}
                             <input type="number" name="reading_{{ room.id }}_cold" 
-                                   value="{{ existing_readings[room.id]['cold'] if existing_readings.get(room.id) and existing_readings[room.id]['cold'] is not none else '' }}"
+                                   value="{{ cold_val }}"
                                    step="0.01" placeholder="冷水读数">
                         </td>
                         <td>
+                            {% set hot_val = existing_readings[room.id]['hot'] if existing_readings.get(room.id) and existing_readings[room.id]['hot'] is not none else '' %}
                             <input type="number" name="reading_{{ room.id }}_hot" 
-                                   value="{{ existing_readings[room.id]['hot'] if existing_readings.get(room.id) and existing_readings[room.id]['hot'] is not none else '' }}"
+                                   value="{{ hot_val }}"
                                    step="0.01" placeholder="热水读数">
                         </td>
                         <td>
@@ -180,7 +172,6 @@ function setDate(type) {
 </form>
 
 <script>
-// 自动计算合计
 document.querySelectorAll('input[type="number"]').forEach(input => {
     input.addEventListener('input', function() {
         let coldTotal = 0;
@@ -196,7 +187,6 @@ document.querySelectorAll('input[type="number"]').forEach(input => {
         document.getElementById('coldTotal').textContent = coldTotal.toFixed(2);
         document.getElementById('hotTotal').textContent = hotTotal.toFixed(2);
     });
-    // 触发一次计算
     input.dispatchEvent(new Event('input'));
 });
 </script>
