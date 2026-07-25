@@ -1,5 +1,5 @@
 # routes/setup.py
-from flask import Blueprint, render_template, request, redirect, url_for, flash, session
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session, jsonify
 from models import db, Room, MeterPoint, SystemConfig, MeterReading, DailyStat, TenancyRecord, RentBill, PaymentRecord
 from datetime import date, datetime
 
