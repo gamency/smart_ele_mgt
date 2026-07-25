@@ -261,6 +261,8 @@ class PublicExpense(db.Model):
     note = db.Column(db.String(200))
     created_at = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+    is_shareable = db.Column(db.Boolean, default=False)  # 是否参与分摊
+
 
 class RepairExpense(db.Model):
     __tablename__ = 'repair_expenses'

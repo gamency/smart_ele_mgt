@@ -398,11 +398,11 @@ def generate():
         today = datetime.now().date()
         year = today.year
         month = today.month
-    
+
     from utils.billing import generate_bills_for_month
-    count = generate_bills_for_month(year, month)
-    
-    flash(f'已生成 {count} 条账单（{year}-{month:02d}）', 'success')
+    new_count, updated_count = generate_bills_for_month(year, month, force_update=True)
+
+    flash(f'账单已处理（{year}-{month:02d}）：新增 {new_count} 条，更新 {updated_count} 条', 'success')
     return redirect(url_for('billing.overview', year=year, month=month))
 
 

@@ -50,12 +50,23 @@ def get_public_share(room_id, start_date, end_date):
     if active_tenants == 0:
         return 0
 
-    # 获取可分摊的公共支出
-    shareable_expenses = PublicExpense.query.filter(
-        PublicExpense.expense_date >= start_date,
-        PublicExpense.expense_date <= end_date,
-        PublicExpense.is_shareable == True
-    ).all()
+    # 检查 is_shareable 字段是否存在（兼容处理）
+    from sqlalchemy import inspect
+    inspector = inspect(db.engine)
+    has_is_shareable = 'is_shareable' in [c['name'] for c in inspector.get_columns('public_expenses')]
+
+    if has_is_shareable:
+        shareable_expenses = PublicExpense.query.filter(
+            PublicExpense.expense_date >= start_date,
+            PublicExpense.expense_date <= end_date,
+            PublicExpense.is_shareable == True
+        ).all()
+    else:
+        # 字段不存在，所有公共支出参与分摊
+        shareable_expenses = PublicExpense.query.filter(
+            PublicExpense.expense_date >= start_date,
+            PublicExpense.expense_date <= end_date
+        ).all()
 
     total_expense = sum(e.amount for e in shareable_expenses)
     return round(total_expense / active_tenants, 2)
@@ -75,15 +86,22 @@ def calculate_rent_prorated(tenancy, start_date, end_date):
     return round(tenancy.monthly_rent * days_lived / total_days, 2)
 
 
-def generate_bill_for_tenancy(tenancy, year, month):
-    """为单个租约生成指定自然月的账单"""
+def generate_bill_for_tenancy(tenancy, year, month, force_update=False):
+    """
+    为单个租约生成或更新指定自然月的账单
+
+    Args:
+        tenancy: 租约对象
+        year: 年份
+        month: 月份
+        force_update: 如果账单已存在，是否强制更新（默认False，设为True则重新计算）
+    """
+    # 检查是否已存在该月账单
     existing = RentBill.query.filter_by(
         room_id=tenancy.room_id,
         tenancy_id=tenancy.id,
         bill_month=f"{year}-{month:02d}"
     ).first()
-    if existing:
-        return existing
 
     start_date = datetime(year, month, 1).date()
     if month == 12:
@@ -91,6 +109,7 @@ def generate_bill_for_tenancy(tenancy, year, month):
     else:
         end_date = datetime(year, month + 1, 1).date() - timedelta(days=1)
 
+    # 检查租约是否覆盖该月份
     if tenancy.end_date and tenancy.end_date < start_date:
         return None
     if tenancy.start_date > end_date:
@@ -98,6 +117,7 @@ def generate_bill_for_tenancy(tenancy, year, month):
 
     room = tenancy.room
 
+    # ===== 计算各项费用 =====
     rent_amount = calculate_rent_prorated(tenancy, start_date, end_date)
 
     electricity_usage = get_room_electricity(room.id, start_date, end_date)
@@ -116,27 +136,49 @@ def generate_bill_for_tenancy(tenancy, year, month):
     total_amount = round(rent_amount + electricity_amount_cost + cold_water_amount_cost +
                          hot_water_amount_cost + public_share_amount, 2)
 
-    bill = RentBill(
-        room_id=tenancy.room_id,
-        tenancy_id=tenancy.id,
-        bill_month=f"{year}-{month:02d}",
-        period_start=start_date,
-        period_end=end_date,
-        rent_amount=rent_amount,
-        electricity_amount=electricity_amount_cost,
-        cold_water_amount=cold_water_amount_cost,
-        hot_water_amount=hot_water_amount_cost,
-        public_share_amount=public_share_amount,
-        other_amount=0,
-        total_amount=total_amount,
-        status='pending'
-    )
-    db.session.add(bill)
-    return bill
+    if existing:
+        # ===== 关键修复：账单已存在，更新而不是跳过 =====
+        if force_update or existing.electricity_amount == 0:
+            # 只有强制更新或电费为0时才更新
+            existing.rent_amount = rent_amount
+            existing.electricity_amount = electricity_amount_cost
+            existing.cold_water_amount = cold_water_amount_cost
+            existing.hot_water_amount = hot_water_amount_cost
+            existing.public_share_amount = public_share_amount
+            existing.total_amount = total_amount
+            existing.updated_at = datetime.now()
+            db.session.commit()
+        return existing
+    else:
+        # 创建新账单
+        bill = RentBill(
+            room_id=tenancy.room_id,
+            tenancy_id=tenancy.id,
+            bill_month=f"{year}-{month:02d}",
+            period_start=start_date,
+            period_end=end_date,
+            rent_amount=rent_amount,
+            electricity_amount=electricity_amount_cost,
+            cold_water_amount=cold_water_amount_cost,
+            hot_water_amount=hot_water_amount_cost,
+            public_share_amount=public_share_amount,
+            other_amount=0,
+            total_amount=total_amount,
+            status='pending'
+        )
+        db.session.add(bill)
+        return bill
 
 
-def generate_bills_for_month(year, month):
-    """为所有活跃租约生成指定月份的账单"""
+def generate_bills_for_month(year, month, force_update=True):
+    """
+    为所有活跃租约生成或更新指定月份的账单
+
+    Args:
+        year: 年份
+        month: 月份
+        force_update: 是否强制更新已存在的账单（默认True）
+    """
     start_date = datetime(year, month, 1).date()
     if month == 12:
         end_date = datetime(year + 1, 1, 1).date() - timedelta(days=1)
@@ -153,9 +195,13 @@ def generate_bills_for_month(year, month):
     ).all()
 
     count = 0
+    updated_count = 0
     for tenancy in tenancies:
-        bill = generate_bill_for_tenancy(tenancy, year, month)
+        bill = generate_bill_for_tenancy(tenancy, year, month, force_update=force_update)
         if bill:
-            count += 1
+            if bill.id and bill.updated_at:  # 已存在并更新
+                updated_count += 1
+            elif bill.id:  # 新创建
+                count += 1
     db.session.commit()
-    return count
+    return count, updated_count
