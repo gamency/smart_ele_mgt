@@ -94,11 +94,11 @@ def save_readings():
         if reading_value < 0:
             flash(f'房间 {room_id} 读数不能为负数，请重新输入', 'danger')
             return redirect(url_for('entry.index', date=reading_date.strftime('%Y-%m-%d')))
-        if reading_value > 10000:
-            if not session.get('confirmed_high_value'):
-                flash(f'房间 {room_id} 读数 {reading_value} 超过 10000 度，请确认后重新提交', 'warning')
-                session['confirmed_high_value'] = True
-                return redirect(url_for('entry.index', date=reading_date.strftime('%Y-%m-%d')))
+        # if reading_value > 10000:
+        #     if not session.get('confirmed_high_value'):
+        #         flash(f'房间 {room_id} 读数 {reading_value} 超过 10000 度，请确认后重新提交', 'warning')
+        #         session['confirmed_high_value'] = True
+        #         return redirect(url_for('entry.index', date=reading_date.strftime('%Y-%m-%d')))
 
         submitted_readings.append({
             'room_id': room_id,

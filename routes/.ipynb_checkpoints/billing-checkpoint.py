@@ -394,15 +394,22 @@ def generate():
     """手动触发生成账单"""
     year = request.form.get('year', type=int)
     month = request.form.get('month', type=int)
-    if not year or not month:
-        today = datetime.now().date()
-        year = today.year
-        month = today.month
-
+    
     from utils.billing import generate_bills_for_month
-    new_count, updated_count = generate_bills_for_month(year, month, force_update=True)
-
-    flash(f'账单已处理（{year}-{month:02d}）：新增 {new_count} 条，更新 {updated_count} 条', 'success')
+    # 对于自然月模式传入 year, month，按租期模式不传
+    if year and month:
+        new_count, updated_count = generate_bills_for_month(year, month, force_update=True)
+        flash(f'账单已处理（{year}-{month:02d}）：新增 {new_count} 条，更新 {updated_count} 条', 'success')
+    else:
+        # 如果只传了 month 没传 year，使用当前年份
+        if month and not year:
+            year = datetime.now().year
+            new_count, updated_count = generate_bills_for_month(year, month, force_update=True)
+            flash(f'账单已处理（{year}-{month:02d}）：新增 {new_count} 条，更新 {updated_count} 条', 'success')
+        else:
+            # 生成所有租约的当前周期账单（包括按租期）
+            new_count, updated_count = generate_bills_for_month(force_update=True)
+            flash(f'账单已处理：新增 {new_count} 条，更新 {updated_count} 条', 'success')
     return redirect(url_for('billing.overview', year=year, month=month))
 
 

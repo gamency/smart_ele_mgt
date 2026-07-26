@@ -255,7 +255,7 @@
         <table class="data-table">
             <thead>
                 <tr>
-                    <th style="min-width:80px;">期间</th>
+                    <th style="min-width:80px;">账单期间</th>
                     <th style="min-width:80px;">房间</th>
                     <th style="min-width:80px;">租客</th>
                     <th style="min-width:90px;">应收</th>
@@ -268,7 +268,15 @@
             <tbody>
                 {% for bill in bills %}
                 <tr class="bill-row" onclick="showBillDetail({{ bill.id }})">
-                    <td>{{ bill.period_start.strftime('%m/%d') }}~{{ bill.period_end.strftime('%m/%d') }}</td>
+                    <td>
+                        {{ bill.bill_month }}
+                        {% if bill.bill_month|length > 7 %}
+                            <span style="font-size:10px;color:var(--color-primary);display:block;">📋 按租期</span>
+                        {% endif %}
+                    </td>
+                    <!-- <td><strong>{{ bill.room.name }}</strong></td> -->
+                    <!-- <td>{{ bill.tenancy.tenant_name if bill.tenancy else '-' }}</td> -->
+                    <!-- <td>{{ bill.period_start.strftime('%m/%d') }}~{{ bill.period_end.strftime('%m/%d') }}</td> -->
                     <td><strong>{{ bill.room.name }}</strong></td>
                     <td>{{ bill.tenancy.tenant_name if bill.tenancy else '-' }}</td>
                     <td style="font-weight:600;">¥{{ "%.2f"|format(bill.total_amount) }}</td>
