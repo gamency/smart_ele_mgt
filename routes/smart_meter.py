@@ -4,7 +4,7 @@ from models import db, Room, MeterReading, SystemConfig, SmartSyncLog, Meter
 from utils.meter_processor import normalize_reading, normalize_reading_by_type, validate_reading
 from utils.ocr_client import scan_meter_image
 import uuid, os, base64
-from datetime import datetime
+from datetime import datetime, timedelta, date
 import threading
 import time
 import sys
