@@ -272,7 +272,8 @@ def overview():
         bill.paid_amount = sum(p.amount for p in payments)
         bill.balance = bill.total_amount - bill.paid_amount
         bill.is_overdue = bill.period_end < today and bill.status in ['pending', 'partial']
-        if '-' in bill.bill_month and bill.bill_month.count('-') == 2:
+        # if '-' in bill.bill_month and bill.bill_month.count('-') == 2:
+        if '~' in bill.bill_month:
             bill.bill_type = 'term'
         else:
             bill.bill_type = 'monthly'
@@ -418,7 +419,8 @@ def api_bill_detail(bill_id):
         'period_start': bill.period_start.strftime('%Y-%m-%d'),
         'period_end': bill.period_end.strftime('%Y-%m-%d'),
         'bill_month': bill.bill_month,
-        'bill_type': '按租期' if '-' in bill.bill_month and bill.bill_month.count('-') == 2 else '自然月',
+        # 修复：按租期账单包含 ~ 符号
+        'bill_type': '按租期' if '~' in bill.bill_month else '自然月',
         'rent_amount': bill.rent_amount,
         'electricity_amount': bill.electricity_amount,
         'cold_water_amount': bill.cold_water_amount,

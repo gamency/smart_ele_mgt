@@ -23,29 +23,6 @@
         color: white; 
         border-color: var(--color-primary);
     }
-    .module-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: 16px;
-        margin: 16px 0;
-    }
-    .module-card {
-        background: white;
-        border-radius: var(--radius-md);
-        padding: 16px 20px;
-        border: 1px solid var(--border-light);
-        text-align: center;
-        transition: all 0.2s;
-        text-decoration: none;
-        color: var(--text-primary);
-    }
-    .module-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-    }
-    .module-card .icon { font-size: 28px; display: block; margin-bottom: 4px; }
-    .module-card .value { font-size: 24px; font-weight: 700; }
-    .module-card .label { font-size: var(--text-sm); color: var(--text-tertiary); }
     .filter-section {
         background: white;
         border-radius: var(--radius-md);
@@ -70,6 +47,58 @@
     }
     .btn-filter:hover { background: var(--color-gray-100); }
     .btn-filter.active:hover { background: var(--color-primary-dark, #2563eb); }
+    .module-grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin: 16px 0;
+    }
+    @media (max-width: 768px) {
+        .module-grid-4 { grid-template-columns: repeat(2, 1fr); }
+    }
+    .module-card {
+        background: white;
+        border-radius: var(--radius-md);
+        padding: 16px 20px;
+        border: 1px solid var(--border-light);
+        text-align: center;
+        transition: all 0.2s;
+        text-decoration: none;
+        color: var(--text-primary);
+    }
+    .module-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        border-color: var(--color-primary);
+    }
+    .module-card .icon { font-size: 28px; display: block; margin-bottom: 4px; }
+    .module-card .value { font-size: 24px; font-weight: 700; }
+    .module-card .label { font-size: var(--text-sm); color: var(--text-tertiary); }
+    .chart-legend {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+    }
+    .chart-legend .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: var(--text-sm);
+        color: var(--text-secondary);
+    }
+    .chart-legend .dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+    .badge-warning { background: #fef3c7; color: #92400e; padding: 2px 10px; border-radius: 12px; font-size: 11px; }
+    .badge-success { background: #dcfce7; color: #166534; padding: 2px 10px; border-radius: 12px; font-size: 11px; }
+    .badge-danger { background: #fee2e2; color: #991b1b; padding: 2px 10px; border-radius: 12px; font-size: 11px; }
+    .text-danger { color: #dc2626; }
+    .text-success { color: #16a34a; }
+    .text-warning { color: #d97706; }
 </style>
 {% endblock %}
 
@@ -79,90 +108,17 @@
     <p class="subtitle">{{ now.strftime('%Y年%m月%d日') }} 整栋楼运营概览</p>
 </div>
 
-<!-- 快速导航 -->
+<!-- ===== 快速导航 ===== -->
 <div class="quick-actions">
     <a href="{{ url_for('entry.index') }}">📝 抄表录入</a>
     <a href="{{ url_for('smart_meter.photo') }}">📷 智能抄表</a>
     <a href="{{ url_for('tenancy.create') }}">➕ 新增租约</a>
-    <a href="{{ url_for('billing.generate') }}">📊 生成账单</a>
+    <a href="{{ url_for('billing.overview') }}">📊 账务管理</a>
     <a href="{{ url_for('water_meter.smart_photo') }}">💧 水表抄表</a>
     <a href="{{ url_for('expenses.public_index') }}">📋 公共支出</a>
-    <a href="{{ url_for('financial.index') }}">📊 财务对账</a>
 </div>
 
-<!-- 核心指标 -->
-<div class="stats-grid stats-grid-4">
-    <div class="stat-card card-primary">
-        <div class="card-header"><span class="card-title">📊 本月应收</span></div>
-        <div class="card-value">¥{{ total_receivable|round(2) }}</div>
-        <div class="card-desc">房租 + 水电费</div>
-    </div>
-    <div class="stat-card card-success">
-        <div class="card-header"><span class="card-title">💰 本月实收</span></div>
-        <div class="card-value">¥{{ total_received|round(2) }}</div>
-        <div class="card-desc">已到账金额</div>
-    </div>
-    <div class="stat-card {% if net_income >= 0 %}card-success{% else %}card-danger{% endif %}">
-        <div class="card-header"><span class="card-title">📈 本月净收益</span></div>
-        <div class="card-value">¥{{ net_income|round(2) }}</div>
-        <div class="card-desc">实收 - 支出</div>
-    </div>
-    <div class="stat-card {% if overdue_bills > 0 %}card-danger{% else %}card-success{% endif %}">
-        <div class="card-header"><span class="card-title">🔔 逾期提醒</span></div>
-        <div class="card-value">{{ overdue_bills }}</div>
-        <div class="card-desc">{% if overdue_bills > 0 %}有 {{ overdue_bills }} 笔逾期{% else %}全部结清 ✅{% endif %}</div>
-    </div>
-</div>
-
-<!-- 模块卡片 -->
-<div class="module-grid">
-    <a href="{{ url_for('main.index') }}" class="module-card">
-        <span class="icon">⚡</span>
-        <div class="value">{{ total_electric_usage|round(1) }}</div>
-        <div class="label">本月用电（度）</div>
-    </a>
-    <a href="{{ url_for('water_meter.index') }}" class="module-card">
-        <span class="icon">💧</span>
-        <div class="value">{{ total_water_usage|round(1) }}</div>
-        <div class="label">本月用水（吨）</div>
-    </a>
-    <a href="{{ url_for('tenancy.index') }}" class="module-card">
-        <span class="icon">🏠</span>
-        <div class="value">{{ active_tenancies }}</div>
-        <div class="label">活跃租约 / {{ total_rooms }} 间</div>
-    </a>
-    <a href="{{ url_for('expenses.public_index') }}" class="module-card">
-        <span class="icon">📋</span>
-        <div class="value">¥{{ total_expense|round(2) }}</div>
-        <div class="label">本月支出</div>
-    </a>
-    <a href="{{ url_for('financial.index') }}" class="module-card">
-        <span class="icon">📊</span>
-        <div class="value">¥{{ (total_receivable - total_received)|round(2) }}</div>
-        <div class="label">本月缺口</div>
-    </a>
-    <a href="{{ url_for('billing.index') }}" class="module-card">
-        <span class="icon">📋</span>
-        <div class="value">{{ bills_count or 0 }}</div>
-        <div class="label">本月账单</div>
-    </a>
-</div>
-
-<!-- 异常提醒 -->
-{% if overdue_bills > 0 or (total_receivable - total_received) > 100 %}
-<div class="alert alert-warning" style="margin-bottom:16px;">
-    <strong>⚠️ 需要关注</strong>
-    {% if overdue_bills > 0 %}
-        · {{ overdue_bills }} 笔账单逾期未收
-    {% endif %}
-    {% if (total_receivable - total_received) > 100 %}
-        · 本月缺口 ¥{{ (total_receivable - total_received)|round(2) }}
-    {% endif %}
-    <a href="{{ url_for('financial.index') }}" style="margin-left:12px;">查看详情 →</a>
-</div>
-{% endif %}
-
-<!-- ===== 原有电费内容（完全保留） ===== -->
+<!-- ===== 时间筛选器 ===== -->
 <div class="filter-section">
     <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
         <div style="display: flex; align-items: center; gap: 8px;">
@@ -188,6 +144,14 @@
             <form method="get" action="{{ url_for('main.index') }}" style="display: contents;">
                 <input type="hidden" name="period" value="last_month">
                 <button type="submit" class="btn-filter {% if period == 'last_month' %}active{% endif %}">上月</button>
+            </form>
+            <form method="get" action="{{ url_for('main.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="half_year">
+                <button type="submit" class="btn-filter {% if period == 'half_year' %}active{% endif %}">半年</button>
+            </form>
+            <form method="get" action="{{ url_for('main.index') }}" style="display: contents;">
+                <input type="hidden" name="period" value="year_to_date">
+                <button type="submit" class="btn-filter {% if period == 'year_to_date' %}active{% endif %}">至今</button>
             </form>
             <span style="color: var(--text-tertiary); font-size: var(--text-xs); padding: 0 2px;">|</span>
             <form method="get" action="{{ url_for('main.index') }}" id="customForm" style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
@@ -236,7 +200,69 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<!-- 原有用电统计卡片 -->
+<!-- ===== 第一行统计卡片（4个） ===== -->
+<div class="stats-grid stats-grid-4">
+    <div class="stat-card card-primary">
+        <div class="card-header"><span class="card-title">📊 应收</span></div>
+        <div class="card-value">¥{{ "%.2f"|format(total_receivable) }}</div>
+        <div class="card-desc">{{ bills_count }} 笔账单</div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-header"><span class="card-title">💰 已收</span></div>
+        <div class="card-value">¥{{ "%.2f"|format(total_received) }}</div>
+        <div class="card-desc">已到账金额</div>
+    </div>
+    <div class="stat-card card-warning">
+        <div class="card-header"><span class="card-title">📋 支出（外部账单）</span></div>
+        <div class="card-value">¥{{ "%.2f"|format(total_expense) }}</div>
+        <div class="card-desc">供电局 + 水业公司</div>
+    </div>
+    <div class="stat-card {% if overdue_bills > 0 %}card-danger{% else %}card-success{% endif %}">
+        <div class="card-header"><span class="card-title">🔔 逾期</span></div>
+        <div class="card-value">{{ overdue_bills }}</div>
+        <div class="card-desc">{% if overdue_bills > 0 %}有 {{ overdue_bills }} 笔逾期{% else %}全部结清 ✅{% endif %}</div>
+    </div>
+</div>
+
+<!-- ===== 第二行小卡片（4个） ===== -->
+<div class="module-grid-4">
+    <a href="{{ url_for('main.floor_stats', period='custom', start=start, end=end) }}" class="module-card">
+        <span class="icon">⚡</span>
+        <div class="value">{{ total_electric_usage|round(1) }}</div>
+        <div class="label">用电（度）</div>
+    </a>
+    <a href="{{ url_for('water.index') }}" class="module-card">
+        <span class="icon">💧</span>
+        <div class="value">{{ total_water_usage|round(1) }}</div>
+        <div class="label">用水（吨）</div>
+    </a>
+    <a href="{{ url_for('tenancy.index') }}" class="module-card">
+        <span class="icon">🏠</span>
+        <div class="value">{{ active_tenancies }}</div>
+        <div class="label">活跃租约 / {{ total_rooms }} 间</div>
+    </a>
+    <a href="{{ url_for('billing.overview', period='month') }}" class="module-card">
+        <span class="icon">📋</span>
+        <div class="value">{{ bills_count or 0 }}</div>
+        <div class="label">本月账单</div>
+    </a>
+</div>
+
+<!-- ===== 异常提醒 ===== -->
+{% if overdue_bills > 0 or (total_receivable - total_received) > 100 %}
+<div class="alert alert-warning" style="margin-bottom:16px;">
+    <strong>⚠️ 需要关注</strong>
+    {% if overdue_bills > 0 %}
+        · {{ overdue_bills }} 笔账单逾期未收
+    {% endif %}
+    {% if (total_receivable - total_received) > 100 %}
+        · 本月缺口 ¥{{ (total_receivable - total_received)|round(2) }}
+    {% endif %}
+    <a href="{{ url_for('financial.index') }}" style="margin-left:12px;">查看详情 →</a>
+</div>
+{% endif %}
+
+<!-- ===== 电费三卡片 ===== -->
 <div class="stats-grid stats-grid-3">
     <div class="stat-card card-primary">
         <div class="card-header">
@@ -262,7 +288,7 @@ document.addEventListener('DOMContentLoaded', function() {
         </div>
         <div class="card-value">
             {% if total_cross is not none %}
-                ¥{{ total_cost }}
+                ¥{{ "%.2f"|format(total_cost) }}
             {% else %}
                 <span style="font-size: var(--text-base); color: rgba(255,255,255,0.7);">— 无法计算</span>
             {% endif %}
@@ -308,7 +334,7 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
 </div>
 
-<!-- 用电支出概览 -->
+<!-- ===== 用电支出概览 ===== -->
 <div class="card" style="padding: 0; overflow: hidden; border-color: var(--border-medium);">
     <div style="padding: 16px 24px; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); color: white; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
         <div>
@@ -320,6 +346,7 @@ document.addEventListener('DOMContentLoaded', function() {
         </div>
     </div>
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0;">
+        <!-- 房东承担 -->
         <div style="padding: 20px 24px; background: #faf5ff; border-right: 1px solid var(--border-light); display: flex; flex-direction: column;">
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
                 <span style="font-size: 24px;">🏡</span>
@@ -344,9 +371,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     </span>
                 </span>
                 {% if landlord_all_status == 'up' and landlord_all_pct > 10 %}
-                    <span class="badge badge-warning" style="font-size: var(--text-xs);">⚠️ 上涨较快，建议关注</span>
+                    <span class="badge-warning" style="font-size: var(--text-xs);">⚠️ 上涨较快，建议关注</span>
                 {% elif landlord_all_status == 'down' and landlord_all_pct > 10 %}
-                    <span class="badge badge-success" style="font-size: var(--text-xs);">✅ 下降明显，节能有效</span>
+                    <span class="badge-success" style="font-size: var(--text-xs);">✅ 下降明显，节能有效</span>
                 {% endif %}
             </div>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-light);">
@@ -374,6 +401,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 </div>
             </div>
         </div>
+        <!-- 租户承担 -->
         <div style="padding: 20px 24px; background: #f0fdf4; display: flex; flex-direction: column;">
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
                 <span style="font-size: 24px;">🏠</span>
@@ -432,28 +460,103 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
 </div>
 
-<!-- 用电分布图 -->
-{% if usage_distribution %}
+<!-- ===== 近30天整栋日总用电 ===== -->
 <div class="card">
-    <h3>📊 用电分布（{{ start }} 至 {{ end }}）</h3>
-    <p style="font-size: var(--text-sm); color: var(--text-tertiary); margin-bottom: var(--space-4);">
-        横轴：房间/电表 | 纵轴：跨期实际用电（度）| 颜色：区分楼层
-    </p>
-    <div class="chart-legend">
-        <span class="legend-item"><span class="dot" style="background:#9c27b0"></span>公共</span>
-        <span class="legend-item"><span class="dot" style="background:#e74c3c"></span>1层</span>
-        <span class="legend-item"><span class="dot" style="background:#3498db"></span>2层</span>
-        <span class="legend-item"><span class="dot" style="background:#2ecc71"></span>3层</span>
-        <span class="legend-item"><span class="dot" style="background:#f39c12"></span>4层</span>
-        <span class="legend-item"><span class="dot" style="background:#1abc9c"></span>5层</span>
-    </div>
+    <h3>📈 近30天整栋日总用电</h3>
     <div style="position: relative; height: 300px;">
-        <canvas id="usageDistChart"></canvas>
+        <canvas id="dailyChart"></canvas>
     </div>
+</div>
+
+<!-- ===== 水费三卡片 ===== -->
+<div class="stats-grid stats-grid-3">
+    <div class="stat-card card-blue" style="background: linear-gradient(135deg, #2563eb 0%, #60a5fa 100%); color: white;">
+        <div class="card-header">
+            <span class="card-title" style="color: rgba(255,255,255,0.85);">💧 跨期实际用水</span>
+        </div>
+        <div class="card-value">
+            {{ total_water_cross }} <small style="color: rgba(255,255,255,0.7);">吨</small>
+        </div>
+        <div class="card-desc" style="color: rgba(255,255,255,0.7);">
+            {{ start }} ~ {{ end }}
+            <span style="display:block;font-size:11px;opacity:0.8;">
+                ❄️ 冷水 {{ water_cold }} 吨 · 🔥 热水 {{ water_hot }} 吨
+            </span>
+        </div>
+    </div>
+    <div class="stat-card card-teal" style="background: linear-gradient(135deg, #059669 0%, #34d399 100%); color: white;">
+        <div class="card-header">
+            <span class="card-title" style="color: rgba(255,255,255,0.85);">💰 周期总水费</span>
+        </div>
+        <div class="card-value">
+            ¥{{ "%.2f"|format(total_water_cost) }}
+        </div>
+        <div class="card-desc" style="color: rgba(255,255,255,0.7);">
+            冷水 ¥{{ "%.2f"|format(water_cold * cold_price) }} · 热水 ¥{{ "%.2f"|format(water_hot * hot_price) }}
+        </div>
+    </div>
+    <div class="stat-card {% if water_diff is not none and water_diff < 0 %}card-danger{% elif water_diff is not none and water_diff > 0 %}card-success{% else %}card-gray{% endif %}" style="{% if water_diff is not none and water_diff < 0 %}background: #fef2f2; border-left: 4px solid #ef4444;{% elif water_diff is not none and water_diff > 0 %}background: #ecfdf5; border-left: 4px solid #22c55e;{% else %}background: #f5f5f5; border-left: 4px solid #bdc3c7;{% endif %}">
+        <div class="card-header">
+            <span class="card-title" style="color: #333;">🏢 与水业公司差额</span>
+        </div>
+        <div class="card-value" style="{% if water_diff is not none and water_diff < 0 %}color: #dc2626;{% elif water_diff is not none and water_diff > 0 %}color: #16a34a;{% else %}color: #999;{% endif %}">
+            {% if water_diff is not none %}
+                {% if water_diff > 0 %}+{% endif %}{{ water_diff }} <small>吨</small>
+            {% else %}
+                <span style="font-size: var(--text-base); color: #666;">— 无数据</span>
+            {% endif %}
+        </div>
+        <div class="card-desc" style="color: #666;">
+            {% if water_bill_total > 0 %}
+                水业公司 {{ water_bill_total }}吨 | 偏差 {{ water_diff_pct }}%
+            {% else %}
+                尚未录入水业公司数据
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- ===== 近半年整栋月总用水 ===== -->
+<div class="card">
+    <h3>📈 近半年整栋月总用水</h3>
+    <p style="font-size: var(--text-sm); color: var(--text-tertiary); margin-bottom: var(--space-4);">
+        🔵 冷水 · 🔴 热水 · 月度用水变化趋势
+    </p>
+    <div style="position: relative; height: 300px;">
+        <canvas id="monthlyWaterChart"></canvas>
+    </div>
+</div>
+
+<!-- ===== 公共用电汇总 ===== -->
+{% if public_stats %}
+<div class="card">
+    <h3>🔌 公共用电汇总（{{ start }} 至 {{ end }}）</h3>
+    <table class="data-table">
+        <thead>
+            <tr><th>电表</th><th>楼层</th><th>跨期用电</th><th>电费</th></tr>
+        </thead>
+        <tbody>
+            {% for ps in public_stats %}
+            <tr>
+                <td><strong>{{ ps.room.name }}</strong></td>
+                <td>{{ display_floor(ps.room.floor) }}</td>
+                <td style="font-weight: 700; color: var(--color-primary);">{{ ps.stat.cross_kwh }} 度</td>
+                <td style="font-weight: 700;">¥{{ "%.2f"|format(ps.stat.cross_kwh * ps.room.price_per_kwh) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr style="font-weight: 700; background: var(--color-gray-100);">
+                <td colspan="2">合计</td>
+                <td>{{ public_total_cross }} 度</td>
+                <td>¥{{ "%.2f"|format(public_total_cost) }}</td>
+            </tr>
+        </tfoot>
+    </table>
 </div>
 {% endif %}
 
-<!-- 异常预警 -->
+<!-- ===== 异常预警 ===== -->
 {% if alerts %}
 <div class="card" style="border-color: var(--color-danger);">
     <h3 style="color: var(--color-danger);">⚠️ 用电异常预警（环比突增>30%）</h3>
@@ -471,48 +574,217 @@ document.addEventListener('DOMContentLoaded', function() {
 </div>
 {% endif %}
 
-<!-- 每日总量图表 -->
-<div class="card">
-    <h3>📈 近30天整栋日总用电</h3>
-    <div style="position: relative; height: 300px;">
-        <canvas id="dailyChart"></canvas>
-    </div>
-</div>
-
-<!-- 楼层柱状图 -->
-<div class="card">
+<!-- ===== 楼层柱状图 ===== -->
+<!-- <div class="card">
     <h3>🏢 今日楼层用电分布</h3>
     <div style="position: relative; height: 250px;">
         <canvas id="floorChart"></canvas>
     </div>
-</div>
+</div> -->
 
-<!-- 公共用电汇总 -->
-{% if public_stats %}
+<!-- ===== 用电分布图 ===== -->
+{% if usage_distribution %}
 <div class="card">
-    <h3>🔌 公共用电汇总（{{ start }} 至 {{ end }}）</h3>
-    <table class="data-table">
-        <thead>
-            <tr><th>电表</th><th>楼层</th><th>跨期用电</th><th>电费</th></tr>
-        </thead>
-        <tbody>
-            {% for ps in public_stats %}
-            <tr>
-                <td><strong>{{ ps.room.name }}</strong></td>
-                <td>{% if ps.room.floor == 0 %}公共{% else %}{{ ps.room.floor }}层{% endif %}</td>
-                <td style="font-weight: 700; color: var(--color-primary);">{{ ps.stat.cross_kwh }} 度</td>
-                <td style="font-weight: 700;">¥{{ "%.2f"|format(ps.stat.cross_kwh * ps.room.price_per_kwh) }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-        <tfoot>
-            <tr style="font-weight: 700; background: var(--color-gray-100);">
-                <td colspan="3">合计</td>
-                <td>{{ public_total_cross }} 度</td>
-                <td>¥{{ "%.2f"|format(public_total_cost) }}</td>
-            </tr>
-        </tfoot>
-    </table>
+    <h3>📊 用电分布（{{ start }} 至 {{ end }}）</h3>
+    <p style="font-size: var(--text-sm); color: var(--text-tertiary); margin-bottom: var(--space-4);">
+        横轴：房间/电表 | 纵轴：跨期实际用电（度）| 颜色：区分楼层
+    </p>
+    <div class="chart-legend">
+        <span class="legend-item"><span class="dot" style="background:#9c27b0"></span>公共</span>
+        <span class="legend-item"><span class="dot" style="background:#e74c3c"></span>1层</span>
+        <span class="legend-item"><span class="dot" style="background:#3498db"></span>2层</span>
+        <span class="legend-item"><span class="dot" style="background:#2ecc71"></span>3层</span>
+        <span class="legend-item"><span class="dot" style="background:#f39c12"></span>4层</span>
+        <span class="legend-item"><span class="dot" style="background:#1abc9c"></span>5层</span>
+        <span class="legend-item"><span class="dot" style="background:#9ca3af"></span>顶楼设备间</span>
+    </div>
+    <div style="position: relative; height: 300px;">
+        <canvas id="usageDistChart"></canvas>
+    </div>
 </div>
 {% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+// ===== 近30天整栋日总用电 =====
+(function() {
+    const ctx = document.getElementById('dailyChart');
+    if (!ctx) return;
+    const labels = {{ daily_labels | tojson }};
+    const values = {{ daily_values | tojson }};
+    if (!labels || labels.length === 0) {
+        ctx.parentElement.innerHTML = '<div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);"><p>暂无趋势数据</p></div>';
+        return;
+    }
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: '日总用电 (度)',
+                data: values,
+                borderColor: 'rgb(52, 152, 219)',
+                backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                borderWidth: 3,
+                fill: true,
+                tension: 0.3,
+                pointRadius: 3,
+                pointBackgroundColor: 'rgb(52, 152, 219)'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { beginAtZero: true, title: { display: true, text: '用电量 (度)' } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+})();
+
+// ===== 近半年整栋月总用水 =====
+(function() {
+    const ctx = document.getElementById('monthlyWaterChart');
+    if (!ctx) return;
+    const data = {{ monthly_water | tojson }};
+    if (!data || data.length === 0) {
+        ctx.parentElement.innerHTML = '<div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);"><p>暂无用水趋势数据</p></div>';
+        return;
+    }
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: data.map(d => d.month),
+            datasets: [
+                {
+                    label: '冷水 (吨)',
+                    data: data.map(d => d.cold || 0),
+                    backgroundColor: 'rgba(59, 130, 246, 0.7)',
+                    borderColor: 'rgba(59, 130, 246, 1)',
+                    borderWidth: 1
+                },
+                {
+                    label: '热水 (吨)',
+                    data: data.map(d => d.hot || 0),
+                    backgroundColor: 'rgba(239, 68, 68, 0.7)',
+                    borderColor: 'rgba(239, 68, 68, 1)',
+                    borderWidth: 1
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: { font: { size: 14 } }
+                },
+                tooltip: {
+                    callbacks: {
+                        afterBody: function(items) {
+                            const total = items.reduce((sum, item) => sum + item.parsed.y, 0);
+                            return '合计: ' + total + ' 吨';
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: { grid: { display: false } },
+                y: { beginAtZero: true, title: { display: true, text: '用水量 (吨)' } }
+            }
+        }
+    });
+})();
+
+// ===== 用电分布图 =====
+(function() {
+    const ctx = document.getElementById('usageDistChart');
+    if (!ctx) return;
+    const data = {{ usage_distribution | tojson }};
+    if (!data || data.length === 0) {
+        ctx.parentElement.innerHTML = '<div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);"><p>暂无用电数据</p></div>';
+        return;
+    }
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: data.map(d => d.name),
+            datasets: [{
+                label: '跨期用电 (度)',
+                data: data.map(d => d.cross_kwh),
+                backgroundColor: data.map(d => d.color || 'rgba(150,150,150,0.7)'),
+                borderColor: data.map(d => d.color ? d.color.replace('0.8', '1') : 'rgba(150,150,150,1)'),
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) { return context.parsed.y + ' 度'; },
+                        afterLabel: function(context) {
+                            const item = data[context.dataIndex];
+                            return item ? '楼层: ' + item.floor_label : '';
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: { beginAtZero: true, title: { display: true, text: '用电量 (度)' } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+})();
+
+// ===== 楼层柱状图 =====
+(function() {
+    const ctx = document.getElementById('floorChart');
+    if (!ctx) return;
+    const floorData = {{ floors_data | tojson }};
+    if (!floorData || floorData.length === 0) {
+        ctx.parentElement.innerHTML = '<div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);"><p>暂无楼层数据</p></div>';
+        return;
+    }
+    const hasData = floorData.some(f => f.total > 0);
+    if (!hasData) {
+        ctx.parentElement.innerHTML = '<div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);"><p>暂无楼层用电数据</p></div>';
+        return;
+    }
+    ctx.style.width = '100%';
+    ctx.style.height = '100%';
+    const colors = ['rgba(156,39,176,0.7)','rgba(231,76,60,0.7)','rgba(52,152,219,0.7)','rgba(46,204,113,0.7)','rgba(243,156,18,0.7)','rgba(26,188,156,0.7)','rgba(160,160,160,0.7)'];
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: floorData.map(f => f.floor === 0 ? '公共' : f.floor === 999 ? '顶楼设备间' : f.floor + '层'),
+            datasets: [{
+                label: '今日用电量 (度)',
+                data: floorData.map(f => f.total),
+                backgroundColor: colors.slice(0, floorData.length),
+                borderColor: colors.slice(0, floorData.length).map(c => c.replace('0.7', '1')),
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+})();
+</script>
 {% endblock %}
