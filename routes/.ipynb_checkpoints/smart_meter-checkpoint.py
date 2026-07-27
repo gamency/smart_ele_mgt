@@ -215,7 +215,7 @@ def normalize_reading_by_type(raw_text, resource_type, meter_type='mechanical'):
 # 在现有导入之后添加
 POINT_24 = 7
 POINT_00 = 1
-def auto_copy_24_to_00(room_id, read_date, reading_value, resource_type, source):
+def auto_copy_24_to_00(room_id, read_date, point_id,reading_value, resource_type, source):
     # """
     # 自动复制 24:00 (point_id=7) 的读数到次日 00:00 (point_id=1)
     # 只对电表 (resource_type='electric') 执行
@@ -432,7 +432,7 @@ def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_
     db.session.commit()
     # ===== 新增：自动复制 24:00 -> 次日 00:00 =====
     if point_id == POINT_24:
-        auto_copy_24_to_00(room_id, read_date, reading, resource_type, source)
+        auto_copy_24_to_00(room_id, read_date, point_id, reading, resource_type, source)
     print(f"[DEBUG] 保存完成: record_id={record_id}")
     return record_id
 
@@ -623,7 +623,7 @@ def _process_batch_upload(batch_id, records, upload_folder):
                 # ===== 双重保险：再次检查是否需要复制 =====
                 
                 if point_id == POINT_24 and resource_type == 'electric':
-                    auto_copy_24_to_00(room_id, read_date, reading, resource_type, source)
+                    auto_copy_24_to_00(room_id, read_date, point_id, reading, resource_type, source)
                     
                 recalculate_from_date(room_id, read_date)
                 
