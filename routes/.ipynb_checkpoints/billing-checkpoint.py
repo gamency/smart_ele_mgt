@@ -42,26 +42,27 @@ def get_period_range(period_type, start_str=None, end_str=None):
 # ========== 统计函数 ==========
 
 def get_billing_stats(start_date, end_date):
-    """获取应收、实收统计"""
-    # 应收：筛选范围内所有账单
+    # 应收：筛选 period_start 在范围内的账单
     bills = RentBill.query.filter(
-        RentBill.period_start <= end_date,
-        RentBill.period_end >= start_date
+        RentBill.period_start >= start_date,
+        RentBill.period_start <= end_date
     ).all()
     total_receivable = sum(b.total_amount for b in bills)
     bill_count = len(bills)
     
-    # 已收：筛选范围内所有付款记录
+    # 已收：筛选 payment_date 在范围内的付款记录（实收应基于付款日期，但用户可能希望看到该时间段内的实收，所以按 payment_date 过滤）
     payments = PaymentRecord.query.filter(
         PaymentRecord.payment_date >= start_date,
         PaymentRecord.payment_date <= end_date
     ).all()
     total_received = sum(p.amount for p in payments)
     
-    # 预期未收：逾期账单余额总和
+    # 预期未收：筛选 period_start 在范围内且逾期未结清的账单余额
     today = datetime.now().date()
     overdue_total = 0
     overdue_bills = RentBill.query.filter(
+        RentBill.period_start >= start_date,
+        RentBill.period_start <= end_date,
         RentBill.status.in_(['pending', 'partial']),
         RentBill.period_end < today
     ).all()
@@ -75,7 +76,6 @@ def get_billing_stats(start_date, end_date):
         'bill_count': bill_count,
         'overdue_total': round(overdue_total, 2),
     }
-
 
 def get_external_bills(start_date, end_date):
     """获取外部账单支出（供电局+水业公司）"""
@@ -229,9 +229,9 @@ def get_internal_expenses(start_date, end_date):
 
 # ========== 主页面 ==========
 
+# routes/billing.py (完整 overview 函数)
 @bp.route('/overview')
 def overview():
-    """账务管理概览页面"""
     today = datetime.now().date()
     
     # 获取筛选参数
@@ -240,40 +240,18 @@ def overview():
     end_str = request.args.get('end')
     status_filter = request.args.get('status', 'all')
     room_id = request.args.get('room_id', type=int)
+    view_mode = request.args.get('view', 'card')
     
-    # 计算时间范围
     start_date, end_date = get_period_range(period_type, start_str, end_str)
     
-    # 统计应收/实收
-    stats = get_billing_stats(start_date, end_date)
-    
-    # 外部账单支出
-    external_bills = get_external_bills(start_date, end_date)
-    
-    # 内部统计支出
-    internal_expenses = get_internal_expenses(start_date, end_date)
-    
-    # 计算差异
-    diff = round(external_bills['total'] - internal_expenses['total'], 2)
-    diff_pct = round(diff / internal_expenses['total'] * 100, 1) if internal_expenses['total'] > 0 else 0
-    
-    # 差异状态：外部 > 内部 = 正常（含线损），外部 < 内部 = 异常
-    if external_bills['total'] == 0 and internal_expenses['total'] == 0:
-        diff_status = 'no_data'
-    elif diff >= 0:
-        diff_status = 'normal'
-    else:
-        diff_status = 'warning'
-    
-    # 账单列表（统一展示所有账单，不分自然月/按租期）
+    # ===== 账单列表（按时间范围筛选） =====
     query = RentBill.query.filter(
-        RentBill.period_start <= end_date,
-        RentBill.period_end >= start_date
+        RentBill.period_start >= start_date,
+        RentBill.period_start <= end_date
     )
     
     if room_id:
         query = query.filter(RentBill.room_id == room_id)
-    
     if status_filter == 'pending':
         query = query.filter(RentBill.status == 'pending')
     elif status_filter == 'paid':
@@ -281,7 +259,6 @@ def overview():
     elif status_filter == 'partial':
         query = query.filter(RentBill.status == 'partial')
     elif status_filter == 'overdue':
-        today = datetime.now().date()
         query = query.filter(
             RentBill.status.in_(['pending', 'partial']),
             RentBill.period_end < today
@@ -295,21 +272,83 @@ def overview():
         bill.paid_amount = sum(p.amount for p in payments)
         bill.balance = bill.total_amount - bill.paid_amount
         bill.is_overdue = bill.period_end < today and bill.status in ['pending', 'partial']
-        # 判断账单类型
         if '-' in bill.bill_month and bill.bill_month.count('-') == 2:
             bill.bill_type = 'term'
         else:
             bill.bill_type = 'monthly'
     
-    # 获取房间列表（筛选用）
+    # ===== 顶部统计卡片（基于筛选后的账单） =====
+    total_receivable = sum(b.total_amount for b in bills)
+    bill_count = len(bills)
+    
+    # 实收
+    payments = PaymentRecord.query.filter(
+        PaymentRecord.payment_date >= start_date,
+        PaymentRecord.payment_date <= end_date
+    ).all()
+    total_received = sum(p.amount for p in payments)
+    
+    # 逾期未收
+    overdue_total = 0
+    overdue_bills = RentBill.query.filter(
+        RentBill.status.in_(['pending', 'partial']),
+        RentBill.period_end < today
+    ).all()
+    for bill in overdue_bills:
+        paid = sum(p.amount for p in PaymentRecord.query.filter_by(bill_id=bill.id).all())
+        overdue_total += (bill.total_amount - paid)
+    
+    # 外部账单
+    external_bills = get_external_bills(start_date, end_date)
+    # 内部统计
+    internal_expenses = get_internal_expenses(start_date, end_date)
+    
+    # 差异
+    diff = round(external_bills['total'] - internal_expenses['total'], 2)
+    diff_pct = round(diff / internal_expenses['total'] * 100, 1) if internal_expenses['total'] > 0 else 0
+    if external_bills['total'] == 0 and internal_expenses['total'] == 0:
+        diff_status = 'no_data'
+    elif diff >= 0:
+        diff_status = 'normal'
+    else:
+        diff_status = 'warning'
+    
+    # 房间列表（筛选用）
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
+    
+    # ===== 按楼层分组（用于卡片视图） =====
+    room_bill_map = {}
+    for bill in bills:
+        rid = bill.room_id
+        if rid not in room_bill_map:
+            room_bill_map[rid] = {
+                'room': bill.room,
+                'total_amount': 0,
+                'bill_count': 0,
+                'bills': []
+            }
+        room_bill_map[rid]['total_amount'] += bill.total_amount
+        room_bill_map[rid]['bill_count'] += 1
+        room_bill_map[rid]['bills'].append(bill)
+    
+    floors = {}
+    for rid, data in room_bill_map.items():
+        floor = data['room'].floor
+        if floor not in floors:
+            floors[floor] = []
+        floors[floor].append(data)
+    
+    sorted_floors = sorted(floors.items(), key=lambda x: x[0])
     
     return render_template('billing/overview.html',
                          now=datetime.now(),
                          start_date=start_date,
                          end_date=end_date,
                          period_type=period_type,
-                         stats=stats,
+                         total_receivable=round(total_receivable, 2),
+                         total_received=round(total_received, 2),
+                         bill_count=bill_count,
+                         overdue_total=round(overdue_total, 2),
                          external_bills=external_bills,
                          internal_expenses=internal_expenses,
                          diff=diff,
@@ -318,8 +357,9 @@ def overview():
                          bills=bills,
                          rooms=rooms,
                          status_filter=status_filter,
-                         room_id=room_id)
-
+                         room_id=room_id,
+                         view_mode=view_mode,
+                         sorted_floors=sorted_floors)
 
 # ========== 支出明细页面 ==========
 
@@ -466,3 +506,17 @@ def mark_paid(bill_id):
     db.session.commit()
     flash('账单已标记为已收', 'success')
     return redirect(url_for('billing.overview', period='month'))
+
+@bp.route('/tenancy/<int:tenancy_id>')
+def tenancy_detail(tenancy_id):
+    """查看特定租约的账单历史"""
+    tenancy = TenancyRecord.query.get_or_404(tenancy_id)
+    bills = RentBill.query.filter_by(tenancy_id=tenancy_id).order_by(RentBill.period_start.desc()).all()
+    for bill in bills:
+        payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
+        bill.paid_amount = sum(p.amount for p in payments)
+        bill.balance = bill.total_amount - bill.paid_amount
+    return render_template('billing/tenancy_detail.html',
+                         tenancy=tenancy,
+                         bills=bills,
+                         now=datetime.now())

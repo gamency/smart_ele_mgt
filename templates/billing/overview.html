@@ -90,40 +90,58 @@
     .diff-bar.warning { background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; }
     .diff-bar.no-data { background: #f3f4f6; border: 1px solid #d1d5db; color: #6b7280; }
     
+    /* 账单卡片视图 */
+    .bill-room-card {
+        transition: all 0.25s ease;
+        cursor: pointer;
+        border-radius: var(--radius-md);
+        padding: 16px;
+        text-align: center;
+        min-height: 130px;
+        display: block;
+        text-decoration: none;
+        color: var(--text-primary);
+        border: 2px solid transparent;
+    }
+    .bill-room-card:hover {
+        transform: translateY(-4px) scale(1.02);
+        box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        z-index: 2;
+    }
+    .bill-floor-group {
+        margin-bottom: 24px;
+    }
+    .bill-floor-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
+        padding: 6px 0;
+        border-bottom: 2px solid var(--border-light);
+    }
+    .bill-floor-header h4 {
+        margin: 0;
+        font-size: var(--text-lg);
+        color: var(--text-primary);
+    }
+    
+    /* 视图切换 */
+    #billCardView { display: block; }
+    #billListView { display: none; }
+    .view-btn-active {
+        background: var(--color-primary) !important;
+        color: white !important;
+        border-color: var(--color-primary) !important;
+    }
+    .view-btn-inactive {
+        background: transparent !important;
+        color: var(--text-secondary) !important;
+        border-color: var(--border-light) !important;
+    }
+    .view-btn-inactive:hover { background: var(--color-gray-50) !important; }
+    
     .bill-row { cursor: pointer; transition: background 0.15s; }
     .bill-row:hover { background: var(--color-gray-50); }
-    
-    .modal-content { max-width: 550px; }
-    .bill-detail-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
-        margin: 12px 0;
-    }
-    .bill-detail-item {
-        padding: 10px 14px;
-        background: var(--color-gray-50);
-        border-radius: var(--radius-sm);
-        display: flex;
-        justify-content: space-between;
-    }
-    .bill-detail-item .label { color: var(--text-secondary); font-size: var(--text-sm); }
-    .bill-detail-item .value { font-weight: 600; }
-    .payment-history {
-        margin-top: 12px;
-        padding: 12px;
-        background: #f8fafc;
-        border-radius: var(--radius-sm);
-        border: 1px solid var(--border-light);
-    }
-    .payment-history .payment-item {
-        display: flex;
-        justify-content: space-between;
-        padding: 4px 0;
-        border-bottom: 1px solid #f0f0f0;
-        font-size: var(--text-sm);
-    }
-    .payment-history .payment-item:last-child { border-bottom: none; }
 </style>
 {% endblock %}
 
@@ -199,19 +217,19 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<!-- ===== 统计卡片 ===== -->
+<!-- ===== 顶部统计卡片（完全保持现有样式） ===== -->
 <div class="stats-grid-4">
     <!-- 卡片1：应收 -->
     <div class="stat-card card-primary">
         <div class="card-header"><span class="card-title">📊 应收</span></div>
-        <div class="card-value">¥{{ "%.2f"|format(stats.total_receivable) }}</div>
-        <div class="card-desc">{{ stats.bill_count }} 笔账单</div>
+        <div class="card-value">¥{{ "%.2f"|format(total_receivable) }}</div>
+        <div class="card-desc">{{ bill_count }} 笔账单</div>
     </div>
     
     <!-- 卡片2：实收 -->
     <div class="stat-card card-success">
         <div class="card-header"><span class="card-title">💰 实收</span></div>
-        <div class="card-value">¥{{ "%.2f"|format(stats.total_received) }}</div>
+        <div class="card-value">¥{{ "%.2f"|format(total_received) }}</div>
         <div class="card-desc">已到账金额</div>
     </div>
     
@@ -265,19 +283,25 @@ document.addEventListener('DOMContentLoaded', function() {
     {% endif %}
 </div>
 
-<!-- ===== 账单列表 ===== -->
+<!-- ===== 账单列表（卡片/列表切换） ===== -->
 <div class="card">
-    <h3>📋 账单列表 
-        <span style="font-size:14px;font-weight:400;color:var(--text-tertiary);">
-            {{ bills|length }} 笔
-            <span style="margin-left:12px;font-size:12px;">
-                <span class="badge-type-monthly">📆 自然月</span>
-                <span class="badge-type-term">📋 按租期</span>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 8px;">
+        <h3 style="margin: 0;">📋 账单列表 
+            <span style="font-size:14px;font-weight:400;color:var(--text-tertiary);">
+                {{ bills|length }} 笔
+                <span style="margin-left:12px;font-size:12px;">
+                    <span class="badge-type-monthly">📆 自然月</span>
+                    <span class="badge-type-term">📋 按租期</span>
+                </span>
             </span>
-        </span>
-    </h3>
+        </h3>
+        <div style="display: flex; gap: 8px;">
+            <button class="btn btn-sm btn-secondary" id="billCardViewBtn" onclick="switchBillView('card')" style="background: var(--color-primary); color: white; border-color: var(--color-primary);">🃏 卡片视图</button>
+            <button class="btn btn-sm btn-secondary" id="billListViewBtn" onclick="switchBillView('list')">📋 列表视图</button>
+        </div>
+    </div>
     
-    <!-- 筛选 -->
+    <!-- ===== 筛选栏 ===== -->
     <div style="display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; padding:8px 0; border-bottom:1px solid var(--border-light);">
         <form method="get" action="{{ url_for('billing.overview') }}" style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
             <input type="hidden" name="period" value="{{ period_type }}">
@@ -306,7 +330,59 @@ document.addEventListener('DOMContentLoaded', function() {
         </form>
     </div>
     
-    <div style="overflow-x:auto;">
+    <!-- ===== 卡片视图（默认） ===== -->
+    <div id="billCardView">
+        {% if sorted_floors %}
+            {% set max_amount = sorted_floors|map(attribute='1')|map('sum', attribute='total_amount')|max|default(1) %}
+            {% for floor, room_data_list in sorted_floors %}
+            <div class="bill-floor-group">
+                <div class="bill-floor-header">
+                    <h4>{{ display_floor(floor) }}</h4>
+                    <span style="font-size:13px;color:var(--text-tertiary);background:var(--color-gray-50);padding:2px 12px;border-radius:12px;">
+                        {{ room_data_list|length }} 个房间
+                    </span>
+                    <span style="font-size:13px;color:var(--text-tertiary);margin-left:auto;">
+                        合计 <span style="font-weight:600;color:var(--color-primary);">¥{{ "%.2f"|format(room_data_list|sum(attribute='total_amount')) }}</span>
+                    </span>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;">
+                    {% for room_data in room_data_list %}
+                        {% set room = room_data.room %}
+                        {% set amount = room_data.total_amount %}
+                        {% set ratio = (amount / max_amount) if max_amount > 0 else 0 %}
+                        {% set intensity = (ratio * 0.8 + 0.2)|round(2) %}
+                        {% set bg_color = 'hsl(215, 80%, ' ~ (95 - intensity * 40)|round(0) ~ '%)' %}
+                        {% set border_color = 'hsl(215, 80%, ' ~ (60 - intensity * 30)|round(0) ~ '%)' %}
+                        {% set text_color = 'var(--text-primary)' if intensity < 0.4 else 'white' %}
+                        
+                        <a href="{{ url_for('room.detail', room_id=room.id) }}" 
+                           class="bill-room-card" 
+                           style="background: {{ bg_color }}; border-color: {{ border_color }}; color: {{ text_color }};">
+                            <div style="font-size:20px;font-weight:700;">{{ room.name }}</div>
+                            <div style="font-size:13px;opacity:0.8;">{{ room.room_type }}</div>
+                            <div style="font-size:24px;font-weight:700;margin:6px 0;">
+                                ¥{{ "%.2f"|format(amount) }}
+                            </div>
+                            <div style="font-size:12px;opacity:0.7;">
+                                {{ room_data.bill_count }} 笔账单
+                            </div>
+                            <div style="position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(0,0,0,0.1);border-radius:0 0 var(--radius-md) var(--radius-md);">
+                                <div style="height:100%;width:{{ (ratio * 100)|round(0) }}%;background:{{ border_color }};border-radius:0 0 0 var(--radius-md);"></div>
+                            </div>
+                        </a>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div style="text-align:center;padding:40px 0;color:var(--text-tertiary);">
+                <p>📭 暂无账单数据</p>
+            </div>
+        {% endif %}
+    </div>
+    
+    <!-- ===== 列表视图 ===== -->
+    <div id="billListView" style="display:none;overflow-x:auto;">
         <table class="data-table">
             <thead>
                 <tr>
@@ -387,15 +463,34 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
 </div>
 
-<!-- ===== 标记已收弹窗 ===== -->
-<div id="markPaidModal" class="modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;">
-    <div class="modal-content" style="background:white;border-radius:var(--radius-md);max-width:400px;width:90%;padding:24px;">
-        <h3 style="margin-top:0;">💰 标记已收</h3>
-        <div id="markPaidContent"></div>
-    </div>
-</div>
-
 <script>
+// ===== 卡片/列表视图切换 =====
+function switchBillView(view) {
+    const cardView = document.getElementById('billCardView');
+    const listView = document.getElementById('billListView');
+    const cardBtn = document.getElementById('billCardViewBtn');
+    const listBtn = document.getElementById('billListViewBtn');
+
+    if (view === 'card') {
+        cardView.style.display = 'block';
+        listView.style.display = 'none';
+        cardBtn.className = 'btn btn-sm btn-secondary view-btn-active';
+        listBtn.className = 'btn btn-sm btn-secondary view-btn-inactive';
+    } else {
+        cardView.style.display = 'none';
+        listView.style.display = 'block';
+        listBtn.className = 'btn btn-sm btn-secondary view-btn-active';
+        cardBtn.className = 'btn btn-sm btn-secondary view-btn-inactive';
+    }
+    localStorage.setItem('billViewMode', view);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const savedView = localStorage.getItem('billViewMode') || 'card';
+    switchBillView(savedView);
+});
+
+// ===== 显示账单详情 =====
 function showBillDetail(billId) {
     const modal = document.getElementById('billDetailModal');
     const content = document.getElementById('detailContent');
@@ -406,7 +501,6 @@ function showBillDetail(billId) {
         .then(r => r.json())
         .then(data => {
             title.textContent = '📋 账单详情 - ' + data.room_name;
-            const isOverdue = data.days_overdue > 0;
             let html = `
                 <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
                     <span style="color:var(--text-secondary);">租客：<strong>${data.tenant_name || '—'}</strong></span>
@@ -414,7 +508,7 @@ function showBillDetail(billId) {
                 </div>
                 <div style="margin-bottom:12px;font-size:var(--text-sm);color:var(--text-secondary);">
                     期间：${data.period_start} ~ ${data.period_end}
-                    ${isOverdue ? ` <span style="color:#dc2626;">逾期 ${data.days_overdue} 天</span>` : ''}
+                    ${data.days_overdue > 0 ? ` <span style="color:#dc2626;">逾期 ${data.days_overdue} 天</span>` : ''}
                 </div>
                 <div style="margin-bottom:12px;font-size:var(--text-sm);color:var(--text-secondary);">
                     状态：
@@ -423,13 +517,31 @@ function showBillDetail(billId) {
                       data.status == 'partial' ? '<span class="badge-status badge-status-partial">🟡 部分</span>' :
                       '<span class="badge-status badge-status-waived">⏸️ 已免</span>'}
                 </div>
-                <div class="bill-detail-grid">
-                    <div class="bill-detail-item"><span class="label">🏠 房租</span><span class="value">¥${data.rent_amount.toFixed(2)}</span></div>
-                    <div class="bill-detail-item"><span class="label">⚡ 电费</span><span class="value">¥${data.electricity_amount.toFixed(2)}</span></div>
-                    <div class="bill-detail-item"><span class="label">💧 冷水费</span><span class="value">¥${data.cold_water_amount.toFixed(2)}</span></div>
-                    <div class="bill-detail-item"><span class="label">💧 热水费</span><span class="value">¥${data.hot_water_amount.toFixed(2)}</span></div>
-                    <div class="bill-detail-item"><span class="label">📋 公共分摊</span><span class="value">¥${data.public_share_amount.toFixed(2)}</span></div>
-                    <div class="bill-detail-item"><span class="label">📝 其他</span><span class="value">¥${data.other_amount.toFixed(2)}</span></div>
+                <div class="bill-detail-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0;">
+                    <div class="bill-detail-item" style="padding:10px 14px;background:var(--color-gray-50);border-radius:var(--radius-sm);display:flex;justify-content:space-between;">
+                        <span class="label" style="color:var(--text-secondary);font-size:var(--text-sm);">🏠 房租</span>
+                        <span class="value" style="font-weight:600;">¥${data.rent_amount.toFixed(2)}</span>
+                    </div>
+                    <div class="bill-detail-item" style="padding:10px 14px;background:var(--color-gray-50);border-radius:var(--radius-sm);display:flex;justify-content:space-between;">
+                        <span class="label" style="color:var(--text-secondary);font-size:var(--text-sm);">⚡ 电费</span>
+                        <span class="value" style="font-weight:600;">¥${data.electricity_amount.toFixed(2)}</span>
+                    </div>
+                    <div class="bill-detail-item" style="padding:10px 14px;background:var(--color-gray-50);border-radius:var(--radius-sm);display:flex;justify-content:space-between;">
+                        <span class="label" style="color:var(--text-secondary);font-size:var(--text-sm);">💧 冷水费</span>
+                        <span class="value" style="font-weight:600;">¥${data.cold_water_amount.toFixed(2)}</span>
+                    </div>
+                    <div class="bill-detail-item" style="padding:10px 14px;background:var(--color-gray-50);border-radius:var(--radius-sm);display:flex;justify-content:space-between;">
+                        <span class="label" style="color:var(--text-secondary);font-size:var(--text-sm);">💧 热水费</span>
+                        <span class="value" style="font-weight:600;">¥${data.hot_water_amount.toFixed(2)}</span>
+                    </div>
+                    <div class="bill-detail-item" style="padding:10px 14px;background:var(--color-gray-50);border-radius:var(--radius-sm);display:flex;justify-content:space-between;">
+                        <span class="label" style="color:var(--text-secondary);font-size:var(--text-sm);">📋 公共分摊</span>
+                        <span class="value" style="font-weight:600;">¥${data.public_share_amount.toFixed(2)}</span>
+                    </div>
+                    <div class="bill-detail-item" style="padding:10px 14px;background:var(--color-gray-50);border-radius:var(--radius-sm);display:flex;justify-content:space-between;">
+                        <span class="label" style="color:var(--text-secondary);font-size:var(--text-sm);">📝 其他</span>
+                        <span class="value" style="font-weight:600;">¥${data.other_amount.toFixed(2)}</span>
+                    </div>
                 </div>
                 <div style="display:flex;justify-content:space-between;padding:10px 14px;background:#f0fdf4;border-radius:var(--radius-sm);margin:8px 0;">
                     <span style="font-weight:600;">合计</span>
@@ -441,8 +553,9 @@ function showBillDetail(billId) {
                 </div>
             `;
             if (data.payments && data.payments.length > 0) {
-                html += `<div class="payment-history"><div style="font-weight:600;font-size:var(--text-sm);margin-bottom:4px;">💰 收款记录</div>
-                    ${data.payments.map(p => `<div class="payment-item"><span>${p.date}</span><span>${p.method || '手动'}</span><span style="font-weight:600;">¥${p.amount.toFixed(2)}</span><span style="color:var(--text-tertiary);font-size:11px;">${p.note || ''}</span></div>`).join('')}
+                html += `<div class="payment-history" style="margin-top:12px;padding:12px;background:#f8fafc;border-radius:var(--radius-sm);border:1px solid var(--border-light);">
+                    <div style="font-weight:600;font-size:var(--text-sm);margin-bottom:4px;">💰 收款记录</div>
+                    ${data.payments.map(p => `<div class="payment-item" style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #f0f0f0;font-size:var(--text-sm);"><span>${p.date}</span><span>${p.method || '手动'}</span><span style="font-weight:600;">¥${p.amount.toFixed(2)}</span><span style="color:var(--text-tertiary);font-size:11px;">${p.note || ''}</span></div>`).join('')}
                 </div>`;
             }
             if (data.status != 'paid' && data.balance > 0) {
