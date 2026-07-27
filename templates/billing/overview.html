@@ -182,10 +182,15 @@
         <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
             <a href="{{ url_for('billing.overview', period='month') }}" class="btn btn-secondary" style="padding: 4px 14px; font-size: var(--text-sm);">↺ 重置</a>
             <form method="post" action="{{ url_for('billing.generate') }}" style="display:inline;">
-                <input type="hidden" name="year" value="{{ start_date.year }}">
-                <input type="hidden" name="month" value="{{ start_date.month }}">
-                <button type="submit" class="btn btn-warning" style="padding: 4px 14px; font-size: var(--text-sm);" onclick="return confirm('确认生成 {{ start_date.year }}-{{ '%02d'|format(start_date.month) }} 的账单？')">🔄 生成本月账单</button>
-            </form>
+    <input type="hidden" name="year" value="{{ start_date.year }}">
+    <input type="hidden" name="month" value="{{ start_date.month }}">
+    <input type="hidden" name="period_type" value="{{ period_type }}">
+    <input type="hidden" name="start_date" value="{{ start_date.strftime('%Y-%m-%d') if period_type in ['custom', 'half_year', 'year_to_date'] else '' }}">
+    <input type="hidden" name="end_date" value="{{ end_date.strftime('%Y-%m-%d') if period_type in ['custom', 'half_year', 'year_to_date'] else '' }}">
+    <button type="submit" class="btn btn-warning" style="padding: 4px 14px; font-size: var(--text-sm);" onclick="return confirm('确认生成 {{ start_date.strftime('%Y年%m月') }}{% if period_type in ['custom', 'half_year', 'year_to_date'] %} ~ {{ end_date.strftime('%Y年%m月') }}{% endif %} 的账单？')">
+        🔄 生成本月账单
+    </button>
+</form>
         </div>
     </div>
 </div>
