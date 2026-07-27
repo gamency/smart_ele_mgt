@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block title %}{{ room.name }} - 账单历史{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📋 {{ room.name }} - 账单历史</h1>
+    <p class="subtitle">{{ display_floor(room.floor) }} · {{ room.room_type }}</p>
+    <a href="{{ url_for('billing.overview', period='month') }}" class="btn btn-secondary">← 返回账务概览</a>
+</div>
+
+<!-- 租约历史 -->
+<div class="card" style="margin-bottom:20px;">
+    <h3>🏠 租约历史（{{ tenancies|length }} 次）</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        {% for t in tenancies %}
+        <span style="padding:4px 14px;border-radius:20px;background:{% if t.status == 'active' %}#dcfce7;color:#166534;{% else %}#f3f4f6;color:#6b7280;{% endif %};font-size:13px;">
+            {{ t.tenant_name or '未命名' }}
+            ({{ t.start_date.strftime('%Y-%m-%d') }} ~ {% if t.end_date %}{{ t.end_date.strftime('%Y-%m-%d') }}{% else %}进行中{% endif %})
+            {% if t.status == 'active' %}✅{% endif %}
+        </span>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- 账单列表 -->
+<div class="card">
+    <h3>📋 账单记录（{{ bills|length }} 笔）</h3>
+    <div style="overflow-x:auto;">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>期间</th>
+                    <th>类型</th>
+                    <th>租客</th>
+                    <th>应收</th>
+                    <th>已收</th>
+                    <th>余额</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for bill in bills %}
+                <tr>
+                    <td>
+                        {% if bill.bill_type == 'term' %}
+                            {{ bill.period_start.strftime('%Y-%m-%d') }}~{{ bill.period_end.strftime('%Y-%m-%d') }}
+                        {% else %}
+                            {{ bill.bill_month }}
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if bill.bill_type == 'term' %}
+                            <span class="badge-type-term">📋 按租期</span>
+                        {% else %}
+                            <span class="badge-type-monthly">📆 自然月</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ bill.tenancy.tenant_name if bill.tenancy else '-' }}</td>
+                    <td style="font-weight:600;">¥{{ "%.2f"|format(bill.total_amount) }}</td>
+                    <td>¥{{ "%.2f"|format(bill.paid_amount) }}</td>
+                    <td style="font-weight:600;{% if bill.balance > 0 %}color:var(--color-danger);{% else %}color:var(--color-success);{% endif %}">
+                        ¥{{ "%.2f"|format(bill.balance) }}
+                    </td>
+                    <td>
+                        {% if bill.status == 'paid' %}
+                            <span class="badge-status badge-status-paid">✅ 已收</span>
+                        {% elif bill.status == 'pending' %}
+                            <span class="badge-status badge-status-pending">⏳ 待收</span>
+                        {% elif bill.status == 'partial' %}
+                            <span class="badge-status badge-status-partial">🟡 部分</span>
+                        {% else %}
+                            <span class="badge-status badge-status-waived">⏸️ 已免</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-primary" onclick="showBillDetail({{ bill.id }})">详情</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" style="text-align:center;color:var(--text-tertiary);padding:30px 0;">📭 暂无账单</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 复用 overview.html 的账单详情弹窗 -->
+<script>
+function showBillDetail(billId) {
+    // 直接使用 overview 中的弹窗逻辑
+    if (typeof window.showBillDetail === 'function') {
+        window.showBillDetail(billId);
+    } else {
+        // 简单跳转
+        window.location.href = '/billing/api/bill/' + billId;
+    }
+}
+</script>
+{% endblock %}

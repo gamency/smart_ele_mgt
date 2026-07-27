@@ -331,55 +331,58 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
     
     <!-- ===== 卡片视图（默认） ===== -->
-    <div id="billCardView">
-        {% if sorted_floors %}
-            {% set max_amount = sorted_floors|map(attribute='1')|map('sum', attribute='total_amount')|max|default(1) %}
-            {% for floor, room_data_list in sorted_floors %}
-            <div class="bill-floor-group">
-                <div class="bill-floor-header">
-                    <h4>{{ display_floor(floor) }}</h4>
-                    <span style="font-size:13px;color:var(--text-tertiary);background:var(--color-gray-50);padding:2px 12px;border-radius:12px;">
-                        {{ room_data_list|length }} 个房间
-                    </span>
-                    <span style="font-size:13px;color:var(--text-tertiary);margin-left:auto;">
-                        合计 <span style="font-weight:600;color:var(--color-primary);">¥{{ "%.2f"|format(room_data_list|sum(attribute='total_amount')) }}</span>
-                    </span>
-                </div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;">
-                    {% for room_data in room_data_list %}
-                        {% set room = room_data.room %}
-                        {% set amount = room_data.total_amount %}
-                        {% set ratio = (amount / max_amount) if max_amount > 0 else 0 %}
-                        {% set intensity = (ratio * 0.8 + 0.2)|round(2) %}
-                        {% set bg_color = 'hsl(215, 80%, ' ~ (95 - intensity * 40)|round(0) ~ '%)' %}
-                        {% set border_color = 'hsl(215, 80%, ' ~ (60 - intensity * 30)|round(0) ~ '%)' %}
-                        {% set text_color = 'var(--text-primary)' if intensity < 0.4 else 'white' %}
-                        
-                        <a href="{{ url_for('room.detail', room_id=room.id) }}" 
-                           class="bill-room-card" 
-                           style="background: {{ bg_color }}; border-color: {{ border_color }}; color: {{ text_color }};">
-                            <div style="font-size:20px;font-weight:700;">{{ room.name }}</div>
-                            <div style="font-size:13px;opacity:0.8;">{{ room.room_type }}</div>
-                            <div style="font-size:24px;font-weight:700;margin:6px 0;">
-                                ¥{{ "%.2f"|format(amount) }}
-                            </div>
-                            <div style="font-size:12px;opacity:0.7;">
-                                {{ room_data.bill_count }} 笔账单
-                            </div>
-                            <div style="position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(0,0,0,0.1);border-radius:0 0 var(--radius-md) var(--radius-md);">
-                                <div style="height:100%;width:{{ (ratio * 100)|round(0) }}%;background:{{ border_color }};border-radius:0 0 0 var(--radius-md);"></div>
-                            </div>
-                        </a>
-                    {% endfor %}
-                </div>
+<!-- ===== 卡片视图（默认） ===== -->
+<div id="billCardView">
+    {% if sorted_floors %}
+        {% set max_amount = sorted_floors|map(attribute='1')|map('sum', attribute='total_amount')|max|default(1) %}
+        {% for floor, room_data_list in sorted_floors %}
+        <div class="bill-floor-group">
+            <div class="bill-floor-header">
+                <h4>{{ display_floor(floor) }}</h4>
+                <span style="font-size:13px;color:var(--text-tertiary);background:var(--color-gray-50);padding:2px 12px;border-radius:12px;">
+                    {{ room_data_list|length }} 个房间
+                </span>
+                <span style="font-size:13px;color:var(--text-tertiary);margin-left:auto;">
+                    合计 <span style="font-weight:600;color:var(--color-primary);">¥{{ "%.2f"|format(room_data_list|sum(attribute='total_amount')) }}</span>
+                </span>
             </div>
-            {% endfor %}
-        {% else %}
-            <div style="text-align:center;padding:40px 0;color:var(--text-tertiary);">
-                <p>📭 暂无账单数据</p>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;">
+                {% for room_data in room_data_list %}
+                    {% set room = room_data.room %}
+                    {% set amount = room_data.total_amount %}
+                    {% set first_bill_id = room_data.bills[0].id if room_data.bills else None %}
+                    
+                    {% set ratio = (amount / max_amount) if max_amount > 0 else 0 %}
+                    {% set intensity = (ratio * 0.8 + 0.2)|round(2) %}
+                    {% set bg_color = 'hsl(215, 80%, ' ~ (95 - intensity * 40)|round(0) ~ '%)' %}
+                    {% set border_color = 'hsl(215, 80%, ' ~ (60 - intensity * 30)|round(0) ~ '%)' %}
+                    {% set text_color = 'var(--text-primary)' if intensity < 0.4 else 'white' %}
+                    
+                    <div class="bill-room-card" 
+                         style="background: {{ bg_color }}; border-color: {{ border_color }}; color: {{ text_color }}; position: relative; cursor: pointer;"
+                         onclick="{% if first_bill_id %}showBillDetail({{ first_bill_id }}){% else %}alert('该房间暂无账单'){% endif %}">
+                        <div style="font-size:20px;font-weight:700;">{{ room.name }}</div>
+                        <div style="font-size:13px;opacity:0.8;">{{ room.room_type }}</div>
+                        <div style="font-size:24px;font-weight:700;margin:6px 0;">
+                            ¥{{ "%.2f"|format(amount) }}
+                        </div>
+                        <div style="font-size:12px;opacity:0.7;">
+                            {{ room_data.bill_count }} 笔账单
+                        </div>
+                        <div style="position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(0,0,0,0.1);border-radius:0 0 var(--radius-md) var(--radius-md);">
+                            <div style="height:100%;width:{{ (ratio * 100)|round(0) }}%;background:{{ border_color }};border-radius:0 0 0 var(--radius-md);"></div>
+                        </div>
+                    </div>
+                {% endfor %}
             </div>
-        {% endif %}
-    </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div style="text-align:center;padding:40px 0;color:var(--text-tertiary);">
+            <p>📭 暂无账单数据</p>
+        </div>
+    {% endif %}
+</div>
     
     <!-- ===== 列表视图 ===== -->
     <div id="billListView" style="display:none;overflow-x:auto;">

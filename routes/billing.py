@@ -520,3 +520,25 @@ def tenancy_detail(tenancy_id):
                          tenancy=tenancy,
                          bills=bills,
                          now=datetime.now())
+
+@bp.route('/room/<int:room_id>')
+def room_bills(room_id):
+    """查看某个房间的所有账单历史"""
+    room = Room.query.get_or_404(room_id)
+    
+    # 获取该房间的所有账单（按时间倒序）
+    bills = RentBill.query.filter_by(room_id=room_id).order_by(RentBill.period_start.desc()).all()
+    
+    for bill in bills:
+        payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
+        bill.paid_amount = sum(p.amount for p in payments)
+        bill.balance = bill.total_amount - bill.paid_amount
+    
+    # 获取该房间的租约历史
+    tenancies = TenancyRecord.query.filter_by(room_id=room_id).order_by(TenancyRecord.start_date.desc()).all()
+    
+    return render_template('billing/room_bills.html',
+                         room=room,
+                         bills=bills,
+                         tenancies=tenancies,
+                         now=datetime.now())
