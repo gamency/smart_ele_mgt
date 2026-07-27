@@ -107,6 +107,7 @@ class PowerCompanyBill(db.Model):
     period_start = db.Column(db.Date, nullable=False)
     period_end = db.Column(db.Date, nullable=False)
     total_kwh = db.Column(db.Float, nullable=False)
+    total_amount = db.Column(db.Float, default=0.0)   # 新增
     input_date = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
     updated_by = db.Column(db.String(50), default='system')
@@ -118,6 +119,7 @@ class PowerCompanyDaily(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     record_date = db.Column(db.Date, nullable=False, unique=True)
     total_kwh = db.Column(db.Float, nullable=False)
+    total_amount = db.Column(db.Float, default=0.0)           # 新增：总金额（元）
     input_source = db.Column(db.String(20), default='manual')
     note = db.Column(db.String(200))
     created_at = db.Column(db.DateTime, default=datetime.now)

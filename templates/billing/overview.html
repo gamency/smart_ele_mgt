@@ -4,6 +4,25 @@
 
 {% block extra_head %}
 <style>
+    .stats-grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin-bottom: 20px;
+    }
+    @media (max-width: 768px) {
+        .stats-grid-4 { grid-template-columns: repeat(2, 1fr); }
+    }
+    
+    .stat-card-clickable {
+        cursor: pointer;
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .stat-card-clickable:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+    }
+    
     .filter-section {
         background: white;
         border-radius: var(--radius-md);
@@ -28,35 +47,53 @@
         border-radius: var(--radius-sm);
         font-size: var(--text-sm);
     }
-    .stats-grid-4 {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 16px;
-        margin-bottom: 20px;
-    }
-    @media (max-width: 768px) {
-        .stats-grid-4 { grid-template-columns: repeat(2, 1fr); }
-    }
-    .bill-row {
+    .btn-period {
+        padding: 4px 14px;
+        border: 1px solid var(--border-light);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-secondary);
         cursor: pointer;
-        transition: background 0.15s;
+        font-size: var(--text-sm);
+        transition: all 0.2s;
+        text-decoration: none;
     }
-    .bill-row:hover {
-        background: var(--color-gray-50);
+    .btn-period:hover { background: var(--color-gray-100); }
+    .btn-period.active {
+        background: var(--color-primary);
+        color: white;
+        border-color: var(--color-primary);
     }
-    .bill-row .badge-status {
-        padding: 2px 12px;
-        border-radius: 12px;
-        font-size: 11px;
-        font-weight: 500;
-        display: inline-block;
-    }
+    .btn-period.active:hover { background: var(--color-primary-dark, #2563eb); }
+    
+    .badge-status { padding: 2px 12px; border-radius: 12px; font-size: 11px; font-weight: 500; display: inline-block; }
     .badge-status-paid { background: #dcfce7; color: #166534; }
     .badge-status-pending { background: #fef3c7; color: #92400e; }
     .badge-status-partial { background: #dbeafe; color: #1e40af; }
     .badge-status-overdue { background: #fee2e2; color: #991b1b; }
     .badge-status-waived { background: #e5e7eb; color: #4b5563; }
-
+    
+    .badge-type-monthly { background: #dbeafe; color: #1e40af; padding: 2px 10px; border-radius: 10px; font-size: 10px; }
+    .badge-type-term { background: #fef3c7; color: #92400e; padding: 2px 10px; border-radius: 10px; font-size: 10px; }
+    
+    .diff-bar {
+        padding: 10px 16px;
+        border-radius: var(--radius-sm);
+        margin-top: 8px;
+        font-size: var(--text-sm);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .diff-bar.normal { background: #ecfdf5; border: 1px solid #86efac; color: #065f46; }
+    .diff-bar.warning { background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; }
+    .diff-bar.no-data { background: #f3f4f6; border: 1px solid #d1d5db; color: #6b7280; }
+    
+    .bill-row { cursor: pointer; transition: background 0.15s; }
+    .bill-row:hover { background: var(--color-gray-50); }
+    
+    .modal-content { max-width: 550px; }
     .bill-detail-grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -87,175 +124,194 @@
         font-size: var(--text-sm);
     }
     .payment-history .payment-item:last-child { border-bottom: none; }
-    .modal-content { max-width: 550px; }
-
-    .timeline-switcher {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 10px 16px;
-        background: var(--color-gray-50);
-        border-radius: var(--radius-md);
-        border: 1px solid var(--border-light);
-        margin-bottom: 16px;
-        flex-wrap: wrap;
-    }
-    .timeline-switcher .label {
-        font-weight: 500;
-        color: var(--text-secondary);
-        font-size: var(--text-sm);
-    }
-    .timeline-btn {
-        padding: 6px 18px;
-        border: 1px solid var(--border-medium);
-        border-radius: var(--radius-sm);
-        background: white;
-        cursor: pointer;
-        font-size: var(--text-sm);
-        transition: all 0.2s;
-        text-decoration: none;
-        color: var(--text-secondary);
-    }
-    .timeline-btn:hover {
-        background: var(--color-gray-100);
-    }
-    .timeline-btn.active {
-        background: var(--color-primary);
-        color: white;
-        border-color: var(--color-primary);
-    }
-    .timeline-btn.active:hover {
-        background: var(--color-primary-dark, #2563eb);
-    }
-    .timeline-hint {
-        font-size: var(--text-xs);
-        color: var(--text-tertiary);
-        margin-left: auto;
-    }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="page-header">
     <h1>💰 账务管理</h1>
-    <p class="subtitle">
-        {% if timeline == 'monthly' %}
-            {{ start_date.strftime('%Y年%m月') }} 账单概览
-        {% else %}
-            {{ start_date.strftime('%Y年%m月') }} 按租期账单概览
-        {% endif %}
-    </p>
+    <p class="subtitle">{{ start_date.strftime('%Y年%m月%d日') }} ~ {{ end_date.strftime('%Y年%m月%d日') }}</p>
 </div>
 
-<!-- ===== 时间线切换 ===== -->
-<div class="timeline-switcher">
-    <span class="label">📅 时间线：</span>
-    <a href="{{ url_for('billing.overview', timeline='monthly', year=year, month=month, status=status_filter, room_id=room_id) }}"
-       class="timeline-btn {% if timeline == 'monthly' %}active{% endif %}">
-        📆 自然月
-    </a>
-    <a href="{{ url_for('billing.overview', timeline='term', year=year, month=month, status=status_filter, room_id=room_id) }}"
-       class="timeline-btn {% if timeline == 'term' %}active{% endif %}">
-        📋 按租期
-    </a>
-    {% if timeline == 'term' %}
-    <span class="timeline-hint">💡 显示所有活跃租约在选定月份内的账单</span>
-    {% else %}
-    <span class="timeline-hint">💡 按自然月汇总账单</span>
-    {% endif %}
+<!-- ===== 时间筛选 ===== -->
+<div class="filter-section">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px;">
+        <span style="font-weight: 500; color: var(--text-secondary); font-size: var(--text-sm);">📅 时间范围：</span>
+        <a href="{{ url_for('billing.overview', period='today', status=status_filter, room_id=room_id) }}" class="btn-period {% if period_type == 'today' %}active{% endif %}">今日</a>
+        <a href="{{ url_for('billing.overview', period='month', status=status_filter, room_id=room_id) }}" class="btn-period {% if period_type == 'month' %}active{% endif %}">本月</a>
+        <a href="{{ url_for('billing.overview', period='last_month', status=status_filter, room_id=room_id) }}" class="btn-period {% if period_type == 'last_month' %}active{% endif %}">上月</a>
+        <a href="{{ url_for('billing.overview', period='half_year', status=status_filter, room_id=room_id) }}" class="btn-period {% if period_type == 'half_year' %}active{% endif %}">半年</a>
+        <a href="{{ url_for('billing.overview', period='year_to_date', status=status_filter, room_id=room_id) }}" class="btn-period {% if period_type == 'year_to_date' %}active{% endif %}">至今</a>
+        <span style="color: var(--text-tertiary); font-size: var(--text-xs); padding: 0 2px;">|</span>
+        <form method="get" action="{{ url_for('billing.overview') }}" style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+            <input type="hidden" name="period" value="custom">
+            <input type="hidden" name="status" value="{{ status_filter }}">
+            <input type="hidden" name="room_id" value="{{ room_id }}">
+            <input type="date" name="start" value="{{ start_date.strftime('%Y-%m-%d') if period_type == 'custom' else '' }}"
+                   style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 130px; {% if period_type != 'custom' %}display: none;{% endif %}"
+                   id="customStart">
+            <span style="color: var(--text-tertiary); font-size: var(--text-sm); {% if period_type != 'custom' %}display: none;{% endif %}" id="customDash">—</span>
+            <input type="date" name="end" value="{{ end_date.strftime('%Y-%m-%d') if period_type == 'custom' else '' }}"
+                   style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 130px; {% if period_type != 'custom' %}display: none;{% endif %}"
+                   id="customEnd">
+            <button type="submit" class="btn btn-primary" style="padding: 4px 16px; font-size: var(--text-sm); {% if period_type != 'custom' %}display: none;{% endif %}" id="customQueryBtn">查询</button>
+            <button type="button" onclick="toggleCustom()" class="btn-period {% if period_type == 'custom' %}active{% endif %}"
+                    style="padding: 4px 14px; border: 1px solid var(--border-light); border-radius: 6px; background: {% if period_type == 'custom' %}var(--color-primary){% else %}transparent{% endif %}; color: {% if period_type == 'custom' %}white{% else %}var(--text-secondary){% endif %}; cursor: pointer; font-size: var(--text-sm); transition: all 0.2s;">
+                自定义
+            </button>
+        </form>
+        
+        <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
+            <a href="{{ url_for('billing.overview', period='month') }}" class="btn btn-secondary" style="padding: 4px 14px; font-size: var(--text-sm);">↺ 重置</a>
+            <form method="post" action="{{ url_for('billing.generate') }}" style="display:inline;">
+                <input type="hidden" name="year" value="{{ start_date.year }}">
+                <input type="hidden" name="month" value="{{ start_date.month }}">
+                <button type="submit" class="btn btn-warning" style="padding: 4px 14px; font-size: var(--text-sm);" onclick="return confirm('确认生成 {{ start_date.year }}-{{ '%02d'|format(start_date.month) }} 的账单？')">🔄 生成本月账单</button>
+            </form>
+        </div>
+    </div>
 </div>
+
+<script>
+function toggleCustom() {
+    const start = document.getElementById('customStart');
+    const end = document.getElementById('customEnd');
+    const dash = document.getElementById('customDash');
+    const btn = document.getElementById('customQueryBtn');
+    const isHidden = start.style.display === 'none';
+    start.style.display = isHidden ? 'inline-block' : 'none';
+    end.style.display = isHidden ? 'inline-block' : 'none';
+    dash.style.display = isHidden ? 'inline' : 'none';
+    btn.style.display = isHidden ? 'inline-block' : 'none';
+    if (isHidden) {
+        const today = new Date().toISOString().split('T')[0];
+        if (!start.value) start.value = today;
+        if (!end.value) end.value = today;
+    }
+}
+document.addEventListener('DOMContentLoaded', function() {
+    {% if period_type == 'custom' %}
+        document.getElementById('customStart').style.display = 'inline-block';
+        document.getElementById('customEnd').style.display = 'inline-block';
+        document.getElementById('customDash').style.display = 'inline';
+        document.getElementById('customQueryBtn').style.display = 'inline-block';
+    {% endif %}
+});
+</script>
 
 <!-- ===== 统计卡片 ===== -->
 <div class="stats-grid-4">
+    <!-- 卡片1：应收 -->
     <div class="stat-card card-primary">
-        <div class="card-header"><span class="card-title">📊 本月应收</span></div>
-        <div class="card-value">¥{{ "%.2f"|format(total_receivable) }}</div>
-        <div class="card-desc">{{ bill_count }} 笔账单</div>
+        <div class="card-header"><span class="card-title">📊 应收</span></div>
+        <div class="card-value">¥{{ "%.2f"|format(stats.total_receivable) }}</div>
+        <div class="card-desc">{{ stats.bill_count }} 笔账单</div>
     </div>
+    
+    <!-- 卡片2：实收 -->
     <div class="stat-card card-success">
-        <div class="card-header"><span class="card-title">💰 本月实收</span></div>
-        <div class="card-value">¥{{ "%.2f"|format(total_received) }}</div>
+        <div class="card-header"><span class="card-title">💰 实收</span></div>
+        <div class="card-value">¥{{ "%.2f"|format(stats.total_received) }}</div>
         <div class="card-desc">已到账金额</div>
     </div>
-    <div class="stat-card {% if overdue_count > 0 %}card-danger{% else %}card-success{% endif %}">
-        <div class="card-header"><span class="card-title">🔔 逾期未收</span></div>
-        <div class="card-value">{{ overdue_count }}</div>
-        <div class="card-desc">{% if overdue_count > 0 %}需催收 ⚠️{% else %}全部结清 ✅{% endif %}</div>
+    
+    <!-- 卡片3：需支出（外部账单） -->
+    <div class="stat-card card-warning stat-card-clickable" onclick="location.href='{{ url_for('billing.expense_detail', period=period_type, start=start_date, end=end_date) }}'">
+        <div class="card-header">
+            <span class="card-title">📋 需支出（外部账单）</span>
+            <span style="font-size:11px; opacity:0.7;">{{ external_bills.count }} 项</span>
+        </div>
+        <div class="card-value">¥{{ "%.2f"|format(external_bills.total) }}</div>
+        <div class="card-desc">
+            ⚡ ¥{{ "%.2f"|format(external_bills.electric) }} · 💧 ¥{{ "%.2f"|format(external_bills.water) }}
+            <br>
+            <span style="font-size:11px;">📅 {{ end_date.strftime('%Y-%m-%d') }}</span>
+            <span style="font-size:11px; margin-left:8px;">🔗 点击查看明细</span>
+        </div>
     </div>
-    <div class="stat-card card-info">
-        <div class="card-header"><span class="card-title">📈 净收益</span></div>
-        <div class="card-value" style="{% if net_income < 0 %}color:#ef4444;{% endif %}">¥{{ "%.2f"|format(net_income) }}</div>
-        <div class="card-desc">实收 - 公共支出</div>
+    
+    <!-- 卡片4：需支出（内部统计） -->
+    <div class="stat-card card-info stat-card-clickable" onclick="location.href='{{ url_for('billing.expense_detail', period=period_type, start=start_date, end=end_date) }}'">
+        <div class="card-header">
+            <span class="card-title">📋 需支出（内部统计）</span>
+        </div>
+        <div class="card-value">¥{{ "%.2f"|format(internal_expenses.total) }}</div>
+        <div class="card-desc">
+            ⚡ ¥{{ "%.2f"|format(internal_expenses.electric) }} · 💧 ¥{{ "%.2f"|format(internal_expenses.water) }}
+            <br>
+            🏢 ¥{{ "%.2f"|format(internal_expenses.public) }} · 🔧 ¥{{ "%.2f"|format(internal_expenses.repair) }}
+            <br>
+            <span style="font-size:11px;">📅 {{ end_date.strftime('%Y-%m-%d') }}</span>
+            <span style="font-size:11px; margin-left:8px;">🔗 点击查看明细</span>
+        </div>
     </div>
 </div>
 
-<!-- ===== 筛选栏 ===== -->
-<div class="filter-section">
-    <form method="get" action="{{ url_for('billing.overview') }}" style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px;">
-        <input type="hidden" name="timeline" value="{{ timeline }}">
-        <div class="form-group">
-            <label>📅 年份</label>
-            <select name="year">
-                {% for y in years %}
-                <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="form-group">
-            <label>月份</label>
-            <select name="month">
-                {% for m in months %}
-                <option value="{{ m }}" {% if m == month %}selected{% endif %}>{{ m }}月</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="form-group">
-            <label>房间</label>
-            <select name="room_id">
-                <option value="">全部房间</option>
-                {% for r in rooms %}
-                <option value="{{ r.id }}" {% if r.id == room_id %}selected{% endif %}>{{ r.name }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="form-group">
-            <label>状态</label>
-            <select name="status">
-                <option value="all" {% if status_filter == 'all' %}selected{% endif %}>全部</option>
-                <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>待收</option>
-                <option value="partial" {% if status_filter == 'partial' %}selected{% endif %}>部分</option>
-                <option value="paid" {% if status_filter == 'paid' %}selected{% endif %}>已收</option>
-                <option value="overdue" {% if status_filter == 'overdue' %}selected{% endif %}>逾期</option>
-            </select>
-        </div>
-        <button type="submit" class="btn btn-primary">🔍 查询</button>
-        <a href="{{ url_for('billing.overview', timeline=timeline) }}" class="btn btn-secondary">↺ 重置</a>
-        <!-- 生成账单按钮用独立表单 -->
-    </form>
-    <form method="post" action="{{ url_for('billing.generate') }}" style="display:inline; margin-top:8px;">
-        <input type="hidden" name="year" value="{{ year }}">
-        <input type="hidden" name="month" value="{{ month }}">
-        <button type="submit" class="btn btn-warning" onclick="return confirm('确认生成 {{ year }}-{{ '%02d'|format(month) }} 的账单？')">🔄 生成本月账单</button>
-    </form>
+<!-- ===== 差异对比 ===== -->
+<div class="diff-bar {% if diff_status == 'normal' %}normal{% elif diff_status == 'warning' %}warning{% else %}no-data{% endif %}">
+    <span style="font-weight:600;">📊 支出对比：</span>
+    <span>外部账单 ¥{{ "%.2f"|format(external_bills.total) }}</span>
+    <span>vs</span>
+    <span>内部统计 ¥{{ "%.2f"|format(internal_expenses.total) }}</span>
+    <span style="font-weight:600;">差异：</span>
+    {% if diff_status == 'no_data' %}
+        <span>暂无数据对比</span>
+    {% elif diff >= 0 %}
+        <span style="color: #065f46;">+¥{{ "%.2f"|format(diff) }} (外部比内部高 {{ diff_pct }}%) 🟢 正常</span>
+        <span style="font-size:12px; color: #065f46;">（含线损和公共分摊）</span>
+    {% else %}
+        <span style="color: #991b1b;">-¥{{ "%.2f"|format(diff|abs) }} (外部比内部低 {{ diff_pct|abs }}%) 🔴 异常</span>
+        <span style="font-size:12px; color: #991b1b;">（可能存在漏抄或录入错误）</span>
+    {% endif %}
 </div>
 
 <!-- ===== 账单列表 ===== -->
 <div class="card">
-    <h3>📋 账单列表
+    <h3>📋 账单列表 
         <span style="font-size:14px;font-weight:400;color:var(--text-tertiary);">
             {{ bills|length }} 笔
-            {% if timeline == 'term' %}
-            · 按租期模式
-            {% else %}
-            · {{ start_date.strftime('%Y年%m月') }}
-            {% endif %}
+            <span style="margin-left:12px;font-size:12px;">
+                <span class="badge-type-monthly">📆 自然月</span>
+                <span class="badge-type-term">📋 按租期</span>
+            </span>
         </span>
     </h3>
+    
+    <!-- 筛选 -->
+    <div style="display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; padding:8px 0; border-bottom:1px solid var(--border-light);">
+        <form method="get" action="{{ url_for('billing.overview') }}" style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
+            <input type="hidden" name="period" value="{{ period_type }}">
+            <input type="hidden" name="start" value="{{ start_date.strftime('%Y-%m-%d') if period_type == 'custom' else '' }}">
+            <input type="hidden" name="end" value="{{ end_date.strftime('%Y-%m-%d') if period_type == 'custom' else '' }}">
+            <div class="form-group">
+                <label>房间</label>
+                <select name="room_id">
+                    <option value="">全部房间</option>
+                    {% for r in rooms %}
+                    <option value="{{ r.id }}" {% if r.id == room_id %}selected{% endif %}>{{ r.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>状态</label>
+                <select name="status">
+                    <option value="all" {% if status_filter == 'all' %}selected{% endif %}>全部</option>
+                    <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>待收</option>
+                    <option value="partial" {% if status_filter == 'partial' %}selected{% endif %}>部分</option>
+                    <option value="paid" {% if status_filter == 'paid' %}selected{% endif %}>已收</option>
+                    <option value="overdue" {% if status_filter == 'overdue' %}selected{% endif %}>逾期</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary" style="padding:4px 14px; font-size:var(--text-sm);">🔍 筛选</button>
+        </form>
+    </div>
+    
     <div style="overflow-x:auto;">
         <table class="data-table">
             <thead>
                 <tr>
-                    <th style="min-width:80px;">账单期间</th>
+                    <th style="min-width:100px;">账单期间</th>
+                    <th style="min-width:60px;">类型</th>
                     <th style="min-width:80px;">房间</th>
                     <th style="min-width:80px;">租客</th>
                     <th style="min-width:90px;">应收</th>
@@ -269,14 +325,19 @@
                 {% for bill in bills %}
                 <tr class="bill-row" onclick="showBillDetail({{ bill.id }})">
                     <td>
-                        {{ bill.bill_month }}
-                        {% if bill.bill_month|length > 7 %}
-                            <span style="font-size:10px;color:var(--color-primary);display:block;">📋 按租期</span>
+                        {% if bill.bill_type == 'term' %}
+                            {{ bill.period_start.strftime('%m/%d') }}~{{ bill.period_end.strftime('%m/%d') }}
+                        {% else %}
+                            {{ bill.period_start.strftime('%Y年%m月') }}
                         {% endif %}
                     </td>
-                    <!-- <td><strong>{{ bill.room.name }}</strong></td> -->
-                    <!-- <td>{{ bill.tenancy.tenant_name if bill.tenancy else '-' }}</td> -->
-                    <!-- <td>{{ bill.period_start.strftime('%m/%d') }}~{{ bill.period_end.strftime('%m/%d') }}</td> -->
+                    <td>
+                        {% if bill.bill_type == 'term' %}
+                            <span class="badge-type-term">📋 按租期</span>
+                        {% else %}
+                            <span class="badge-type-monthly">📆 自然月</span>
+                        {% endif %}
+                    </td>
                     <td><strong>{{ bill.room.name }}</strong></td>
                     <td>{{ bill.tenancy.tenant_name if bill.tenancy else '-' }}</td>
                     <td style="font-weight:600;">¥{{ "%.2f"|format(bill.total_amount) }}</td>
@@ -294,8 +355,8 @@
                         {% elif bill.status == 'waived' %}
                             <span class="badge-status badge-status-waived">⏸️ 已免</span>
                         {% endif %}
-                        {% if bill.days_overdue > 0 %}
-                            <span style="font-size:10px;color:#dc2626;display:block;">逾期 {{ bill.days_overdue }} 天</span>
+                        {% if bill.is_overdue %}
+                            <span style="font-size:10px;color:#dc2626;display:block;">逾期</span>
                         {% endif %}
                     </td>
                     <td>
@@ -306,37 +367,10 @@
                     </td>
                 </tr>
                 {% else %}
-                <tr><td colspan="8" style="text-align:center;color:var(--text-tertiary);padding:30px 0;">📭 暂无账单</td></tr>
+                <tr><td colspan="9" style="text-align:center;color:var(--text-tertiary);padding:30px 0;">📭 暂无账单</td></tr>
                 {% endfor %}
             </tbody>
         </table>
-    </div>
-</div>
-
-<!-- ===== 按租约查看 ===== -->
-<div class="card" style="margin-top:20px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <h3 style="margin:0;">🏠 按租约查看</h3>
-        <span style="font-size:var(--text-sm);color:var(--text-tertiary);">点击租约查看账单历史</span>
-    </div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:12px;">
-        {% for tenancy in tenancies %}
-        <a href="{{ url_for('billing.tenancy_detail', tenancy_id=tenancy.id) }}"
-           style="text-decoration:none;color:var(--text-primary);background:white;border:1px solid var(--border-light);border-radius:var(--radius-md);padding:14px 16px;transition:all 0.2s;text-align:center;display:block;">
-            <div style="font-weight:600;">{{ tenancy.room.name }}</div>
-            <div style="font-size:13px;color:var(--text-secondary);">{{ tenancy.tenant_name or '待租' }}</div>
-            <div style="font-size:12px;color:var(--text-tertiary);">
-                ¥{{ "%.0f"|format(tenancy.monthly_rent) }}/月
-                {% if tenancy.end_date %}
-                · 到期 {{ tenancy.end_date.strftime('%Y-%m-%d') }}
-                {% else %}
-                · 进行中
-                {% endif %}
-            </div>
-        </a>
-        {% else %}
-        <p style="color:var(--text-tertiary);grid-column:1/-1;text-align:center;">暂无活跃租约</p>
-        {% endfor %}
     </div>
 </div>
 
@@ -353,24 +387,34 @@
     </div>
 </div>
 
+<!-- ===== 标记已收弹窗 ===== -->
+<div id="markPaidModal" class="modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;">
+    <div class="modal-content" style="background:white;border-radius:var(--radius-md);max-width:400px;width:90%;padding:24px;">
+        <h3 style="margin-top:0;">💰 标记已收</h3>
+        <div id="markPaidContent"></div>
+    </div>
+</div>
+
 <script>
-// ===== 显示账单详情 =====
 function showBillDetail(billId) {
     const modal = document.getElementById('billDetailModal');
     const content = document.getElementById('detailContent');
     const title = document.getElementById('detailTitle');
-
     modal.style.display = 'flex';
     content.innerHTML = '<p style="text-align:center;color:var(--text-tertiary);padding:20px 0;">加载中...</p>';
-
     fetch('/billing/api/bill/' + billId)
         .then(r => r.json())
         .then(data => {
             title.textContent = '📋 账单详情 - ' + data.room_name;
+            const isOverdue = data.days_overdue > 0;
             let html = `
                 <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
                     <span style="color:var(--text-secondary);">租客：<strong>${data.tenant_name || '—'}</strong></span>
-                    <span style="color:var(--text-secondary);">期间：${data.period_start} ~ ${data.period_end}</span>
+                    <span style="color:var(--text-secondary);">类型：<span class="${data.bill_type == '按租期' ? 'badge-type-term' : 'badge-type-monthly'}">${data.bill_type}</span></span>
+                </div>
+                <div style="margin-bottom:12px;font-size:var(--text-sm);color:var(--text-secondary);">
+                    期间：${data.period_start} ~ ${data.period_end}
+                    ${isOverdue ? ` <span style="color:#dc2626;">逾期 ${data.days_overdue} 天</span>` : ''}
                 </div>
                 <div style="margin-bottom:12px;font-size:var(--text-sm);color:var(--text-secondary);">
                     状态：
@@ -378,7 +422,6 @@ function showBillDetail(billId) {
                       data.status == 'pending' ? '<span class="badge-status badge-status-pending">⏳ 待收</span>' :
                       data.status == 'partial' ? '<span class="badge-status badge-status-partial">🟡 部分</span>' :
                       '<span class="badge-status badge-status-waived">⏸️ 已免</span>'}
-                    ${data.days_overdue > 0 ? ` <span style="color:#dc2626;">逾期 ${data.days_overdue} 天</span>` : ''}
                 </div>
                 <div class="bill-detail-grid">
                     <div class="bill-detail-item"><span class="label">🏠 房租</span><span class="value">¥${data.rent_amount.toFixed(2)}</span></div>
@@ -397,114 +440,46 @@ function showBillDetail(billId) {
                     <span style="color:${data.balance > 0 ? '#dc2626' : '#22c55e'};">余额：<strong>¥${data.balance.toFixed(2)}</strong></span>
                 </div>
             `;
-
             if (data.payments && data.payments.length > 0) {
-                html += `
-                    <div class="payment-history">
-                        <div style="font-weight:600;font-size:var(--text-sm);margin-bottom:4px;">💰 收款记录</div>
-                        ${data.payments.map(p => `
-                            <div class="payment-item">
-                                <span>${p.date}</span>
-                                <span>${p.method || '手动'}</span>
-                                <span style="font-weight:600;">¥${p.amount.toFixed(2)}</span>
-                                <span style="color:var(--text-tertiary);font-size:11px;">${p.note || ''}</span>
-                            </div>
-                        `).join('')}
-                    </div>
-                `;
+                html += `<div class="payment-history"><div style="font-weight:600;font-size:var(--text-sm);margin-bottom:4px;">💰 收款记录</div>
+                    ${data.payments.map(p => `<div class="payment-item"><span>${p.date}</span><span>${p.method || '手动'}</span><span style="font-weight:600;">¥${p.amount.toFixed(2)}</span><span style="color:var(--text-tertiary);font-size:11px;">${p.note || ''}</span></div>`).join('')}
+                </div>`;
             }
-
             if (data.status != 'paid' && data.balance > 0) {
-                html += `
-                    <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
-                        <button class="btn btn-success" onclick="markPaidFull(${data.id})">✅ 标记已收 ¥${data.balance.toFixed(2)}</button>
-                        <button class="btn btn-primary" onclick="partialPay(${data.id})">💰 部分收款</button>
-                    </div>
-                `;
+                html += `<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
+                    <button class="btn btn-success" onclick="markPaidFull(${data.id})">✅ 标记已收 ¥${data.balance.toFixed(2)}</button>
+                    <button class="btn btn-primary" onclick="partialPay(${data.id})">💰 部分收款</button>
+                </div>`;
             }
-
             content.innerHTML = html;
         })
-        .catch(err => {
-            content.innerHTML = '<p style="color:red;">加载失败：' + err.message + '</p>';
-        });
+        .catch(err => { content.innerHTML = '<p style="color:red;">加载失败：' + err.message + '</p>'; });
 }
 
-function closeBillDetail() {
-    document.getElementById('billDetailModal').style.display = 'none';
-}
+function closeBillDetail() { document.getElementById('billDetailModal').style.display = 'none'; }
 
-// ===== 标记已收（全款） =====
 function markPaidFull(billId) {
     if (!confirm('确认标记该账单为已收？')) return;
-    fetch('/billing/api/mark_paid/' + billId, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ amount: 999999 })
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (data.status === 'ok') {
-            alert('✅ 已标记为已收');
-            closeBillDetail();
-            location.reload();
-        } else {
-            alert('操作失败：' + data.error);
-        }
-    })
-    .catch(err => alert('请求异常：' + err.message));
+    fetch('/billing/api/mark_paid/' + billId, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ amount: 999999 }) })
+        .then(r => r.json()).then(data => { if (data.status === 'ok') { alert('✅ 已标记为已收'); closeBillDetail(); location.reload(); } else { alert('操作失败：' + data.error); } })
+        .catch(err => alert('请求异常：' + err.message));
 }
 
-// ===== 标记已收（从列表按钮） =====
 function markPaid(billId) {
     if (!confirm('确认标记该账单为已收？')) return;
-    fetch('/billing/api/mark_paid/' + billId, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ amount: 999999 })
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (data.status === 'ok') {
-            alert('✅ 已标记为已收');
-            location.reload();
-        } else {
-            alert('操作失败：' + data.error);
-        }
-    })
-    .catch(err => alert('请求异常：' + err.message));
+    fetch('/billing/api/mark_paid/' + billId, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ amount: 999999 }) })
+        .then(r => r.json()).then(data => { if (data.status === 'ok') { alert('✅ 已标记为已收'); location.reload(); } else { alert('操作失败：' + data.error); } })
+        .catch(err => alert('请求异常：' + err.message));
 }
 
-// ===== 部分收款 =====
 function partialPay(billId) {
-    const amount = prompt('请输入收款金额：');
-    if (amount === null) return;
-    const num = parseFloat(amount);
-    if (isNaN(num) || num <= 0) {
-        alert('请输入有效金额');
-        return;
-    }
-    fetch('/billing/api/mark_paid/' + billId, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ amount: num, method: 'manual', note: '部分收款' })
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (data.status === 'ok') {
-            alert('✅ 部分收款已记录，状态：' + data.new_status);
-            closeBillDetail();
-            location.reload();
-        } else {
-            alert('操作失败：' + data.error);
-        }
-    })
-    .catch(err => alert('请求异常：' + err.message));
+    const amount = prompt('请输入收款金额：'); if (amount === null) return;
+    const num = parseFloat(amount); if (isNaN(num) || num <= 0) { alert('请输入有效金额'); return; }
+    fetch('/billing/api/mark_paid/' + billId, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ amount: num, method: 'manual', note: '部分收款' }) })
+        .then(r => r.json()).then(data => { if (data.status === 'ok') { alert('✅ 部分收款已记录，状态：' + data.new_status); closeBillDetail(); location.reload(); } else { alert('操作失败：' + data.error); } })
+        .catch(err => alert('请求异常：' + err.message));
 }
 
-// 点击外部关闭弹窗
-document.getElementById('billDetailModal').addEventListener('click', function(e) {
-    if (e.target === this) closeBillDetail();
-});
+document.getElementById('billDetailModal').addEventListener('click', function(e) { if (e.target === this) closeBillDetail(); });
 </script>
 {% endblock %}

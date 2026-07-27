@@ -437,7 +437,10 @@ def floor_stats():
     room_stats_map = building_data['room_stats']
     room_cross_list = building_data['room_cross_list']
 
-    # 分类统计
+    # ===== 直接使用 building_data 的 total_system，不再被覆盖 =====
+    building_total = building_data.get('total_system', 0)
+
+    # 分类统计（用于展示租户承担、公共用电、房东自住）
     rental_total = 0
     shop_total = 0
     public_total = 0
@@ -464,7 +467,8 @@ def floor_stats():
 
     tenant_total = round(rental_total + shop_total, 2)
     landlord_all_total = round(public_total + landlord_total, 2)
-    building_total = round(tenant_total + landlord_all_total, 2)
+    # ⭐ 关键修复：不再用 tenant_total + landlord_all_total 覆盖 building_total
+    # building_total 保持使用 building_data.get('total_system', 0)
 
     pie_labels = ['分户出租', '商铺', '公共用电', '房东自住']
     pie_values = [rental_total, shop_total, public_total, landlord_total]
@@ -485,7 +489,6 @@ def floor_stats():
             'rooms': room_details
         })
 
-    # ===== 新增：生成 floor_labels 和 floor_values =====
     floor_labels = [display_floor(f) for f in floor_nums]
     floor_values = [floor_totals.get(f, 0) for f in floor_nums]
 
@@ -495,7 +498,7 @@ def floor_stats():
                          start=start,
                          end=end,
                          period=period,
-                         building_total=building_total,
+                         building_total=building_total,      # ✅ 使用正确的值
                          tenant_total=tenant_total,
                          rental_total=rental_total,
                          shop_total=shop_total,
@@ -505,7 +508,6 @@ def floor_stats():
                          pie_labels=pie_labels,
                          pie_values=pie_values,
                          pie_colors=pie_colors,
-                         # ===== 新增 =====
                          floor_labels=floor_labels,
                          floor_values=floor_values)
 

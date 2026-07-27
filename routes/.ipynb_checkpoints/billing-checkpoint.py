@@ -1,157 +1,275 @@
 # routes/billing.py
 from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash, session
-from models import db, Room, TenancyRecord, RentBill, PaymentRecord, MeterReading, Meter, PublicExpense, RepairExpense
+from models import db, Room, TenancyRecord, RentBill, PaymentRecord, MeterReading, Meter, PublicExpense, RepairExpense, PowerCompanyBill, ExternalBill, DailyStat
 from datetime import datetime, timedelta
 from sqlalchemy import func, and_, or_
 import calendar
+from utils.config_utils import get_cold_water_price, get_hot_water_price
 
 bp = Blueprint('billing', __name__, url_prefix='/billing')
 
 
-# ========== 辅助函数 ==========
+# ========== 日期辅助 ==========
 
-def get_period_dates(period, year=None, month=None):
-    """获取自然月的起止日期"""
-    if period == 'month' and year and month:
-        start = datetime(year, month, 1).date()
-        if month == 12:
-            end = datetime(year + 1, 1, 1).date() - timedelta(days=1)
-        else:
-            end = datetime(year, month + 1, 1).date() - timedelta(days=1)
+def get_period_range(period_type, start_str=None, end_str=None):
+    """根据快捷按钮类型计算时间范围"""
+    today = datetime.now().date()
+    
+    if period_type == 'today':
+        return today, today
+    elif period_type == 'month':
+        return today.replace(day=1), today
+    elif period_type == 'last_month':
+        first = today.replace(day=1)
+        start = (first - timedelta(days=1)).replace(day=1)
+        end = first - timedelta(days=1)
         return start, end
+    elif period_type == 'half_year':
+        return today - timedelta(days=180), today
+    elif period_type == 'year_to_date':
+        return today.replace(month=1, day=1), today
+    elif period_type == 'custom':
+        if start_str and end_str:
+            start = datetime.strptime(start_str, '%Y-%m-%d').date()
+            end = datetime.strptime(end_str, '%Y-%m-%d').date()
+            return start, end
+        else:
+            return today.replace(day=1), today
     else:
-        today = datetime.now().date()
-        start = today.replace(day=1)
-        if today.month == 12:
-            end = datetime(today.year + 1, 1, 1).date() - timedelta(days=1)
-        else:
-            end = datetime(today.year, today.month + 1, 1).date() - timedelta(days=1)
-        return start, end
+        return today.replace(day=1), today
 
+
+# ========== 统计函数 ==========
 
 def get_billing_stats(start_date, end_date):
-    """获取自然月账单统计"""
+    """获取应收、实收统计"""
+    # 应收：筛选范围内所有账单
     bills = RentBill.query.filter(
-        RentBill.period_start >= start_date,
-        RentBill.period_end <= end_date
+        RentBill.period_start <= end_date,
+        RentBill.period_end >= start_date
     ).all()
     total_receivable = sum(b.total_amount for b in bills)
     bill_count = len(bills)
     
+    # 已收：筛选范围内所有付款记录
     payments = PaymentRecord.query.filter(
         PaymentRecord.payment_date >= start_date,
         PaymentRecord.payment_date <= end_date
     ).all()
     total_received = sum(p.amount for p in payments)
     
+    # 预期未收：逾期账单余额总和
+    today = datetime.now().date()
+    overdue_total = 0
     overdue_bills = RentBill.query.filter(
         RentBill.status.in_(['pending', 'partial']),
-        RentBill.period_end < datetime.now().date()
-    ).count()
+        RentBill.period_end < today
+    ).all()
+    for bill in overdue_bills:
+        paid = sum(p.amount for p in PaymentRecord.query.filter_by(bill_id=bill.id).all())
+        overdue_total += (bill.total_amount - paid)
     
+    return {
+        'total_receivable': round(total_receivable, 2),
+        'total_received': round(total_received, 2),
+        'bill_count': bill_count,
+        'overdue_total': round(overdue_total, 2),
+    }
+
+
+def get_external_bills(start_date, end_date):
+    """获取外部账单支出（供电局+水业公司）"""
+    result = {
+        'total': 0,
+        'items': [],
+        'count': 0,
+        'electric': 0,
+        'water': 0
+    }
+    
+    # 电费账单（使用 total_amount 字段）
+    electric_bills = PowerCompanyBill.query.filter(
+        PowerCompanyBill.period_start >= start_date,
+        PowerCompanyBill.period_end <= end_date
+    ).all()
+    for bill in electric_bills:
+        amount = bill.total_amount or 0
+        result['electric'] += amount
+        result['items'].append({
+            'type': '电费',
+            'amount': amount,
+            'source': '供电局',
+            'date': bill.period_end,
+            'note': f"用电 {bill.total_kwh or 0} 度"
+        })
+    
+    # 水费账单
+    water_bills = ExternalBill.query.filter(
+        ExternalBill.resource_type == 'water',
+        ExternalBill.period_start >= start_date,
+        ExternalBill.period_end <= end_date
+    ).all()
+    for bill in water_bills:
+        amount = bill.total_amount or 0
+        result['water'] += amount
+        result['items'].append({
+            'type': '水费',
+            'amount': amount,
+            'source': '水业公司',
+            'date': bill.period_end,
+            'note': f"用水 {bill.total_usage or 0} 吨"
+        })
+    
+    result['total'] = round(result['electric'] + result['water'], 2)
+    result['count'] = len(result['items'])
+    return result
+
+
+def get_internal_expenses(start_date, end_date):
+    """获取内部统计支出（抄表数据+公共支出+维修费）"""
+    result = {
+        'total': 0,
+        'electric': 0,
+        'water': 0,
+        'public': 0,
+        'repair': 0,
+        'items': []
+    }
+    
+    # 电费（基于 DailyStat）
+    total_electric = DailyStat.query.with_entities(
+        func.sum(DailyStat.total_cost)
+    ).filter(
+        DailyStat.stat_date >= start_date,
+        DailyStat.stat_date <= end_date
+    ).scalar() or 0
+    result['electric'] = round(total_electric, 2)
+    result['items'].append({
+        'type': '电费',
+        'amount': total_electric,
+        'source': '内部统计',
+        'date': end_date,
+        'note': '基于抄表数据计算'
+    })
+    
+    # 水费（基于 MeterReading）
+    cold_price = get_cold_water_price()
+    hot_price = get_hot_water_price()
+    
+    # 冷水：取时间段内首尾差值
+    cold_readings = MeterReading.query.filter(
+        MeterReading.resource_type == 'cold_water',
+        MeterReading.reading_date >= start_date,
+        MeterReading.reading_date <= end_date,
+        MeterReading.reading_value.isnot(None)
+    ).order_by(MeterReading.reading_date.asc()).all()
+    cold_usage = 0
+    if len(cold_readings) >= 2:
+        cold_usage = cold_readings[-1].reading_value - cold_readings[0].reading_value
+        cold_usage = max(0, cold_usage)
+    
+    hot_readings = MeterReading.query.filter(
+        MeterReading.resource_type == 'hot_water',
+        MeterReading.reading_date >= start_date,
+        MeterReading.reading_date <= end_date,
+        MeterReading.reading_value.isnot(None)
+    ).order_by(MeterReading.reading_date.asc()).all()
+    hot_usage = 0
+    if len(hot_readings) >= 2:
+        hot_usage = hot_readings[-1].reading_value - hot_readings[0].reading_value
+        hot_usage = max(0, hot_usage)
+    
+    total_water = round((cold_usage * cold_price) + (hot_usage * hot_price), 2)
+    result['water'] = total_water
+    result['items'].append({
+        'type': '水费',
+        'amount': total_water,
+        'source': '内部统计',
+        'date': end_date,
+        'note': f'冷水 {cold_usage} 吨 × ¥{cold_price} + 热水 {hot_usage} 吨 × ¥{hot_price}'
+    })
+    
+    # 公共支出
     public_expenses = PublicExpense.query.filter(
         PublicExpense.expense_date >= start_date,
         PublicExpense.expense_date <= end_date
     ).all()
     total_public = sum(e.amount for e in public_expenses)
+    result['public'] = round(total_public, 2)
+    for e in public_expenses:
+        result['items'].append({
+            'type': '公共支出',
+            'sub_type': e.expense_type,
+            'amount': e.amount,
+            'source': '公共支出',
+            'date': e.expense_date,
+            'note': e.note
+        })
     
+    # 维修费（房东承担）
     repair_expenses = RepairExpense.query.filter(
         RepairExpense.repair_date >= start_date,
         RepairExpense.repair_date <= end_date,
         RepairExpense.cost_owner == 'landlord'
     ).all()
     total_repair = sum(r.amount for r in repair_expenses)
+    result['repair'] = round(total_repair, 2)
+    for r in repair_expenses:
+        result['items'].append({
+            'type': '维修费',
+            'amount': r.amount,
+            'source': '维修',
+            'date': r.repair_date,
+            'note': r.repair_item
+        })
     
-    total_expense = total_public + total_repair
-    net_income = total_received - total_expense
-    
-    return {
-        'total_receivable': round(total_receivable, 2),
-        'total_received': round(total_received, 2),
-        'bill_count': bill_count,
-        'overdue_count': overdue_bills,
-        'total_expense': round(total_expense, 2),
-        'net_income': round(net_income, 2),
-    }
+    result['total'] = round(result['electric'] + result['water'] + result['public'] + result['repair'], 2)
+    return result
 
 
-def get_tenancy_billing_stats(start_date, end_date):
-    """按租期模式的账单统计"""
-    tenancies = TenancyRecord.query.filter(
-        TenancyRecord.status == 'active',
-        TenancyRecord.start_date <= end_date,
-        db.or_(
-            TenancyRecord.end_date.is_(None),
-            TenancyRecord.end_date >= start_date
-        )
-    ).all()
-    
-    total_receivable = 0
-    total_received = 0
-    bill_count = 0
-    
-    for t in tenancies:
-        bills = RentBill.query.filter_by(tenancy_id=t.id).all()
-        for bill in bills:
-            if bill.period_start <= end_date and bill.period_end >= start_date:
-                total_receivable += bill.total_amount
-                bill_count += 1
-                payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
-                total_received += sum(p.amount for p in payments)
-    
-    overdue_count = RentBill.query.filter(
-        RentBill.status.in_(['pending', 'partial']),
-        RentBill.period_end < datetime.now().date()
-    ).count()
-    
-    public_expenses = PublicExpense.query.filter(
-        PublicExpense.expense_date >= start_date,
-        PublicExpense.expense_date <= end_date
-    ).all()
-    total_expense = sum(e.amount for e in public_expenses)
-    
-    return {
-        'total_receivable': round(total_receivable, 2),
-        'total_received': round(total_received, 2),
-        'bill_count': bill_count,
-        'overdue_count': overdue_count,
-        'total_expense': round(total_expense, 2),
-        'net_income': round(total_received - total_expense, 2),
-    }
-
-
-# ========== 账务概览 ==========
+# ========== 主页面 ==========
 
 @bp.route('/overview')
 def overview():
     """账务管理概览页面"""
     today = datetime.now().date()
     
-    timeline = request.args.get('timeline', 'monthly')
-    year = request.args.get('year', type=int, default=today.year)
-    month = request.args.get('month', type=int, default=today.month)
+    # 获取筛选参数
+    period_type = request.args.get('period', 'month')
+    start_str = request.args.get('start')
+    end_str = request.args.get('end')
     status_filter = request.args.get('status', 'all')
     room_id = request.args.get('room_id', type=int)
-    view_mode = request.args.get('view', 'list')
     
-    if timeline == 'monthly':
-        start_date, end_date = get_period_dates('month', year, month)
-        stats = get_billing_stats(start_date, end_date)
-        query = RentBill.query.filter(
-            RentBill.period_start >= start_date,
-            RentBill.period_end <= end_date
-        )
+    # 计算时间范围
+    start_date, end_date = get_period_range(period_type, start_str, end_str)
+    
+    # 统计应收/实收
+    stats = get_billing_stats(start_date, end_date)
+    
+    # 外部账单支出
+    external_bills = get_external_bills(start_date, end_date)
+    
+    # 内部统计支出
+    internal_expenses = get_internal_expenses(start_date, end_date)
+    
+    # 计算差异
+    diff = round(external_bills['total'] - internal_expenses['total'], 2)
+    diff_pct = round(diff / internal_expenses['total'] * 100, 1) if internal_expenses['total'] > 0 else 0
+    
+    # 差异状态：外部 > 内部 = 正常（含线损），外部 < 内部 = 异常
+    if external_bills['total'] == 0 and internal_expenses['total'] == 0:
+        diff_status = 'no_data'
+    elif diff >= 0:
+        diff_status = 'normal'
     else:
-        start_date = datetime(year, month, 1).date()
-        if month == 12:
-            end_date = datetime(year + 1, 1, 1).date() - timedelta(days=1)
-        else:
-            end_date = datetime(year, month + 1, 1).date() - timedelta(days=1)
-        query = RentBill.query.filter(
-            RentBill.period_start <= end_date,
-            RentBill.period_end >= start_date
-        )
-        stats = get_tenancy_billing_stats(start_date, end_date)
+        diff_status = 'warning'
+    
+    # 账单列表（统一展示所有账单，不分自然月/按租期）
+    query = RentBill.query.filter(
+        RentBill.period_start <= end_date,
+        RentBill.period_end >= start_date
+    )
     
     if room_id:
         query = query.filter(RentBill.room_id == room_id)
@@ -163,6 +281,7 @@ def overview():
     elif status_filter == 'partial':
         query = query.filter(RentBill.status == 'partial')
     elif status_filter == 'overdue':
+        today = datetime.now().date()
         query = query.filter(
             RentBill.status.in_(['pending', 'partial']),
             RentBill.period_end < today
@@ -170,124 +289,78 @@ def overview():
     
     bills = query.order_by(RentBill.period_start.desc(), RentBill.room_id.asc()).all()
     
+    # 补充已收金额
     for bill in bills:
         payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
         bill.paid_amount = sum(p.amount for p in payments)
         bill.balance = bill.total_amount - bill.paid_amount
-        if bill.period_end < today and bill.status in ['pending', 'partial']:
-            bill.days_overdue = (today - bill.period_end).days
+        bill.is_overdue = bill.period_end < today and bill.status in ['pending', 'partial']
+        # 判断账单类型
+        if '-' in bill.bill_month and bill.bill_month.count('-') == 2:
+            bill.bill_type = 'term'
         else:
-            bill.days_overdue = 0
+            bill.bill_type = 'monthly'
     
-    tenancies = TenancyRecord.query.filter_by(status='active').order_by(TenancyRecord.start_date.desc()).all()
+    # 获取房间列表（筛选用）
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
-    
-    years = list(range(today.year - 2, today.year + 1))
-    months = list(range(1, 13))
     
     return render_template('billing/overview.html',
                          now=datetime.now(),
-                         year=year,
-                         month=month,
                          start_date=start_date,
                          end_date=end_date,
+                         period_type=period_type,
                          stats=stats,
+                         external_bills=external_bills,
+                         internal_expenses=internal_expenses,
+                         diff=diff,
+                         diff_pct=diff_pct,
+                         diff_status=diff_status,
                          bills=bills,
-                         tenancies=tenancies,
                          rooms=rooms,
                          status_filter=status_filter,
-                         room_id=room_id,
-                         view_mode=view_mode,
-                         years=years,
-                         months=months,
-                         timeline=timeline,
-                         **stats)
+                         room_id=room_id)
 
 
-# ========== API：统计卡片数据 ==========
+# ========== 支出明细页面 ==========
 
-@bp.route('/api/stats')
-def api_stats():
-    today = datetime.now().date()
-    timeline = request.args.get('timeline', 'monthly')
-    year = request.args.get('year', type=int, default=today.year)
-    month = request.args.get('month', type=int, default=today.month)
+@bp.route('/expense_detail')
+def expense_detail():
+    """支出明细页面"""
+    period_type = request.args.get('period', 'month')
+    start_str = request.args.get('start')
+    end_str = request.args.get('end')
+    start_date, end_date = get_period_range(period_type, start_str, end_str)
     
-    if timeline == 'monthly':
-        start, end = get_period_dates('month', year, month)
-        stats = get_billing_stats(start, end)
+    external_bills = get_external_bills(start_date, end_date)
+    internal_expenses = get_internal_expenses(start_date, end_date)
+    
+    diff = round(external_bills['total'] - internal_expenses['total'], 2)
+    
+    return render_template('billing/expense_detail.html',
+                         start_date=start_date,
+                         end_date=end_date,
+                         external_bills=external_bills,
+                         internal_expenses=internal_expenses,
+                         diff=diff)
+
+
+# ========== 生成账单 ==========
+
+@bp.route('/generate', methods=['POST'])
+def generate():
+    """手动触发生成账单"""
+    from utils.billing import generate_bills_for_month
+    year = request.form.get('year', type=int)
+    month = request.form.get('month', type=int)
+    
+    if year and month:
+        new_count, updated_count = generate_bills_for_month(year, month, force_update=True)
+        flash(f'账单已处理（{year}-{month:02d}）：新增 {new_count} 条，更新 {updated_count} 条', 'success')
     else:
-        start = datetime(year, month, 1).date()
-        if month == 12:
-            end = datetime(year + 1, 1, 1).date() - timedelta(days=1)
-        else:
-            end = datetime(year, month + 1, 1).date() - timedelta(days=1)
-        stats = get_tenancy_billing_stats(start, end)
+        new_count, updated_count = generate_bills_for_month(force_update=True)
+        flash(f'账单已处理：新增 {new_count} 条，更新 {updated_count} 条', 'success')
     
-    return jsonify(stats)
-
-
-# ========== API：账单列表 ==========
-
-@bp.route('/api/bills')
-def api_bills():
-    today = datetime.now().date()
-    timeline = request.args.get('timeline', 'monthly')
-    year = request.args.get('year', type=int, default=today.year)
-    month = request.args.get('month', type=int, default=today.month)
-    status_filter = request.args.get('status', 'all')
-    room_id = request.args.get('room_id', type=int)
-    
-    if timeline == 'monthly':
-        start, end = get_period_dates('month', year, month)
-        query = RentBill.query.filter(
-            RentBill.period_start >= start,
-            RentBill.period_end <= end
-        )
-    else:
-        start = datetime(year, month, 1).date()
-        if month == 12:
-            end = datetime(year + 1, 1, 1).date() - timedelta(days=1)
-        else:
-            end = datetime(year, month + 1, 1).date() - timedelta(days=1)
-        query = RentBill.query.filter(
-            RentBill.period_start <= end,
-            RentBill.period_end >= start
-        )
-    
-    if room_id:
-        query = query.filter(RentBill.room_id == room_id)
-    if status_filter == 'pending':
-        query = query.filter(RentBill.status == 'pending')
-    elif status_filter == 'paid':
-        query = query.filter(RentBill.status == 'paid')
-    elif status_filter == 'partial':
-        query = query.filter(RentBill.status == 'partial')
-    elif status_filter == 'overdue':
-        query = query.filter(
-            RentBill.status.in_(['pending', 'partial']),
-            RentBill.period_end < today
-        )
-    
-    bills = query.order_by(RentBill.period_start.desc(), RentBill.room_id.asc()).all()
-    
-    result = []
-    for bill in bills:
-        payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
-        paid = sum(p.amount for p in payments)
-        result.append({
-            'id': bill.id,
-            'room_name': bill.room.name,
-            'tenant_name': bill.tenancy.tenant_name if bill.tenancy else '',
-            'period_start': bill.period_start.strftime('%Y-%m-%d'),
-            'period_end': bill.period_end.strftime('%Y-%m-%d'),
-            'total_amount': bill.total_amount,
-            'paid_amount': paid,
-            'balance': bill.total_amount - paid,
-            'status': bill.status,
-            'days_overdue': (today - bill.period_end).days if bill.period_end < today and bill.status in ['pending', 'partial'] else 0
-        })
-    return jsonify(result)
+    return redirect(url_for('billing.overview', period='month'))
 
 
 # ========== API：账单详情 ==========
@@ -304,6 +377,8 @@ def api_bill_detail(bill_id):
         'tenant_name': bill.tenancy.tenant_name if bill.tenancy else '',
         'period_start': bill.period_start.strftime('%Y-%m-%d'),
         'period_end': bill.period_end.strftime('%Y-%m-%d'),
+        'bill_month': bill.bill_month,
+        'bill_type': '按租期' if '-' in bill.bill_month and bill.bill_month.count('-') == 2 else '自然月',
         'rent_amount': bill.rent_amount,
         'electricity_amount': bill.electricity_amount,
         'cold_water_amount': bill.cold_water_amount,
@@ -338,14 +413,12 @@ def api_mark_paid(bill_id):
     paid = sum(p.amount for p in payments)
     balance = bill.total_amount - paid
     
-    # 全款标记：999999 或更大的数
     if amount >= 999999:
         amount = balance
     
     if amount > balance:
         return jsonify({'error': '金额超过余额'}), 400
     
-    # 创建收款记录
     payment = PaymentRecord(
         room_id=bill.room_id,
         bill_id=bill.id,
@@ -368,69 +441,15 @@ def api_mark_paid(bill_id):
     return jsonify({'status': 'ok', 'new_status': bill.status})
 
 
-# ========== 按租约查看账单历史 ==========
-
-@bp.route('/tenancy/<int:tenancy_id>')
-def tenancy_detail(tenancy_id):
-    """查看特定租约的账单历史"""
-    tenancy = TenancyRecord.query.get_or_404(tenancy_id)
-    bills = RentBill.query.filter_by(tenancy_id=tenancy_id).order_by(RentBill.period_start.desc()).all()
-    
-    for bill in bills:
-        payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
-        bill.paid_amount = sum(p.amount for p in payments)
-        bill.balance = bill.total_amount - bill.paid_amount
-    
-    return render_template('billing/tenancy_detail.html',
-                         tenancy=tenancy,
-                         bills=bills,
-                         now=datetime.now())
-
-
-# ========== 生成账单 ==========
-
-@bp.route('/generate', methods=['POST'])
-def generate():
-    """手动触发生成账单"""
-    year = request.form.get('year', type=int)
-    month = request.form.get('month', type=int)
-    
-    from utils.billing import generate_bills_for_month
-    # 对于自然月模式传入 year, month，按租期模式不传
-    if year and month:
-        new_count, updated_count = generate_bills_for_month(year, month, force_update=True)
-        flash(f'账单已处理（{year}-{month:02d}）：新增 {new_count} 条，更新 {updated_count} 条', 'success')
-    else:
-        # 如果只传了 month 没传 year，使用当前年份
-        if month and not year:
-            year = datetime.now().year
-            new_count, updated_count = generate_bills_for_month(year, month, force_update=True)
-            flash(f'账单已处理（{year}-{month:02d}）：新增 {new_count} 条，更新 {updated_count} 条', 'success')
-        else:
-            # 生成所有租约的当前周期账单（包括按租期）
-            new_count, updated_count = generate_bills_for_month(force_update=True)
-            flash(f'账单已处理：新增 {new_count} 条，更新 {updated_count} 条', 'success')
-    return redirect(url_for('billing.overview', year=year, month=month))
-
-
-# ========== 旧路由（兼容） ==========
+# ========== 兼容旧路由 ==========
 
 @bp.route('/')
 def index():
-    """重定向到新概览页面"""
     return redirect(url_for('billing.overview'))
-
-
-@bp.route('/<int:bill_id>')
-def detail(bill_id):
-    """保留旧的详情页"""
-    bill = RentBill.query.get_or_404(bill_id)
-    return render_template('billing/detail.html', bill=bill)
 
 
 @bp.route('/<int:bill_id>/mark_paid', methods=['POST'])
 def mark_paid(bill_id):
-    """旧标记已收（兼容）"""
     bill = RentBill.query.get_or_404(bill_id)
     bill.status = 'paid'
     bill.updated_at = datetime.now()
@@ -446,42 +465,4 @@ def mark_paid(bill_id):
     db.session.add(payment)
     db.session.commit()
     flash('账单已标记为已收', 'success')
-    return redirect(url_for('billing.overview'))
-
-
-@bp.route('/<int:bill_id>/partial_paid', methods=['POST'])
-def partial_paid(bill_id):
-    """旧部分收款（兼容）"""
-    bill = RentBill.query.get_or_404(bill_id)
-    amount = request.form.get('amount', type=float)
-    if not amount or amount <= 0:
-        flash('请输入有效金额', 'danger')
-        return redirect(url_for('billing.detail', bill_id=bill_id))
-    
-    payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
-    paid = sum(p.amount for p in payments)
-    balance = bill.total_amount - paid
-    
-    if amount > balance:
-        flash('金额超过余额', 'danger')
-        return redirect(url_for('billing.detail', bill_id=bill_id))
-    
-    payment = PaymentRecord(
-        room_id=bill.room_id,
-        bill_id=bill.id,
-        tenancy_id=bill.tenancy_id,
-        amount=amount,
-        payment_date=datetime.now().date(),
-        payment_method='manual',
-        note='部分收款'
-    )
-    db.session.add(payment)
-    new_paid = paid + amount
-    if new_paid >= bill.total_amount:
-        bill.status = 'paid'
-    else:
-        bill.status = 'partial'
-    bill.updated_at = datetime.now()
-    db.session.commit()
-    flash('部分收款已记录', 'success')
-    return redirect(url_for('billing.overview'))
+    return redirect(url_for('billing.overview', period='month'))

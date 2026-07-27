@@ -343,6 +343,7 @@ def bill_input():
         period_start = datetime.strptime(request.form.get('period_start'), '%Y-%m-%d').date()
         period_end = datetime.strptime(request.form.get('period_end'), '%Y-%m-%d').date()
         total_kwh = float(request.form.get('total_kwh', 0))
+        total_amount = float(request.form.get('total_amount', 0))  # 新增
         note = request.form.get('note', '')
         bill_id = request.form.get('bill_id', type=int)
 

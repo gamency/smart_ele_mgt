@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}📋 支出明细{% endblock %}
+
+{% block extra_head %}
+<style>
+    .expense-card {
+        border-radius: var(--radius-md);
+        padding: 20px;
+        margin-bottom: 20px;
+        border: 1px solid var(--border-light);
+        background: white;
+    }
+    .expense-card h3 { margin-top: 0; margin-bottom: 12px; }
+    .expense-item {
+        display: flex;
+        justify-content: space-between;
+        padding: 8px 0;
+        border-bottom: 1px solid #f0f0f0;
+        font-size: var(--text-sm);
+    }
+    .expense-item:last-child { border-bottom: none; }
+    .expense-item .label { color: var(--text-secondary); }
+    .expense-item .value { font-weight: 600; }
+    .expense-total {
+        display: flex;
+        justify-content: space-between;
+        padding: 12px 0 0;
+        margin-top: 8px;
+        border-top: 2px solid var(--border-light);
+        font-weight: 700;
+        font-size: var(--text-base);
+    }
+    .diff-summary {
+        padding: 16px 20px;
+        border-radius: var(--radius-md);
+        margin-top: 20px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px;
+    }
+    .diff-summary.normal { background: #ecfdf5; border: 1px solid #86efac; color: #065f46; }
+    .diff-summary.warning { background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; }
+    .diff-summary.no-data { background: #f3f4f6; border: 1px solid #d1d5db; color: #6b7280; }
+    .back-link { display: inline-block; margin-top: 16px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📋 支出明细</h1>
+    <p class="subtitle">{{ start_date.strftime('%Y年%m月%d日') }} ~ {{ end_date.strftime('%Y年%m月%d日') }}</p>
+</div>
+
+<!-- ===== 返回链接 ===== -->
+<a href="{{ url_for('billing.overview', period='month') }}" class="back-link">← 返回账务概览</a>
+
+<!-- ===== 外部账单 ===== -->
+<div class="expense-card">
+    <h3>📌 外部账单</h3>
+    <div style="margin-bottom:4px;font-size:var(--text-sm);color:var(--text-tertiary);">来源：供电局 / 水业公司</div>
+    {% for item in external_bills['items'] %}
+    <div class="expense-item">
+        <span class="label">{{ item.type }}</span>
+        <span class="value">¥{{ "%.2f"|format(item.amount) }}</span>
+    </div>
+    {% else %}
+    <div class="expense-item"><span class="label" style="color:var(--text-tertiary);">暂无外部账单数据</span></div>
+    {% endfor %}
+    <div class="expense-total">
+        <span>合计</span>
+        <span style="color:var(--color-primary);">¥{{ "%.2f"|format(external_bills.total) }}</span>
+    </div>
+    <div style="margin-top:8px;font-size:var(--text-xs);color:var(--text-tertiary);">
+        共 {{ external_bills.count }} 项
+    </div>
+</div>
+
+<!-- ===== 内部统计 ===== -->
+<div class="expense-card">
+    <h3>📌 内部统计</h3>
+    <div style="margin-bottom:4px;font-size:var(--text-sm);color:var(--text-tertiary);">来源：抄表数据 + 公共支出 + 维修费</div>
+    
+    <div style="font-weight:600;font-size:var(--text-sm);color:var(--text-secondary);margin-top:8px;border-bottom:1px solid var(--border-light);padding-bottom:4px;">⚡ 电费</div>
+    {% for item in internal_expenses['items'] if item.type == '电费' %}
+    <div class="expense-item">
+        <span class="label">{{ item.note or '电费' }}</span>
+        <span class="value">¥{{ "%.2f"|format(item.amount) }}</span>
+    </div>
+    {% endfor %}
+    
+    <div style="font-weight:600;font-size:var(--text-sm);color:var(--text-secondary);margin-top:8px;border-bottom:1px solid var(--border-light);padding-bottom:4px;">💧 水费</div>
+    {% for item in internal_expenses['items'] if item.type == '水费' %}
+    <div class="expense-item">
+        <span class="label">{{ item.note or '水费' }}</span>
+        <span class="value">¥{{ "%.2f"|format(item.amount) }}</span>
+    </div>
+    {% endfor %}
+    
+    <div style="font-weight:600;font-size:var(--text-sm);color:var(--text-secondary);margin-top:8px;border-bottom:1px solid var(--border-light);padding-bottom:4px;">🏢 公共支出</div>
+    {% for item in internal_expenses['items'] if item.type == '公共支出' %}
+    <div class="expense-item">
+        <span class="label">{{ item.sub_type or '公共支出' }}{% if item.note %} ({{ item.note }}){% endif %}</span>
+        <span class="value">¥{{ "%.2f"|format(item.amount) }}</span>
+    </div>
+    {% endfor %}
+    
+    <div style="font-weight:600;font-size:var(--text-sm);color:var(--text-secondary);margin-top:8px;border-bottom:1px solid var(--border-light);padding-bottom:4px;">🔧 维修费</div>
+    {% for item in internal_expenses['items'] if item.type == '维修费' %}
+    <div class="expense-item">
+        <span class="label">{{ item.note or '维修费' }}</span>
+        <span class="value">¥{{ "%.2f"|format(item.amount) }}</span>
+    </div>
+    {% endfor %}
+    
+    <div class="expense-total">
+        <span>合计</span>
+        <span style="color:var(--color-primary);">¥{{ "%.2f"|format(internal_expenses.total) }}</span>
+    </div>
+</div>
+
+<!-- ===== 差异汇总 ===== -->
+<div class="diff-summary {% if diff >= 0 %}normal{% else %}warning{% endif %}">
+    <span style="font-weight:600;">📊 对比：</span>
+    <span>外部账单 ¥{{ "%.2f"|format(external_bills.total) }}</span>
+    <span>vs</span>
+    <span>内部统计 ¥{{ "%.2f"|format(internal_expenses.total) }}</span>
+    <span style="font-weight:600;">差异：</span>
+    {% if diff >= 0 %}
+        <span style="color:#065f46;">+¥{{ "%.2f"|format(diff) }} (外部比内部高) 🟢 正常</span>
+        <span style="font-size:12px;color:#065f46;">（含线损和公共分摊）</span>
+    {% else %}
+        <span style="color:#991b1b;">-¥{{ "%.2f"|format(diff|abs) }} (外部比内部低) 🔴 异常</span>
+        <span style="font-size:12px;color:#991b1b;">（可能存在漏抄或录入错误）</span>
+    {% endif %}
+</div>
+
+<a href="{{ url_for('billing.overview', period='month') }}" class="back-link">← 返回账务概览</a>
+{% endblock %}
