@@ -268,6 +268,32 @@ document.addEventListener('DOMContentLoaded', function() {
             <span style="font-size:11px; margin-left:8px;">🔗 点击查看明细</span>
         </div>
     </div>
+
+    <!-- 逾期卡片 -->
+<!-- ===== 逾期卡片 ===== -->
+<div class="stat-card" style="background: #fef2f2; border-left: 4px solid #dc2626; color: #7f1d1d;">
+    <div class="card-header">
+        <span class="card-title" style="color: #7f1d1d;">🔔 逾期</span>
+    </div>
+    <div class="card-value">
+        <span style="font-size:24px; color: #dc2626;">{{ overdue_count }}</span>
+        <span style="font-size:14px;font-weight:400;opacity:0.7; color: #7f1d1d;">笔未收</span>
+    </div>
+    <div class="card-desc" style="color: #7f1d1d;">
+        {% if overdue_paid_count > 0 %}
+            <span style="color:#16a34a;">✅ 已收 {{ overdue_paid_count }} 笔 (¥{{ "%.2f"|format(overdue_paid_total) }})</span>
+            <br>
+        {% endif %}
+        <span style="color:#dc2626; font-weight:600;">⚠️ 未收 ¥{{ "%.2f"|format(overdue_total) }}</span>
+        <span style="font-size:11px;display:block;color:#7f1d1d;margin-top:2px;">
+            {% if overdue_count == 0 and overdue_paid_count == 0 %}
+                ✅ 全部结清
+            {% elif overdue_count == 0 and overdue_paid_count > 0 %}
+                已全部追回 🎉
+            {% endif %}
+        </span>
+    </div>
+</div>
 </div>
 
 <!-- ===== 差异对比 ===== -->
@@ -339,7 +365,6 @@ document.addEventListener('DOMContentLoaded', function() {
 <!-- ===== 卡片视图（默认） ===== -->
 <div id="billCardView">
     {% if sorted_floors %}
-        {% set max_amount = sorted_floors|map(attribute='1')|map('sum', attribute='total_amount')|max|default(1) %}
         {% for floor, room_data_list in sorted_floors %}
         <div class="bill-floor-group">
             <div class="bill-floor-header">
@@ -355,18 +380,40 @@ document.addEventListener('DOMContentLoaded', function() {
                 {% for room_data in room_data_list %}
                     {% set room = room_data.room %}
                     {% set amount = room_data.total_amount %}
+                    {% set balance = room_data.total_balance %}
+                    {% set ratio = room_data.unpaid_ratio %}
                     {% set first_bill_id = room_data.bills[0].id if room_data.bills else None %}
                     
-                    {% set ratio = (amount / max_amount) if max_amount > 0 else 0 %}
-                    {% set intensity = (ratio * 0.8 + 0.2)|round(2) %}
-                    {% set bg_color = 'hsl(215, 80%, ' ~ (95 - intensity * 40)|round(0) ~ '%)' %}
-                    {% set border_color = 'hsl(215, 80%, ' ~ (60 - intensity * 30)|round(0) ~ '%)' %}
-                    {% set text_color = 'var(--text-primary)' if intensity < 0.4 else 'white' %}
+                    {# 根据未收比例决定颜色 #}
+                    {% if ratio == 0 %}
+                        {# 全部已收 → 绿色渐变 #}
+                        {% set bg_color = '#dcfce7' %}
+                        {% set border_color = '#22c55e' %}
+                        {% set text_color = '#166534' %}
+                        {% set status_label = '✅ 已结清' %}
+                    {% elif ratio <= 0.3 %}
+                        {# 部分未收（少量）→ 浅橙 #}
+                        {% set bg_color = '#fef3c7' %}
+                        {% set border_color = '#f59e0b' %}
+                        {% set text_color = '#92400e' %}
+                        {% set status_label = '🟡 部分未收' %}
+                    {% elif ratio <= 0.7 %}
+                        {# 部分未收（中等）→ 橙红 #}
+                        {% set bg_color = '#fee2e2' %}
+                        {% set border_color = '#ef4444' %}
+                        {% set text_color = '#991b1b' %}
+                        {% set status_label = '🔴 大部分未收' %}
+                    {% else %}
+                        {# 大部分未收 → 深红 #}
+                        {% set bg_color = '#fecaca' %}
+                        {% set border_color = '#dc2626' %}
+                        {% set text_color = '#7f1d1d' %}
+                        {% set status_label = '🔴 几乎未收' %}
+                    {% endif %}
                     
                     <div class="bill-room-card" 
-                         style="background: {{ bg_color }}; border-color: {{ border_color }}; color: {{ text_color }}; position: relative; cursor: pointer;"
-                         onclick="{% if first_bill_id %}showBillDetail({{ first_bill_id }}){% else %}alert('该房间暂无账单'){% endif %}">
-                         <!-- onclick="location.href='{{ url_for('billing.room_bills', room_id=room.id) }}?start={{ start_date }}&end={{ end_date }}&period={{ period_type }}'"> -->
+                         style="background: {{ bg_color }}; border: 2px solid {{ border_color }}; color: {{ text_color }}; position: relative; cursor: pointer;"
+                         onclick="location.href='{{ url_for('billing.room_bills', room_id=room.id) }}?start={{ start_date }}&end={{ end_date }}&period={{ period_type }}'">
                         <div style="font-size:20px;font-weight:700;">{{ room.name }}</div>
                         <div style="font-size:13px;opacity:0.8;">{{ room.room_type }}</div>
                         <div style="font-size:24px;font-weight:700;margin:6px 0;">
@@ -374,6 +421,12 @@ document.addEventListener('DOMContentLoaded', function() {
                         </div>
                         <div style="font-size:12px;opacity:0.7;">
                             {{ room_data.bill_count }} 笔账单
+                            {% if balance > 0 %}
+                            · 余额 ¥{{ "%.2f"|format(balance) }}
+                            {% endif %}
+                        </div>
+                        <div style="font-size:11px;margin-top:4px;font-weight:500;">
+                            {{ status_label }}
                         </div>
                         <div style="position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(0,0,0,0.1);border-radius:0 0 var(--radius-md) var(--radius-md);">
                             <div style="height:100%;width:{{ (ratio * 100)|round(0) }}%;background:{{ border_color }};border-radius:0 0 0 var(--radius-md);"></div>

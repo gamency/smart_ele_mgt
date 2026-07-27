@@ -394,7 +394,6 @@ def get_internal_expenses(start_date, end_date):
 def overview():
     today = datetime.now().date()
     
-    # 获取筛选参数
     period_type = request.args.get('period', 'month')
     start_str = request.args.get('start')
     end_str = request.args.get('end')
@@ -402,18 +401,15 @@ def overview():
     room_id = request.args.get('room_id', type=int)
     view_mode = request.args.get('view', 'card')
     
-    # 计算时间范围
     start_date, end_date = get_period_range(period_type, start_str, end_str)
     
-    # 查询账单（按 period_start 在范围内过滤）
+    # 查询账单
     query = RentBill.query.filter(
         RentBill.period_start >= start_date,
         RentBill.period_start <= end_date
     )
-    
     if room_id:
         query = query.filter(RentBill.room_id == room_id)
-    
     if status_filter == 'pending':
         query = query.filter(RentBill.status == 'pending')
     elif status_filter == 'paid':
@@ -428,45 +424,53 @@ def overview():
     
     bills = query.order_by(RentBill.period_start.desc(), RentBill.room_id.asc()).all()
     
-    # 补充已收金额
     for bill in bills:
         payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
         bill.paid_amount = sum(p.amount for p in payments)
         bill.balance = bill.total_amount - bill.paid_amount
         bill.is_overdue = bill.period_end < today and bill.status in ['pending', 'partial']
-        if '-' in bill.bill_month and bill.bill_month.count('-') == 2:
+        if '~' in bill.bill_month:
             bill.bill_type = 'term'
         else:
             bill.bill_type = 'monthly'
     
-    # 统计卡片（基于筛选后的 bills）
+    # 统计卡片
     total_receivable = sum(b.total_amount for b in bills)
     bill_count = len(bills)
     
-    # 已收（付款日期在时间范围内）
     payments = PaymentRecord.query.filter(
         PaymentRecord.payment_date >= start_date,
         PaymentRecord.payment_date <= end_date
     ).all()
     total_received = sum(p.amount for p in payments)
     
-    # 逾期未收（全局逾期余额）
-    overdue_total = 0
+    # ===== 逾期统计（增强版） =====
+    overdue_total = 0       # 逾期未收总额
+    overdue_count = 0       # 逾期未收笔数
+    overdue_paid_total = 0  # 逾期已收总额（原本逾期，后来收了）
+    overdue_paid_count = 0  # 逾期已收笔数
+    
+    # 所有逾期账单（period_end < today 且状态不是 waived）
     overdue_bills = RentBill.query.filter(
-        RentBill.status.in_(['pending', 'partial']),
-        RentBill.period_end < today
+        RentBill.period_end < today,
+        ~RentBill.status.in_(['waived'])
     ).all()
+    
     for bill in overdue_bills:
         paid = sum(p.amount for p in PaymentRecord.query.filter_by(bill_id=bill.id).all())
-        overdue_total += (bill.total_amount - paid)
+        if bill.status in ['pending', 'partial']:
+            # 仍未结清
+            overdue_total += (bill.total_amount - paid)
+            overdue_count += 1
+        elif bill.status == 'paid' and paid > 0:
+            # 已结清（说明逾期后收款了）
+            overdue_paid_total += bill.total_amount
+            overdue_paid_count += 1
     
-    # 外部账单支出（时间范围内）
+    # 外部账单支出
     external_bills = get_external_bills(start_date, end_date)
-    
-    # 内部统计支出（时间范围内）
     internal_expenses = get_internal_expenses(start_date, end_date)
     
-    # 差异
     diff = round(external_bills['total'] - internal_expenses['total'], 2)
     diff_pct = round(diff / internal_expenses['total'] * 100, 1) if internal_expenses['total'] > 0 else 0
     if external_bills['total'] == 0 and internal_expenses['total'] == 0:
@@ -476,10 +480,9 @@ def overview():
     else:
         diff_status = 'warning'
     
-    # 房间列表（筛选用）
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
     
-    # 按楼层分组（用于卡片视图）
+    # 按楼层分组
     room_bill_map = {}
     for bill in bills:
         rid = bill.room_id
@@ -487,12 +490,21 @@ def overview():
             room_bill_map[rid] = {
                 'room': bill.room,
                 'total_amount': 0,
+                'total_balance': 0,
                 'bill_count': 0,
                 'bills': []
             }
         room_bill_map[rid]['total_amount'] += bill.total_amount
+        room_bill_map[rid]['total_balance'] += bill.balance
         room_bill_map[rid]['bill_count'] += 1
         room_bill_map[rid]['bills'].append(bill)
+    
+    # 计算未收比例
+    for rid, data in room_bill_map.items():
+        if data['total_amount'] > 0:
+            data['unpaid_ratio'] = data['total_balance'] / data['total_amount']
+        else:
+            data['unpaid_ratio'] = 0
     
     floors = {}
     for rid, data in room_bill_map.items():
@@ -512,6 +524,9 @@ def overview():
                          total_received=round(total_received, 2),
                          bill_count=bill_count,
                          overdue_total=round(overdue_total, 2),
+                         overdue_count=overdue_count,
+                         overdue_paid_total=round(overdue_paid_total, 2),
+                         overdue_paid_count=overdue_paid_count,
                          external_bills=external_bills,
                          internal_expenses=internal_expenses,
                          diff=diff,
