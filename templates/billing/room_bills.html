@@ -3,10 +3,25 @@
 {% block title %}{{ room.name }} - 账单历史{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<!-- <div class="page-header">
     <h1>📋 {{ room.name }} - 账单历史</h1>
     <p class="subtitle">{{ display_floor(room.floor) }} · {{ room.room_type }}</p>
     <a href="{{ url_for('billing.overview', period='month') }}" class="btn btn-secondary">← 返回账务概览</a>
+</div> -->
+<div class="page-header">
+    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+        <h1 style="margin:0;">📋 {{ room.name }} - 账单历史</h1>
+        <span style="font-size:14px;color:var(--text-secondary);">{{ display_floor(room.floor) }} · {{ room.room_type }}</span>
+        {% if start_date and end_date %}
+        <span style="font-size:13px;color:var(--text-tertiary);background:var(--color-gray-50);padding:2px 12px;border-radius:12px;">
+            {{ start_date.strftime('%Y-%m-%d') }} ~ {{ end_date.strftime('%Y-%m-%d') }}
+        </span>
+        {% endif %}
+        <span style="font-size:15px;font-weight:600;color:var(--color-primary);margin-left:auto;">
+            合计应收：¥{{ "%.2f"|format(total_receivable) }}
+        </span>
+    </div>
+    <a href="{{ url_for('billing.overview', period=period_type) }}" class="btn btn-secondary">← 返回账务概览</a>
 </div>
 
 <!-- 租约历史 -->

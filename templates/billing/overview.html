@@ -366,6 +366,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div class="bill-room-card" 
                          style="background: {{ bg_color }}; border-color: {{ border_color }}; color: {{ text_color }}; position: relative; cursor: pointer;"
                          onclick="{% if first_bill_id %}showBillDetail({{ first_bill_id }}){% else %}alert('该房间暂无账单'){% endif %}">
+                         <!-- onclick="location.href='{{ url_for('billing.room_bills', room_id=room.id) }}?start={{ start_date }}&end={{ end_date }}&period={{ period_type }}'"> -->
                         <div style="font-size:20px;font-weight:700;">{{ room.name }}</div>
                         <div style="font-size:13px;opacity:0.8;">{{ room.room_type }}</div>
                         <div style="font-size:24px;font-weight:700;margin:6px 0;">
