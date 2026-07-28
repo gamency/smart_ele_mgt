@@ -237,6 +237,9 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class="card-value">¥{{ "%.2f"|format(total_received) }}</div>
         <div class="card-desc">已到账金额</div>
     </div>
+
+    <!-- 实收卡片 -->
+
     
     <!-- 卡片3：需支出（外部账单） -->
     <div class="stat-card card-warning stat-card-clickable" onclick="location.href='{{ url_for('billing.expense_detail', period=period_type, start=start_date, end=end_date) }}'">
@@ -270,28 +273,32 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
 
     <!-- 逾期卡片 -->
-<!-- ===== 逾期卡片 ===== -->
+    <!-- 逾期卡片（增强版） -->
 <div class="stat-card" style="background: #fef2f2; border-left: 4px solid #dc2626; color: #7f1d1d;">
     <div class="card-header">
         <span class="card-title" style="color: #7f1d1d;">🔔 逾期</span>
     </div>
     <div class="card-value">
-        <span style="font-size:24px; color: #dc2626;">{{ overdue_count }}</span>
+        <span style="font-size:24px; color: #dc2626;">{{ overdue_unpaid_count }}</span>
         <span style="font-size:14px;font-weight:400;opacity:0.7; color: #7f1d1d;">笔未收</span>
     </div>
     <div class="card-desc" style="color: #7f1d1d;">
-        {% if overdue_paid_count > 0 %}
-            <span style="color:#16a34a;">✅ 已收 {{ overdue_paid_count }} 笔 (¥{{ "%.2f"|format(overdue_paid_total) }})</span>
-            <br>
-        {% endif %}
-        <span style="color:#dc2626; font-weight:600;">⚠️ 未收 ¥{{ "%.2f"|format(overdue_total) }}</span>
-        <span style="font-size:11px;display:block;color:#7f1d1d;margin-top:2px;">
-            {% if overdue_count == 0 and overdue_paid_count == 0 %}
-                ✅ 全部结清
-            {% elif overdue_count == 0 and overdue_paid_count > 0 %}
-                已全部追回 🎉
+        <div style="display:flex;flex-direction:column;gap:2px;font-size:var(--text-sm);">
+            <span style="color:#dc2626;font-weight:600;">⚠️ 逾期未收 ¥{{ "%.2f"|format(overdue_unpaid_total) }}</span>
+            {% if overdue_negotiated_count > 0 %}
+            <span style="color:#16a34a;">✅ 协商已收 {{ overdue_negotiated_count }} 笔 (¥{{ "%.2f"|format(overdue_negotiated_total) }})</span>
             {% endif %}
-        </span>
+            {% if overdue_waived_count > 0 %}
+            <span style="color:#6b7280;">📋 减免 {{ overdue_waived_count }} 笔 (¥{{ "%.2f"|format(overdue_waived_total) }})</span>
+            {% endif %}
+            <span style="font-size:11px;color:#7f1d1d;margin-top:2px;">
+                {% if overdue_unpaid_count == 0 and overdue_negotiated_count == 0 and overdue_waived_count == 0 %}
+                    ✅ 全部结清
+                {% elif overdue_unpaid_count == 0 and overdue_negotiated_count > 0 %}
+                    已全部追回 🎉
+                {% endif %}
+            </span>
+        </div>
     </div>
 </div>
 </div>
@@ -411,27 +418,37 @@ document.addEventListener('DOMContentLoaded', function() {
                         {% set status_label = '🔴 几乎未收' %}
                     {% endif %}
                     
-                    <div class="bill-room-card" 
-                         style="background: {{ bg_color }}; border: 2px solid {{ border_color }}; color: {{ text_color }}; position: relative; cursor: pointer;"
-                         onclick="location.href='{{ url_for('billing.room_bills', room_id=room.id) }}?start={{ start_date }}&end={{ end_date }}&period={{ period_type }}'">
-                        <div style="font-size:20px;font-weight:700;">{{ room.name }}</div>
-                        <div style="font-size:13px;opacity:0.8;">{{ room.room_type }}</div>
-                        <div style="font-size:24px;font-weight:700;margin:6px 0;">
-                            ¥{{ "%.2f"|format(amount) }}
-                        </div>
-                        <div style="font-size:12px;opacity:0.7;">
-                            {{ room_data.bill_count }} 笔账单
-                            {% if balance > 0 %}
-                            · 余额 ¥{{ "%.2f"|format(balance) }}
-                            {% endif %}
-                        </div>
-                        <div style="font-size:11px;margin-top:4px;font-weight:500;">
-                            {{ status_label }}
-                        </div>
-                        <div style="position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(0,0,0,0.1);border-radius:0 0 var(--radius-md) var(--radius-md);">
-                            <div style="height:100%;width:{{ (ratio * 100)|round(0) }}%;background:{{ border_color }};border-radius:0 0 0 var(--radius-md);"></div>
-                        </div>
-                    </div>
+<div class="bill-room-card" 
+     style="background: {{ bg_color }}; border: 2px solid {{ border_color }}; color: {{ text_color }}; position: relative; cursor: pointer; border-radius: var(--radius-md); padding: 16px; text-align: center; min-height: 130px; transition: all 0.25s;"
+     onmouseover="this.style.transform='translateY(-4px) scale(1.02)'; this.style.boxShadow='0 8px 25px rgba(0,0,0,0.15)';"
+     onmouseout="this.style.transform=''; this.style.boxShadow='';"
+     onclick="location.href='{{ url_for('billing.room_bills', room_id=room.id) }}?start={{ start_date }}&end={{ end_date }}&period={{ period_type }}'">
+    <!-- 房间名 -->
+    <div style="font-size:20px;font-weight:700;">{{ room.name }}</div>
+    <div style="font-size:13px;opacity:0.8;">{{ room.room_type }}</div>
+    <div style="font-size:24px;font-weight:700;margin:6px 0;">
+        ¥{{ "%.2f"|format(amount) }}
+    </div>
+    <div style="font-size:12px;opacity:0.7;">
+        {{ room_data.bill_count }} 笔账单
+        {% if balance > 0 %}
+        · 余额 ¥{{ "%.2f"|format(balance) }}
+        {% endif %}
+    </div>
+    <div style="font-size:11px;margin-top:4px;font-weight:500;">
+        {{ status_label }}
+    </div>
+    <!-- 底部进度条 -->
+    <div style="position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(0,0,0,0.1);border-radius:0 0 var(--radius-md) var(--radius-md);">
+        <div style="height:100%;width:{{ (ratio * 100)|round(0) }}%;background:{{ border_color }};border-radius:0 0 0 var(--radius-md);"></div>
+    </div>
+    <!-- 实收按钮 -->
+    <div style="position:absolute;top:8px;right:8px;">
+        <button class="btn btn-sm btn-success" onclick="event.stopPropagation();quickReceive({{ room_data.bills[0].id if room_data.bills else 0 }}, {{ balance }})" style="padding:2px 10px;font-size:11px;background:#22c55e;color:white;border:none;border-radius:12px;cursor:pointer;">
+            💰 实收
+        </button>
+    </div>
+</div>
                 {% endfor %}
             </div>
         </div>
@@ -520,6 +537,51 @@ document.addEventListener('DOMContentLoaded', function() {
             <button onclick="closeBillDetail()" style="background:none;border:none;font-size:24px;cursor:pointer;">&times;</button>
         </div>
         <div id="detailContent">
+            <p style="text-align:center;color:var(--text-tertiary);padding:20px 0;">加载中...</p>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 实收弹窗 ===== -->
+<div id="quickReceiveModal" class="modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;">
+    <div class="modal-content" style="background:white;border-radius:var(--radius-md);max-width:400px;width:90%;padding:24px;">
+        <h3 style="margin-top:0;">💰 实收登记</h3>
+        <div id="qrContent">
+            <div style="margin-bottom:12px;">
+                <label style="display:block;font-weight:600;font-size:var(--text-sm);margin-bottom:4px;">实收金额（元）</label>
+                <input type="number" id="qrAmount" step="0.01" style="width:100%;padding:8px 12px;border:1px solid var(--border-medium);border-radius:var(--radius-sm);">
+                <div style="font-size:11px;color:var(--text-tertiary);margin-top:2px;">余额：<span id="qrBalanceDisplay">0.00</span></div>
+            </div>
+            <div style="margin-bottom:12px;">
+                <label style="display:block;font-weight:600;font-size:var(--text-sm);margin-bottom:4px;">收款方式</label>
+                <select id="qrMethod" style="width:100%;padding:8px 12px;border:1px solid var(--border-medium);border-radius:var(--radius-sm);">
+                    <option value="cash">现金</option>
+                    <option value="wechat">微信</option>
+                    <option value="alipay">支付宝</option>
+                    <option value="bank">银行转账</option>
+                    <option value="other">其他</option>
+                </select>
+            </div>
+            <div style="margin-bottom:12px;">
+                <label style="display:block;font-weight:600;font-size:var(--text-sm);margin-bottom:4px;">备注（可选）</label>
+                <input type="text" id="qrNote" placeholder="如：协商减免100元" style="width:100%;padding:8px 12px;border:1px solid var(--border-medium);border-radius:var(--radius-sm);">
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+                <button class="btn btn-secondary" onclick="closeQuickReceive()">取消</button>
+                <button class="btn btn-success" onclick="confirmQuickReceive()">✅ 确认实收</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 实收记录列表弹窗 ===== -->
+<div id="paymentRecordsModal" class="modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;">
+    <div class="modal-content" style="background:white;border-radius:var(--radius-md);max-width:700px;width:90%;padding:24px;max-height:90vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+            <h3 style="margin:0;">💰 实收记录</h3>
+            <button onclick="closePaymentRecords()" style="background:none;border:none;font-size:24px;cursor:pointer;">&times;</button>
+        </div>
+        <div id="paymentRecordsContent">
             <p style="text-align:center;color:var(--text-tertiary);padding:20px 0;">加载中...</p>
         </div>
     </div>
@@ -656,5 +718,119 @@ function partialPay(billId) {
 }
 
 document.getElementById('billDetailModal').addEventListener('click', function(e) { if (e.target === this) closeBillDetail(); });
+
+// ===== 实收弹窗 =====
+let currentQuickBillId = null;
+let currentQuickBalance = 0;
+
+function quickReceive(billId, balance) {
+    if (!billId || balance <= 0) {
+        alert('该账单已结清或无需实收');
+        return;
+    }
+    currentQuickBillId = billId;
+    currentQuickBalance = balance;
+    document.getElementById('qrAmount').value = balance.toFixed(2);
+    document.getElementById('qrBalanceDisplay').textContent = balance.toFixed(2);
+    document.getElementById('qrMethod').value = 'cash';
+    document.getElementById('qrNote').value = '';
+    document.getElementById('quickReceiveModal').style.display = 'flex';
+}
+
+function closeQuickReceive() {
+    document.getElementById('quickReceiveModal').style.display = 'none';
+    currentQuickBillId = null;
+}
+
+function confirmQuickReceive() {
+    const amount = parseFloat(document.getElementById('qrAmount').value);
+    if (isNaN(amount) || amount <= 0) {
+        alert('请输入有效金额');
+        return;
+    }
+    if (amount > currentQuickBalance) {
+        alert('金额不能超过账单余额');
+        return;
+    }
+    
+    const method = document.getElementById('qrMethod').value;
+    const note = document.getElementById('qrNote').value.trim() || '实收登记';
+    
+    fetch('/billing/api/mark_paid/' + currentQuickBillId, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            amount: amount,
+            method: method,
+            note: note
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            alert('✅ 实收记录已保存！');
+            closeQuickReceive();
+            location.reload();
+        } else {
+            alert('操作失败：' + data.error);
+        }
+    })
+    .catch(err => alert('请求异常：' + err.message));
+}
+
+// ===== 实收记录列表 =====
+function showPaymentRecords(startDate, endDate) {
+    const modal = document.getElementById('paymentRecordsModal');
+    const content = document.getElementById('paymentRecordsContent');
+    modal.style.display = 'flex';
+    content.innerHTML = '<p style="text-align:center;color:var(--text-tertiary);padding:20px 0;">加载中...</p>';
+    
+    fetch('/billing/api/payment_records?start=' + startDate + '&end=' + endDate)
+        .then(r => r.json())
+        .then(data => {
+            if (data.length === 0) {
+                content.innerHTML = '<p style="text-align:center;color:var(--text-tertiary);padding:20px 0;">📭 暂无实收记录</p>';
+                return;
+            }
+            let html = `
+                <div style="overflow-x:auto;">
+                    <table class="data-table" style="font-size:var(--text-sm);">
+                        <thead>
+                            <tr><th>日期</th><th>房间</th><th>账单期间</th><th>金额</th><th>方式</th><th>备注</th></tr>
+                        </thead>
+                        <tbody>
+            `;
+            data.forEach(p => {
+                html += `
+                    <tr>
+                        <td>${p.payment_date}</td>
+                        <td><strong>${p.room_name}</strong></td>
+                        <td>${p.bill_month}</td>
+                        <td style="font-weight:600;">¥${p.amount.toFixed(2)}</td>
+                        <td>${p.method || '-'}</td>
+                        <td style="font-size:11px;color:var(--text-tertiary);">${p.note || ''}</td>
+                    </tr>
+                `;
+            });
+            html += '</tbody></table></div>';
+            html += `<div style="margin-top:12px;text-align:right;font-weight:600;color:var(--color-primary);">合计实收：¥${data.reduce((sum, p) => sum + p.amount, 0).toFixed(2)}</div>`;
+            content.innerHTML = html;
+        })
+        .catch(err => {
+            content.innerHTML = '<p style="color:red;">加载失败：' + err.message + '</p>';
+        });
+}
+
+function closePaymentRecords() {
+    document.getElementById('paymentRecordsModal').style.display = 'none';
+}
+
+// 点击外部关闭弹窗
+document.getElementById('quickReceiveModal').addEventListener('click', function(e) {
+    if (e.target === this) closeQuickReceive();
+});
+document.getElementById('paymentRecordsModal').addEventListener('click', function(e) {
+    if (e.target === this) closePaymentRecords();
+});
 </script>
 {% endblock %}

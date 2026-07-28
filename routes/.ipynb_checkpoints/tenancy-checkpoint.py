@@ -80,29 +80,23 @@ def index():
         else:
             room_status_map[room.id] = 'vacant'
     
-    # ===== 4. 统计数量（所有数据来自同一数据源） =====
+    # ===== 4. 统计数量 =====
     self_use_count = sum(1 for s in room_status_map.values() if s == 'self_use')
     vacant_count = sum(1 for s in room_status_map.values() if s == 'vacant')
     
-    # 出租率
     rentable_rooms = total_rooms - self_use_count
     occupancy_rate = round(rented_count / rentable_rooms * 100, 1) if rentable_rooms > 0 else 0
     
-    # 月租金总和
     total_monthly_rent = sum(t.monthly_rent for t in active_tenancies)
-
-    # 即将到期（7天内）
     expiring_soon = [t for t in active_tenancies if t.end_date and 0 <= (t.end_date - today).days <= 7]
     overdue = [t for t in active_tenancies if t.end_date and (t.end_date - today).days < 0]
 
-    # ===== 5. 租约列表（显示所有房间） =====
-    # 构建所有房间的租约信息（包括空置和自用）
+    # ===== 5. 租约列表 =====
     room_tenancy_list = []
     for room in all_rooms:
         tenancy = next((t for t in all_tenancies if t.room_id == room.id), None)
         status = room_status_map.get(room.id, 'vacant')
         
-        # 应用筛选
         if status_filter == 'active' and not (tenancy and tenancy.status == 'active'):
             continue
         elif status_filter == 'ended' and not (tenancy and tenancy.status == 'ended'):
@@ -127,15 +121,12 @@ def index():
         if floor not in floors:
             floors[floor] = []
         floors[floor].append(item)
-    # sorted_floors = sorted(floors.items(), key=lambda x: x[0])
     sorted_floors = sorted(floors.items(), key=lambda x: x[0] if x[0] != 999 else 9999)
 
     # ===== 历史租客统计 =====
-    # 统计该房间曾经有过多少租客（去重）
     all_tenancy_rooms = db.session.query(TenancyRecord.room_id).distinct().all()
     total_tenants_history = TenancyRecord.query.filter(TenancyRecord.status == 'ended').count()
     
-    # 统计每个房间的历史租客数（用于列表显示）
     room_tenant_history = {}
     for room in all_rooms:
         count = TenancyRecord.query.filter_by(room_id=room.id).count()
@@ -163,12 +154,11 @@ def index():
 @bp.route('/create')
 def create():
     rooms = Room.query.filter_by(status='active').all()
-    # 预选房间
     preselected_room_id = request.args.get('room_id', type=int)
     return render_template('tenancy/create.html', rooms=rooms, preselected_room_id=preselected_room_id)
 
 
-# ========== 保存新增租约（联动） ==========
+# ========== 保存新增租约（联动 + 押金+首月租金） ==========
 @bp.route('/store', methods=['POST'])
 def store():
     room_id = request.form.get('room_id', type=int)
@@ -180,6 +170,12 @@ def store():
     deposit_str = request.form.get('deposit')
     billing_mode = request.form.get('billing_mode', 'monthly')
     note = request.form.get('note')
+    # ===== 新增：约定交租日 =====
+    collection_day_str = request.form.get('collection_day')
+    if collection_day_str and collection_day_str.isdigit():
+        collection_day = int(collection_day_str)
+    else:
+        collection_day = datetime.strptime(start_date_str, '%Y-%m-%d').day
 
     if not all([room_id, tenant_name, start_date_str, monthly_rent]):
         flash('请填写完整信息', 'danger')
@@ -203,6 +199,7 @@ def store():
     end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date() if end_date_str and end_date_str.strip() else None
     deposit = float(deposit_str) if deposit_str and deposit_str.strip() else None
 
+    # ===== 创建租约 =====
     tenancy = TenancyRecord(
         room_id=room_id,
         tenant_name=tenant_name,
@@ -212,10 +209,13 @@ def store():
         monthly_rent=monthly_rent,
         deposit=deposit,
         billing_mode=billing_mode,
+        collection_day=collection_day,  # 新增：约定交租日
+        deposit_held=deposit or 0,      # 新增：押金金额（冗余）
         note=note,
         status='active'
     )
     db.session.add(tenancy)
+    db.session.flush()  # 获取 tenancy.id
 
     # ===== 联动1：更新房间类型 =====
     if room.room_type in ['商铺', '商铺自营']:
@@ -223,9 +223,43 @@ def store():
     else:
         room.room_type = '分户出租'
     
-    # ===== 联动2：更新费用承担方（如果存在 cost_owner 字段） =====
+    # ===== 联动2：更新费用承担方 =====
     if hasattr(room, 'cost_owner'):
         room.cost_owner = 'tenant'
+
+    # ===== 新增1：记录押金 =====
+    if deposit and deposit > 0:
+        deposit_record = DepositRecord(
+            room_id=room_id,
+            tenancy_id=tenancy.id,
+            amount=deposit,
+            received_date=start_date,
+            status='active',
+            note='押金'
+        )
+        db.session.add(deposit_record)
+
+    # ===== 新增2：首月租金 + 押金实收记录 =====
+    payment_note = f"首月租金 ¥{monthly_rent}"
+    if deposit:
+        payment_note += f" + 押金 ¥{deposit}"
+    payment = PaymentRecord(
+        room_id=room_id,
+        tenancy_id=tenancy.id,
+        amount=monthly_rent + (deposit or 0),
+        payment_date=start_date,
+        payment_method='cash',
+        note=payment_note
+    )
+    db.session.add(payment)
+
+    # ===== 新增3：生成首月账单（仅含租金） =====
+    from utils.billing import generate_initial_bill
+    try:
+        generate_initial_bill(tenancy, start_date)
+    except ImportError:
+        # 如果 generate_initial_bill 尚未实现，先跳过
+        flash('提示：首月账单生成功能需要更新 utils/billing.py', 'warning')
 
     db.session.commit()
     flash(f'租约已创建：{tenant_name} - {room.name}（房间状态已更新为 {room.room_type}，费用由租客承担）', 'success')
@@ -235,24 +269,19 @@ def store():
 # ========== 租约详情 ==========
 @bp.route('/<int:tenancy_id>')
 def detail(tenancy_id):
-    """租约详情 - 包含历史租约"""
     current_tenancy = TenancyRecord.query.get_or_404(tenancy_id)
     room = current_tenancy.room
     
-    # 获取该房间的所有租约（按时间倒序）
     all_tenancies = TenancyRecord.query.filter_by(room_id=room.id).order_by(
         TenancyRecord.start_date.desc()
     ).all()
     
-    # 为每个租约补充账单统计
     for t in all_tenancies:
         bills = RentBill.query.filter_by(tenancy_id=t.id).all()
         t.bill_count = len(bills)
         t.total_receivable = sum(b.total_amount for b in bills)
         t.total_paid = sum(p.amount for p in PaymentRecord.query.filter_by(tenancy_id=t.id).all())
         t.balance = t.total_receivable - t.total_paid
-        
-        # 判断账单是否全部结清
         unpaid_bills = [b for b in bills if b.status in ['pending', 'partial']]
         t.all_settled = len(unpaid_bills) == 0
     
@@ -301,7 +330,7 @@ def update(tenancy_id):
     return redirect(url_for('tenancy.detail', tenancy_id=tenancy.id))
 
 
-# ========== 终止租约（联动） ==========
+# ========== 终止租约（联动 + 押金退还/扣除） ==========
 @bp.route('/<int:tenancy_id>/end', methods=['GET', 'POST'])
 def end(tenancy_id):
     tenancy = TenancyRecord.query.get_or_404(tenancy_id)
@@ -309,26 +338,99 @@ def end(tenancy_id):
 
     if request.method == 'POST':
         end_date_str = request.form.get('end_date')
-        if end_date_str:
-            end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date()
-            tenancy.end_date = end_date
-            tenancy.status = 'ended'
-            tenancy.updated_at = datetime.now()
-
-            # ===== 联动1：更新房间类型为空置 =====
-            if room.room_type in ['分户出租', '商铺出租']:
-                room.room_type = '空置'
-            
-            # ===== 联动2：更新费用承担方 =====
-            if hasattr(room, 'cost_owner'):
-                room.cost_owner = 'landlord'
-
-            db.session.commit()
-            flash(f'租约已终止，房间 {room.name} 已恢复为 {room.room_type}，费用恢复由房东承担', 'success')
-            return redirect(url_for('tenancy.detail', tenancy_id=tenancy.id))
-        else:
+        if not end_date_str:
             flash('请选择终止日期', 'danger')
             return render_template('tenancy/end.html', tenancy=tenancy, today=datetime.now().date())
+
+        end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date()
+        tenancy.end_date = end_date
+        tenancy.status = 'ended'
+        tenancy.updated_at = datetime.now()
+
+        # ===== 联动1：更新房间类型为空置 =====
+        if room.room_type in ['分户出租', '商铺出租']:
+            room.room_type = '空置'
+        
+        # ===== 联动2：更新费用承担方 =====
+        if hasattr(room, 'cost_owner'):
+            room.cost_owner = 'landlord'
+
+        # ===== 新增：押金处理（扣除欠费 + 扣除维修费/清洁费，剩余退还） =====
+        deposit_held = tenancy.deposit or 0
+        refund_amount = deposit_held
+        
+        # 1. 计算未付账单（欠费）
+        unpaid_bills = RentBill.query.filter(
+            RentBill.tenancy_id == tenancy.id,
+            RentBill.status.in_(['pending', 'partial'])
+        ).all()
+        
+        total_unpaid = 0
+        for bill in unpaid_bills:
+            paid = sum(p.amount for p in PaymentRecord.query.filter_by(bill_id=bill.id).all())
+            total_unpaid += (bill.total_amount - paid)
+        total_unpaid = max(0, total_unpaid)
+        refund_amount -= total_unpaid
+
+        # 2. 扣除维修费/清洁费等
+        deduction_amount = float(request.form.get('deduction_amount', 0) or 0)
+        deduction_note = request.form.get('deduction_note', '')
+        refund_amount -= deduction_amount
+
+        # 3. 最终应退押金（不能为负）
+        refund_amount = max(0, refund_amount)
+
+        # 4. 更新押金记录
+        deposit_record = DepositRecord.query.filter_by(
+            tenancy_id=tenancy.id,
+            status='active'
+        ).first()
+        if deposit_record:
+            deduction_parts = []
+            if total_unpaid > 0:
+                deduction_parts.append(f"欠费 ¥{total_unpaid:.2f}")
+            if deduction_amount > 0:
+                deduction_parts.append(f"扣除 ¥{deduction_amount:.2f}({deduction_note or '维修/清洁'})")
+            deposit_record.status = 'refunded'
+            deposit_record.refund_date = end_date
+            deposit_record.refund_amount = refund_amount
+            deposit_record.deduction_note = "；".join(deduction_parts) if deduction_parts else "全额退还"
+        elif refund_amount > 0:
+            # 如果没有押金记录但需要退还，创建一个退还记录（兼容旧数据）
+            deposit_record = DepositRecord(
+                room_id=room.id,
+                tenancy_id=tenancy.id,
+                amount=deposit_held,
+                received_date=tenancy.start_date,
+                refund_date=end_date,
+                refund_amount=refund_amount,
+                status='refunded',
+                deduction_note=f"退还 ¥{refund_amount:.2f}"
+            )
+            db.session.add(deposit_record)
+
+        # 5. 记录实际退款（通过 PaymentRecord 标记为负数或单独记录）
+        # 可选：如果退款金额 > 0，记录一笔退款
+        if refund_amount > 0:
+            refund_payment = PaymentRecord(
+                room_id=room.id,
+                tenancy_id=tenancy.id,
+                amount=-refund_amount,  # 负数表示退款
+                payment_date=end_date,
+                payment_method='refund',
+                note=f"押金退还（扣除欠费 ¥{total_unpaid:.2f}{'、扣除 ' + deduction_note if deduction_amount > 0 else ''}）"
+            )
+            db.session.add(refund_payment)
+
+        db.session.commit()
+        
+        flash_msg = f'租约已终止，房间 {room.name} 已恢复为 {room.room_type}'
+        if refund_amount > 0:
+            flash_msg += f'，押金已退 ¥{refund_amount:.2f}'
+        elif deposit_held > 0 and refund_amount == 0:
+            flash_msg += f'，押金已全部扣除（欠费 ¥{total_unpaid:.2f}）'
+        flash(flash_msg, 'success')
+        return redirect(url_for('tenancy.detail', tenancy_id=tenancy.id))
 
     return render_template('tenancy/end.html', tenancy=tenancy, today=datetime.now().date())
 
@@ -342,9 +444,8 @@ def delete(tenancy_id):
     flash('租约已删除', 'success')
     return redirect(url_for('tenancy.index'))
 
-# ========== 其他原有功能（如果有） ==========
-# 可根据需要补充付款记录、账单等关联功能
 
+# ========== 全局模板函数 ==========
 @bp.app_context_processor
 def inject_tenancy_status():
     return {

@@ -2,6 +2,16 @@
 
 {% block title %}新增租约{% endblock %}
 
+{% block extra_head %}
+<style>
+    .hint-text {
+        font-size: var(--text-sm);
+        color: var(--text-tertiary);
+        margin-top: 4px;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="page-header">
     <h1>➕ 新增租约</h1>
@@ -32,7 +42,7 @@
 
         <div class="form-group">
             <label>起始日期</label>
-            <input type="date" name="start_date" class="form-control" required>
+            <input type="date" name="start_date" id="start_date" class="form-control" required>
         </div>
 
         <div class="form-group">
@@ -45,9 +55,20 @@
             <input type="number" name="monthly_rent" step="0.01" class="form-control" placeholder="请输入月租金" required>
         </div>
 
+        <!-- ===== 新增：约定交租日 ===== -->
+        <div class="form-group">
+            <label for="collection_day">📅 约定交租日</label>
+            <input type="number" name="collection_day" id="collection_day" 
+                   class="form-control" min="1" max="31" required
+                   placeholder="每月几号交租（1-31）"
+                   value="1">
+            <div class="hint-text">每月固定交租日，默认取签约日。例如：选择5号则每月5号交租</div>
+        </div>
+
         <div class="form-group">
             <label>押金（元）</label>
             <input type="number" name="deposit" step="0.01" class="form-control" placeholder="请输入押金金额">
+            <div class="hint-text">押金在租约终止时退还（会扣除欠费和维修费等）</div>
         </div>
 
         <div class="form-group">
@@ -56,7 +77,7 @@
                 <option value="monthly">自然月</option>
                 <option value="term">租期周期</option>
             </select>
-            <small class="text-muted">自然月：每月1号出账；租期周期：按租约起止日出账</small>
+            <div class="hint-text">自然月：每月1号出账；租期周期：按约定交租日出账</div>
         </div>
 
         <div class="form-group">
@@ -70,4 +91,32 @@
         </div>
     </form>
 </div>
+
+<script>
+// 当起始日期变化时，自动更新约定交租日
+document.addEventListener('DOMContentLoaded', function() {
+    const startDateInput = document.getElementById('start_date');
+    const collectionDayInput = document.getElementById('collection_day');
+    
+    if (startDateInput && collectionDayInput) {
+        // 如果起始日期已有值，设置交租日
+        if (startDateInput.value) {
+            const date = new Date(startDateInput.value);
+            if (!isNaN(date.getTime())) {
+                collectionDayInput.value = date.getDate();
+            }
+        }
+        
+        // 监听起始日期变化
+        startDateInput.addEventListener('change', function() {
+            if (this.value) {
+                const date = new Date(this.value);
+                if (!isNaN(date.getTime())) {
+                    collectionDayInput.value = date.getDate();
+                }
+            }
+        });
+    }
+});
+</script>
 {% endblock %}

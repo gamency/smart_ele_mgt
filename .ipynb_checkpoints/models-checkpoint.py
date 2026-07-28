@@ -189,6 +189,8 @@ class ExternalBill(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
 
+# models.py - TenancyRecord 类
+
 class TenancyRecord(db.Model):
     __tablename__ = 'tenancy_records'
     id = db.Column(db.Integer, primary_key=True)
@@ -196,14 +198,18 @@ class TenancyRecord(db.Model):
     tenant_name = db.Column(db.String(100))
     tenant_phone = db.Column(db.String(20))
     start_date = db.Column(db.Date, nullable=False)
-    end_date = db.Column(db.Date)  # NULL 表示进行中
+    end_date = db.Column(db.Date)
     monthly_rent = db.Column(db.Float, nullable=False)
     deposit = db.Column(db.Float)
-    billing_mode = db.Column(db.String(20), default='monthly')  # monthly / term
-    status = db.Column(db.String(20), default='active')  # active / ended / pending
+    billing_mode = db.Column(db.String(20), default='monthly')
+    status = db.Column(db.String(20), default='active')
     note = db.Column(db.String(200))
     created_at = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+    
+    # ===== 新增字段 =====
+    collection_day = db.Column(db.Integer, default=1)      # 约定交租日（1-31）
+    deposit_held = db.Column(db.Float, default=0)          # 押金金额（冗余字段）
 
     # 关联
     payments = db.relationship('PaymentRecord', backref='tenancy', lazy=True)
@@ -246,13 +252,16 @@ class DepositRecord(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     room_id = db.Column(db.Integer, db.ForeignKey('rooms.id'), nullable=False)
     tenancy_id = db.Column(db.Integer, db.ForeignKey('tenancy_records.id'), nullable=False)
-    amount = db.Column(db.Float, nullable=False)
-    received_date = db.Column(db.Date, nullable=False)
-    refund_date = db.Column(db.Date)
-    refund_amount = db.Column(db.Float)
-    deduction_note = db.Column(db.String(200))
-    status = db.Column(db.String(20), default='active')  # active / refunded / partial
+    amount = db.Column(db.Float, nullable=False)  # 押金金额
+    received_date = db.Column(db.Date, nullable=False)  # 收取日期
+    refund_date = db.Column(db.Date)  # 退还日期
+    refund_amount = db.Column(db.Float)  # 实际退还金额
+    deduction_note = db.Column(db.String(200))  # 扣除说明（如：欠费¥50、清洁费¥100）
+    status = db.Column(db.String(20), default='active')  # active / refunded / partial_refund
+    note = db.Column(db.String(200))
     created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+
 
 class PublicExpense(db.Model):
     __tablename__ = 'public_expenses'

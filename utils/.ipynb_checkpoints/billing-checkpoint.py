@@ -283,3 +283,65 @@ def generate_bills_for_month(year=None, month=None, force_update=True):
 
     db.session.commit()
     return new_count, updated_count
+
+# utils/billing.py
+
+def generate_initial_bill(tenancy, start_date):
+    """
+    生成首月账单（仅含租金）
+    签约时收取首月租金（满月，不按天折算）
+    """
+    room = tenancy.room
+    
+    # 首月周期：签约日 ~ 下一个交租日前一天
+    collection_day = tenancy.collection_day or start_date.day
+    
+    # 计算下一个交租日
+    if start_date.month == 12:
+        next_collection = datetime(start_date.year + 1, 1, collection_day).date()
+    else:
+        next_collection = datetime(start_date.year, start_date.month + 1, collection_day).date()
+    
+    period_end = next_collection - timedelta(days=1)
+    period_start = start_date
+    
+    # 首月租金：整月租金（满交）
+    rent_amount = tenancy.monthly_rent
+    
+    # 检查是否已存在首月账单
+    existing = RentBill.query.filter_by(
+        room_id=room.id,
+        tenancy_id=tenancy.id,
+        bill_month=start_date.strftime('%Y-%m')
+    ).first()
+    
+    if existing:
+        # 如果已存在，更新租金（防重复创建）
+        existing.rent_amount = rent_amount
+        existing.total_amount = rent_amount
+        existing.period_start = period_start
+        existing.period_end = period_end
+        existing.rent_note = f'首月租金 ({period_start.strftime("%m/%d")}~{period_end.strftime("%m/%d")})'
+        existing.updated_at = datetime.now()
+        db.session.commit()
+        return existing
+    
+    bill = RentBill(
+        room_id=room.id,
+        tenancy_id=tenancy.id,
+        bill_month=start_date.strftime('%Y-%m'),
+        period_start=period_start,
+        period_end=period_end,
+        rent_amount=rent_amount,
+        electricity_amount=0,
+        cold_water_amount=0,
+        hot_water_amount=0,
+        public_share_amount=0,
+        other_amount=0,
+        total_amount=rent_amount,
+        status='paid',  # 首月租金已收，直接标记为已收
+        rent_note=f'首月租金 ({period_start.strftime("%m/%d")}~{period_end.strftime("%m/%d")})'
+    )
+    db.session.add(bill)
+    db.session.commit()
+    return bill

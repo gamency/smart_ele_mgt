@@ -2,6 +2,39 @@
 
 {% block title %}终止租约{% endblock %}
 
+{% block extra_head %}
+<style>
+    .hint-text {
+        font-size: var(--text-sm);
+        color: var(--text-tertiary);
+        margin-top: 4px;
+    }
+    .info-box {
+        background: var(--color-gray-50);
+        padding: 12px 16px;
+        border-radius: var(--radius-md);
+        margin-bottom: 16px;
+        border: 1px solid var(--border-light);
+    }
+    .info-box p {
+        margin: 4px 0;
+    }
+    .highlight-amount {
+        color: var(--color-primary);
+        font-weight: 600;
+    }
+    .deduction-warning {
+        background: #fef2f2;
+        border: 1px solid #fca5a5;
+        padding: 10px 14px;
+        border-radius: var(--radius-sm);
+        margin-top: 8px;
+        font-size: var(--text-sm);
+        color: #991b1b;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="page-header">
     <h1>⏹️ 终止租约</h1>
@@ -10,21 +43,72 @@
 
 <div class="card" style="max-width: 500px; margin: 0 auto;">
     <form method="post">
-        <div class="form-group">
-            <label>租约信息</label>
+        <!-- ===== 租约信息摘要 ===== -->
+        <div class="info-box">
             <p><strong>租客：</strong>{{ tenancy.tenant_name }}</p>
             <p><strong>租期：</strong>{{ tenancy.start_date.strftime('%Y-%m-%d') }} ~ 至今</p>
             <p><strong>月租金：</strong>¥{{ "%.2f"|format(tenancy.monthly_rent) }}</p>
+            <p><strong>押金：</strong>¥{{ "%.2f"|format(tenancy.deposit or 0) }}</p>
+            <p><strong>约定交租日：</strong>每月 {{ tenancy.collection_day or tenancy.start_date.day }} 号</p>
         </div>
+
         <div class="form-group">
-            <label>终止日期</label>
-            <input type="date" name="end_date" class="form-control" value="{{ today.strftime('%Y-%m-%d') }}" required>
-            <small class="text-muted">系统将自动计算截至该日的水电费和租金</small>
+            <label for="end_date">📅 终止日期</label>
+            <input type="date" name="end_date" id="end_date" class="form-control" value="{{ today.strftime('%Y-%m-%d') }}" required>
+            <div class="hint-text">系统将自动计算截至该日的租金和水电费（按实际使用天数折算）</div>
         </div>
-        <div class="form-actions">
-            <button type="submit" class="btn btn-danger">确认终止</button>
+
+        <!-- ===== 新增：押金扣除 ===== -->
+        <div style="margin-top: 16px; border-top: 1px solid var(--border-light); padding-top: 16px;">
+            <h4 style="margin-top: 0; margin-bottom: 12px;">🔧 押金扣除（如有）</h4>
+            <div class="hint-text" style="margin-bottom: 12px;">
+                系统会自动从押金中扣除：① 未付账单（欠费）② 您在此输入的扣除金额
+            </div>
+
+            <div class="form-group">
+                <label for="deduction_amount">扣除金额（元）</label>
+                <input type="number" name="deduction_amount" id="deduction_amount" 
+                       class="form-control" min="0" step="0.01" value="0"
+                       placeholder="请输入从押金中扣除的金额（如维修费、清洁费）">
+                <div class="hint-text">仅限从押金中扣除的额外费用（不含欠费），系统会自动抵扣</div>
+            </div>
+
+            <div class="form-group">
+                <label for="deduction_note">扣除备注</label>
+                <input type="text" name="deduction_note" id="deduction_note" 
+                       class="form-control" placeholder="如：墙面损坏维修费、深度清洁费">
+                <div class="hint-text">说明扣除原因，便于后续对账</div>
+            </div>
+
+            <div class="deduction-warning">
+                ⚠️ 提示：押金扣除顺序为「欠费 → 维修费/清洁费 → 剩余退还」
+            </div>
+        </div>
+
+        <div class="form-actions" style="margin-top: 20px;">
+            <button type="submit" class="btn btn-danger" onclick="return confirm('确认终止该租约？此操作不可撤销！')">
+                ⏹️ 确认终止租约
+            </button>
             <a href="{{ url_for('tenancy.detail', tenancy_id=tenancy.id) }}" class="btn btn-secondary">取消</a>
         </div>
     </form>
 </div>
+
+<script>
+// 当终止日期变化时，可以提示用户（可选）
+document.addEventListener('DOMContentLoaded', function() {
+    const endDateInput = document.getElementById('end_date');
+    if (endDateInput) {
+        endDateInput.addEventListener('change', function() {
+            if (this.value) {
+                const date = new Date(this.value);
+                const today = new Date();
+                if (date > today) {
+                    alert('⚠️ 终止日期不能晚于今天，请选择正确的日期');
+                }
+            }
+        });
+    }
+});
+</script>
 {% endblock %}
