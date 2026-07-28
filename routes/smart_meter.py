@@ -215,51 +215,7 @@ def normalize_reading_by_type(raw_text, resource_type, meter_type='mechanical'):
 # 在现有导入之后添加
 POINT_24 = 7
 POINT_00 = 1
-def auto_copy_24_to_00(room_id, read_date, point_id,reading_value, resource_type, source):
-    # """
-    # 自动复制 24:00 (point_id=7) 的读数到次日 00:00 (point_id=1)
-    # 只对电表 (resource_type='electric') 执行
-    # 如果次日 00:00 已有非零数据，跳过（不覆盖）
-    # """
-    # # 只对电表执行复制
-    # if resource_type != 'electric':
-    #     current_app.logger.debug(f"跳过复制: 非电表 (resource_type={resource_type})")
-    #     return None
-    
-    # next_date = read_date + timedelta(days=1)
-    # existing = MeterReading.query.filter_by(
-    #     room_id=room_id,
-    #     point_id=POINT_00,
-    #     reading_date=next_date,
-    #     resource_type=resource_type
-    # ).first()
-    
-    # if existing:
-    #     if existing.reading_value is None or existing.reading_value == 0:
-    #         existing.reading_value = reading_value
-    #         existing.updated_at = datetime.now()
-    #         existing.updated_by = f'{source}(自动复制)'
-    #         db.session.commit()
-    #         current_app.logger.info(f"✅ 已复制 24:00→次日00:00: room={room_id}, date={next_date}, value={reading_value}")
-    #         return existing
-    #     else:
-    #         current_app.logger.debug(f"⏭️ 次日00:00已有非零数据，跳过复制: room={room_id}, date={next_date}")
-    #         return None
-    # else:
-    #     new_reading = MeterReading(
-    #         room_id=room_id,
-    #         point_id=POINT_00,
-    #         reading_date=next_date,
-    #         reading_value=reading_value,
-    #         resource_type=resource_type,
-    #         source='auto_copy',
-    #         updated_by=f'{source}(自动复制)',
-    #         confirmed=True
-    #     )
-    #     db.session.add(new_reading)
-    #     db.session.commit()
-    #     current_app.logger.info(f"✅ 已新建次日00:00读数: room={room_id}, date={next_date}, value={reading_value}")
-    #     return new_reading
+def auto_copy_24_to_00(room_id, read_date, point_id, reading_value, resource_type, source):
     """
     双向同步 24:00 和 次日 00:00 的读数（强一致）
     - 24:00 → 次日 00:00
@@ -270,11 +226,11 @@ def auto_copy_24_to_00(room_id, read_date, point_id,reading_value, resource_type
         return None
     
     if point_id == POINT_24:
-        target_date = date + timedelta(days=1)
+        target_date = read_date + timedelta(days=1)
         target_point = POINT_00
         log_label = f"24:00→次日00:00"
     elif point_id == POINT_00:
-        target_date = date - timedelta(days=1)
+        target_date = read_date - timedelta(days=1)
         target_point = POINT_24
         log_label = f"00:00→前一日24:00"
     else:
