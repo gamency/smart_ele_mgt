@@ -234,6 +234,8 @@ class RentBill(db.Model):
     status = db.Column(db.String(20), default='pending')  # pending / partial / paid / waived
     generated_at = db.Column(db.DateTime, default=datetime.now)
     updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+    rent_note = db.Column(db.String(100), default='')  # 房租备注，如"预收 7/7~8/6"
+
 
 class PaymentRecord(db.Model):
     __tablename__ = 'payment_records'

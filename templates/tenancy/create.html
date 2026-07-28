@@ -1,13 +1,120 @@
 {% extends "base.html" %}
 
-{% block title %}新增租约{% endblock %}
+{% block title %}➕ 新增租约{% endblock %}
 
 {% block extra_head %}
 <style>
+    .form-card {
+        max-width: 600px;
+        margin: 0 auto;
+        padding: 28px 32px;
+        background: white;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-light);
+        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .form-group {
+        margin-bottom: var(--space-4);
+    }
+    .form-group label {
+        display: block;
+        font-weight: 600;
+        font-size: var(--text-sm);
+        color: var(--text-secondary);
+        margin-bottom: var(--space-2);
+    }
+    .form-group .form-control {
+        width: 100%;
+        padding: var(--space-3) var(--space-4);
+        border: 1px solid var(--border-medium);
+        border-radius: var(--radius-md);
+        font-size: var(--text-base);
+        font-family: inherit;
+        transition: all var(--transition-fast);
+        background: var(--bg-white);
+        color: var(--text-primary);
+        box-sizing: border-box;
+    }
+    .form-group .form-control:focus {
+        border-color: var(--border-focus);
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(26,95,63,0.08);
+    }
+    .form-group .form-control::placeholder {
+        color: var(--text-tertiary);
+        opacity: 0.7;
+    }
+    .form-group select.form-control {
+        appearance: auto;
+        cursor: pointer;
+    }
+    .form-group textarea.form-control {
+        resize: vertical;
+        min-height: 80px;
+    }
     .hint-text {
         font-size: var(--text-sm);
         color: var(--text-tertiary);
-        margin-top: 4px;
+        margin-top: var(--space-1);
+        line-height: 1.5;
+    }
+    .hint-text .hint-icon {
+        margin-right: 4px;
+    }
+    .form-actions {
+        display: flex;
+        gap: var(--space-3);
+        margin-top: var(--space-5);
+        padding-top: var(--space-4);
+        border-top: 1px solid var(--border-light);
+        flex-wrap: wrap;
+    }
+    .form-actions .btn {
+        padding: var(--space-3) var(--space-5);
+        font-size: var(--text-base);
+        border-radius: var(--radius-md);
+        text-decoration: none;
+        text-align: center;
+        transition: all var(--transition-fast);
+        cursor: pointer;
+        border: none;
+        font-weight: 500;
+        flex: 1;
+        min-width: 120px;
+    }
+    .form-actions .btn-primary {
+        background: var(--color-primary);
+        color: white;
+    }
+    .form-actions .btn-primary:hover {
+        background: var(--color-primary-dark, #2563eb);
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(26,95,63,0.25);
+    }
+    .form-actions .btn-secondary {
+        background: var(--color-gray-100);
+        color: var(--text-secondary);
+    }
+    .form-actions .btn-secondary:hover {
+        background: var(--color-gray-200);
+    }
+    .section-divider {
+        border: none;
+        border-top: 1px solid var(--border-light);
+        margin: var(--space-5) 0 var(--space-4);
+    }
+    .form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: var(--space-4);
+    }
+    @media (max-width: 600px) {
+        .form-row {
+            grid-template-columns: 1fr;
+        }
+        .form-card {
+            padding: 20px 16px;
+        }
     }
 </style>
 {% endblock %}
@@ -18,71 +125,74 @@
     <p class="subtitle">录入租客信息和租赁条款</p>
 </div>
 
-<div class="card" style="max-width: 600px; margin: 0 auto;">
+<div class="form-card">
     <form method="post" action="{{ url_for('tenancy.store') }}">
+        <!-- ===== 房间信息 ===== -->
         <div class="form-group">
-            <label>房间</label>
-            <select name="room_id" required class="form-control">
-                <option value="">选择房间</option>
+            <label for="room_id">🏠 房间</label>
+            <select name="room_id" id="room_id" class="form-control" required>
+                <option value="">— 请选择房间 —</option>
                 {% for room in rooms %}
-                <option value="{{ room.id }}">{{ room.name }} ({{ '公共' if room.floor == 0 else room.floor ~ '层' }})</option>
+                <option value="{{ room.id }}" {% if preselected_room_id == room.id %}selected{% endif %}>
+                    {{ room.name }} ({{ '公共' if room.floor == 0 else room.floor ~ '层' }})
+                </option>
                 {% endfor %}
             </select>
         </div>
 
-        <div class="form-group">
-            <label>租客姓名</label>
-            <input type="text" name="tenant_name" class="form-control" placeholder="请输入租客姓名" required>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="tenant_name">👤 租客姓名</label>
+                <input type="text" name="tenant_name" id="tenant_name" class="form-control" placeholder="请输入租客姓名" required>
+            </div>
+            <div class="form-group">
+                <label for="tenant_phone">📞 租客电话</label>
+                <input type="text" name="tenant_phone" id="tenant_phone" class="form-control" placeholder="请输入租客电话">
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label for="start_date">📅 起始日期</label>
+                <input type="date" name="start_date" id="start_date" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label for="end_date">📅 结束日期 <span style="font-weight:400;color:var(--text-tertiary);font-size:var(--text-xs);">（留空=进行中）</span></label>
+                <input type="date" name="end_date" id="end_date" class="form-control">
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label for="monthly_rent">💰 月租金（元）</label>
+                <input type="number" name="monthly_rent" id="monthly_rent" class="form-control" step="0.01" placeholder="如：1800" required>
+            </div>
+            <div class="form-group">
+                <label for="collection_day">📅 约定交租日</label>
+                <input type="number" name="collection_day" id="collection_day" class="form-control" min="1" max="31" placeholder="如：7" value="1" required>
+                <div class="hint-text">💡 每月固定几号交租，默认取签约日</div>
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label for="deposit">🔒 押金（元）</label>
+                <input type="number" name="deposit" id="deposit" class="form-control" step="0.01" placeholder="如：3600">
+                <div class="hint-text">💡 租约终止时退还（会扣除欠费和维修费等）</div>
+            </div>
+            <div class="form-group">
+                <label for="billing_mode">📋 出账模式</label>
+                <select name="billing_mode" id="billing_mode" class="form-control">
+                    <option value="monthly">📆 自然月</option>
+                    <option value="term">📋 按租期</option>
+                </select>
+                <div class="hint-text">💡 自然月=每月固定日；按租期=按约定交租日</div>
+            </div>
         </div>
 
         <div class="form-group">
-            <label>租客电话</label>
-            <input type="text" name="tenant_phone" class="form-control" placeholder="请输入租客电话">
-        </div>
-
-        <div class="form-group">
-            <label>起始日期</label>
-            <input type="date" name="start_date" id="start_date" class="form-control" required>
-        </div>
-
-        <div class="form-group">
-            <label>结束日期（留空表示进行中）</label>
-            <input type="date" name="end_date" class="form-control">
-        </div>
-
-        <div class="form-group">
-            <label>月租金（元）</label>
-            <input type="number" name="monthly_rent" step="0.01" class="form-control" placeholder="请输入月租金" required>
-        </div>
-
-        <!-- ===== 新增：约定交租日 ===== -->
-        <div class="form-group">
-            <label for="collection_day">📅 约定交租日</label>
-            <input type="number" name="collection_day" id="collection_day" 
-                   class="form-control" min="1" max="31" required
-                   placeholder="每月几号交租（1-31）"
-                   value="1">
-            <div class="hint-text">每月固定交租日，默认取签约日。例如：选择5号则每月5号交租</div>
-        </div>
-
-        <div class="form-group">
-            <label>押金（元）</label>
-            <input type="number" name="deposit" step="0.01" class="form-control" placeholder="请输入押金金额">
-            <div class="hint-text">押金在租约终止时退还（会扣除欠费和维修费等）</div>
-        </div>
-
-        <div class="form-group">
-            <label>出账模式</label>
-            <select name="billing_mode" class="form-control">
-                <option value="monthly">自然月</option>
-                <option value="term">租期周期</option>
-            </select>
-            <div class="hint-text">自然月：每月1号出账；租期周期：按约定交租日出账</div>
-        </div>
-
-        <div class="form-group">
-            <label>备注</label>
-            <textarea name="note" class="form-control" rows="2" placeholder="可选备注信息"></textarea>
+            <label for="note">📝 备注</label>
+            <textarea name="note" id="note" class="form-control" rows="2" placeholder="可选：特殊约定、注意事项等"></textarea>
         </div>
 
         <div class="form-actions">
@@ -93,26 +203,45 @@
 </div>
 
 <script>
-// 当起始日期变化时，自动更新约定交租日
 document.addEventListener('DOMContentLoaded', function() {
     const startDateInput = document.getElementById('start_date');
     const collectionDayInput = document.getElementById('collection_day');
+    const endDateInput = document.getElementById('end_date');
     
+    // 默认起始日期为今天
+    if (startDateInput && !startDateInput.value) {
+        const today = new Date().toISOString().split('T')[0];
+        startDateInput.value = today;
+    }
+    
+    // 起始日期变化时自动更新交租日
     if (startDateInput && collectionDayInput) {
-        // 如果起始日期已有值，设置交租日
+        startDateInput.addEventListener('change', function() {
+            if (this.value) {
+                const date = new Date(this.value);
+                if (!isNaN(date.getTime())) {
+                    collectionDayInput.value = date.getDate();
+                }
+            }
+        });
+        // 初始化交租日
         if (startDateInput.value) {
             const date = new Date(startDateInput.value);
             if (!isNaN(date.getTime())) {
                 collectionDayInput.value = date.getDate();
             }
         }
-        
-        // 监听起始日期变化
-        startDateInput.addEventListener('change', function() {
-            if (this.value) {
-                const date = new Date(this.value);
-                if (!isNaN(date.getTime())) {
-                    collectionDayInput.value = date.getDate();
+    }
+    
+    // 结束日期不能早于起始日期
+    if (startDateInput && endDateInput) {
+        endDateInput.addEventListener('change', function() {
+            if (this.value && startDateInput.value) {
+                const end = new Date(this.value);
+                const start = new Date(startDateInput.value);
+                if (end < start) {
+                    alert('⚠️ 结束日期不能早于起始日期');
+                    this.value = '';
                 }
             }
         });

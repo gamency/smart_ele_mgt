@@ -101,9 +101,26 @@
         {% if tenancy.status == 'active' %}
         <a href="{{ url_for('tenancy.end', tenancy_id=tenancy.id) }}" class="btn btn-warning" onclick="return confirm('确认终止该租约？')">⏹️ 终止租约</a>
         {% endif %}
+        <button class="btn btn-danger" onclick="confirmDelete({{ tenancy.id }}, '{{ tenancy.tenant_name }}')">🗑️ 删除租约</button>
         <a href="{{ url_for('billing.tenancy_detail', tenancy_id=tenancy.id) }}" class="btn btn-primary">💰 查看账单</a>
     </div>
 </div>
+
+<script>
+function confirmDelete(tenancyId, tenantName) {
+    // 从模板变量获取 billCount
+    const billCount = {{ tenancy.bill_count|default(0) }};
+    const msg = `⚠️ 确认删除租约：${tenantName}？\n\n此操作将级联删除以下数据：\n• 租约本身\n• 所有关联账单（${billCount} 笔）\n• 所有收款记录\n• 押金记录\n\n⚠️ 此操作不可恢复！`;
+    if (confirm(msg)) {
+        // 创建表单提交
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/tenancy/' + tenancyId + '/delete';
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+</script>
 
 <!-- ===== 历史租约统计 ===== -->
 <div class="history-stats">

@@ -224,7 +224,6 @@
     {% for floor, items in sorted_floors %}
     <div class="floor-group">
         <div class="floor-header">
-            <!-- <h4>{% if floor == 0 %}🏢 公共区域{% else %}{{ floor }} 层{% endif %}</h4> -->
             <h4>{{ display_floor(floor) }}</h4>
             <span class="badge-count">{{ items|length }} 间</span>
         </div>
@@ -296,7 +295,6 @@
                 {% set status = item.status %}
                 <tr>
                     <td><strong>{{ room.name }}</strong></td>
-                    <!-- <td>{% if room.floor == 0 %}公共{% else %}{{ room.floor }}层{% endif %}</td> -->
                     <td>{{ display_floor(room.floor) }}</td>
                     <td>
                         {% if tenancy %}
@@ -352,6 +350,8 @@
                             {% if tenancy.status == 'active' %}
                             <a href="{{ url_for('tenancy.end', tenancy_id=tenancy.id) }}" class="btn btn-sm btn-warning" onclick="return confirm('确认终止该租约？')">终止</a>
                             {% endif %}
+                            <!-- ===== 修复：变量名从 t 改为 tenancy ===== -->
+                            <button class="btn btn-sm btn-danger" onclick="if(confirm('确认删除租约 {{ tenancy.tenant_name }}？此操作不可恢复！')){ fetch('/tenancy/{{ tenancy.id }}/delete', {method:'POST'}).then(()=>location.reload()); }">删除</button>
                         {% elif status == 'vacant' %}
                             <a href="{{ url_for('tenancy.create') }}?room_id={{ room.id }}" class="btn btn-sm btn-success">出租</a>
                         {% else %}

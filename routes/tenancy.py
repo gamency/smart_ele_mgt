@@ -435,14 +435,14 @@ def end(tenancy_id):
     return render_template('tenancy/end.html', tenancy=tenancy, today=datetime.now().date())
 
 
-# ========== 删除租约 ==========
-@bp.route('/<int:tenancy_id>/delete', methods=['POST'])
-def delete(tenancy_id):
-    tenancy = TenancyRecord.query.get_or_404(tenancy_id)
-    db.session.delete(tenancy)
-    db.session.commit()
-    flash('租约已删除', 'success')
-    return redirect(url_for('tenancy.index'))
+# # ========== 删除租约 ==========
+# @bp.route('/<int:tenancy_id>/delete', methods=['POST'])
+# def delete(tenancy_id):
+#     tenancy = TenancyRecord.query.get_or_404(tenancy_id)
+#     db.session.delete(tenancy)
+#     db.session.commit()
+#     flash('租约已删除', 'success')
+#     return redirect(url_for('tenancy.index'))
 
 
 # ========== 全局模板函数 ==========
@@ -451,3 +451,48 @@ def inject_tenancy_status():
     return {
         'get_tenancy_status': get_tenancy_status
     }
+
+@bp.route('/<int:tenancy_id>/delete', methods=['POST'])
+def delete(tenancy_id):
+    """
+    删除租约（级联删除）
+    用于测试数据清理或错误租约删除
+    """
+    tenancy = TenancyRecord.query.get_or_404(tenancy_id)
+    room = Room.query.get(tenancy.room_id)
+    
+    # 检查是否有已收款项
+    payments = PaymentRecord.query.filter_by(tenancy_id=tenancy_id).all()
+    paid_amount = sum(p.amount for p in payments if p.amount > 0)
+    
+    if paid_amount > 0:
+        flash(f'⚠️ 该租约已有已收款项 ¥{paid_amount:.2f}，删除后账务数据将不完整', 'warning')
+    
+    # 1. 删除押金记录
+    deposit_records = DepositRecord.query.filter_by(tenancy_id=tenancy_id).all()
+    for dr in deposit_records:
+        db.session.delete(dr)
+    
+    # 2. 删除付款记录
+    payment_records = PaymentRecord.query.filter_by(tenancy_id=tenancy_id).all()
+    for p in payment_records:
+        db.session.delete(p)
+    
+    # 3. 删除账单
+    bills = RentBill.query.filter_by(tenancy_id=tenancy_id).all()
+    for b in bills:
+        db.session.delete(b)
+    
+    # 4. 恢复房间类型
+    if room:
+        if room.room_type in ['分户出租', '商铺出租']:
+            room.room_type = '空置'
+        if hasattr(room, 'cost_owner'):
+            room.cost_owner = 'landlord'
+    
+    # 5. 删除租约
+    db.session.delete(tenancy)
+    db.session.commit()
+    
+    flash(f'✅ 租约已删除（房间 {room.name if room else ""} 已恢复为空置）', 'success')
+    return redirect(url_for('tenancy.index'))
