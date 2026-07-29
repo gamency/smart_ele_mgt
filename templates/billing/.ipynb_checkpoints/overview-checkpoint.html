@@ -97,7 +97,7 @@
         border-radius: var(--radius-md);
         padding: 16px;
         text-align: center;
-        min-height: 130px;
+        min-height: 140px;
         display: block;
         text-decoration: none;
         color: var(--text-primary);
@@ -408,7 +408,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         </span>
                     </span>
                 </div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;">
                     {% for room_data in room_data_list %}
                         {% set room = room_data.room %}
                         {% set category = room_data.category %}
@@ -416,6 +416,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         {% set total_amount = room_data.total_amount %}
                         {% set balance = room_data.balance %}
                         {% set ratio = room_data.unpaid_ratio %}
+                        {% set electricity_total = room_data.electricity_total|default(0) %}
+                        {% set water_total = room_data.water_total|default(0) %}
                         
                         {# 根据类别选择卡片颜色 #}
                         {% if category == 'income' %}
@@ -452,12 +454,28 @@ document.addEventListener('DOMContentLoaded', function() {
                             
                             {% if status == 'vacant' %}
                                 <div style="font-size:16px;font-weight:300;margin:8px 0;color:var(--text-tertiary);">— 空置 —</div>
-                            {% elif status == 'no_bill_yet' %}
+                            {% elif status == 'future_month' %}
                                 <div style="font-size:14px;font-weight:500;margin:8px 0;color:#92400e;">
                                     {{ room_data.tenancy.tenant_name if room_data.tenancy else '' }}
                                 </div>
-                                <div style="font-size:12px;opacity:0.7;">⏳ 待生成账单</div>
+                                <div style="font-size:12px;opacity:0.7;">⏳ 待生成</div>
+                            {% elif status == 'first_month_paid' %}
+                                <div style="font-size:14px;font-weight:500;margin:4px 0;color:#166534;">
+                                    {{ room_data.tenancy.tenant_name if room_data.tenancy else '' }}
+                                </div>
+                                <div style="font-size:24px;font-weight:700;margin:6px 0;color:#16a34a;">
+                                    ¥{{ "%.2f"|format(room_data.paid_amount) }}
+                                </div>
+                                <div style="font-size:12px;opacity:0.7;">
+                                    ✅ 已收（含押金）
+                                </div>
+                                {% if room_data.tenancy %}
+                                <div style="font-size:11px;opacity:0.6;margin-top:4px;">
+                                    月租 ¥{{ "%.2f"|format(room_data.tenancy.monthly_rent) }}
+                                </div>
+                                {% endif %}
                             {% else %}
+                                {# 有账单的情况 #}
                                 <div style="font-size:24px;font-weight:700;margin:6px 0;">
                                     ¥{{ "%.2f"|format(total_amount) }}
                                 </div>
@@ -466,6 +484,10 @@ document.addEventListener('DOMContentLoaded', function() {
                                     {% if balance > 0 %}
                                     · 余额 ¥{{ "%.2f"|format(balance) }}
                                     {% endif %}
+                                </div>
+                                {# 水电费明细 #}
+                                <div style="font-size:11px;opacity:0.7;margin-top:2px;">
+                                    ⚡ ¥{{ "%.2f"|format(electricity_total) }} · 💧 ¥{{ "%.2f"|format(water_total) }}
                                 </div>
                                 <div style="font-size:11px;margin-top:4px;font-weight:500;">
                                     {% if status == 'settled' %}✅ 已结清
@@ -481,8 +503,8 @@ document.addEventListener('DOMContentLoaded', function() {
                                 {% endif %}
                             {% endif %}
                             
-                            {# 实收按钮（仅对有账单的房间） #}
-                            {% if status not in ['vacant', 'no_bill_yet'] and room_data.bills and balance > 0 %}
+                            {# 实收按钮（仅对有账单且余额 > 0 的房间） #}
+                            {% if status not in ['vacant', 'future_month', 'first_month_paid'] and room_data.bills and balance > 0 %}
                             <div style="position:absolute;top:8px;right:8px;">
                                 <button class="btn btn-sm btn-success" onclick="event.stopPropagation();quickReceive({{ room_data.bills[0].id }}, {{ balance }})" style="padding:2px 10px;font-size:11px;background:#22c55e;color:white;border:none;border-radius:12px;cursor:pointer;">
                                     💰 实收

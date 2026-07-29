@@ -411,10 +411,10 @@ def overview():
     active_tenancies = TenancyRecord.query.filter_by(status='active').all()
     tenancy_by_room = {t.room_id: t for t in active_tenancies}
 
-    # ===== 3. 查询时间范围内的所有账单（按房间分组） =====
+    # ===== 3. 查询时间范围内的所有账单（按 period_start 筛选） =====
     bills_in_period = RentBill.query.filter(
-        RentBill.period_end >= start_date,
-        RentBill.period_end <= end_date
+        RentBill.period_start >= start_date,
+        RentBill.period_start <= end_date
     ).all()
 
     bills_by_room = {}
@@ -450,6 +450,8 @@ def overview():
 
         # 计算账单汇总
         total_amount = sum(b.total_amount for b in room_bills)
+        electricity_total = sum(b.electricity_amount for b in room_bills)
+        water_total = sum(b.cold_water_amount + b.hot_water_amount for b in room_bills)
         total_bills += len(room_bills)
         total_receivable += total_amount
 
@@ -468,27 +470,46 @@ def overview():
         else:
             unpaid_ratio = 0
 
-        # 判断房间状态（用于展示标签）
+        # ===== 判断房间状态 =====
         if tenancy:
             if room_bills:
+                # 有账单：正常状态
                 if balance <= 0.01:
-                    room_status = 'settled'          # 已结清
+                    room_status = 'settled'
                 elif balance < total_amount * 0.5:
-                    room_status = 'partial'          # 部分未收
+                    room_status = 'partial'
                 else:
-                    room_status = 'unpaid'           # 大部分未收
+                    room_status = 'unpaid'
             else:
-                room_status = 'no_bill_yet'          # 有租约但本月无账单
+                # 有租约但无账单（首月或未来月份）
+                # 检查是否有首月付款记录（租金+押金）
+                payments = PaymentRecord.query.filter_by(tenancy_id=tenancy.id).all()
+                if payments:
+                    # 有付款记录，说明是首月已收
+                    paid_amount = sum(p.amount for p in payments)
+                    # 首月应收 = 月租 + 押金（作为显示用）
+                    total_amount = tenancy.monthly_rent + (tenancy.deposit or 0)
+                    balance = total_amount - paid_amount
+                    unpaid_ratio = 0 if balance <= 0 else 1
+                    room_status = 'first_month_paid'
+                else:
+                    # 无付款记录，可能是未来月份
+                    room_status = 'future_month'
+                    total_amount = 0
+                    paid_amount = 0
+                    balance = 0
+                    unpaid_ratio = 0
         else:
-            room_status = 'vacant'                   # 空置
+            # 无租约
+            room_status = 'vacant'
 
-        # ===== 新增：判断房间类别 =====
+        # ===== 判断房间类别 =====
         if room.room_type in ['分户出租', '商铺']:
-            category = 'income'          # 收入型（租客承担）
+            category = 'income'
         elif room.room_type in ['房东自住', '商铺自营']:
-            category = 'landlord'        # 房东自用（房东承担）
+            category = 'landlord'
         elif room.room_type == '公共用电':
-            category = 'public'          # 公共区域（房东承担）
+            category = 'public'
         else:
             category = 'other'
 
@@ -513,7 +534,9 @@ def overview():
             'has_tenancy': tenancy is not None,
             'has_bill': len(room_bills) > 0,
             'category': category,
-            'category_label': category_label
+            'category_label': category_label,
+            'electricity_total': electricity_total,
+            'water_total': water_total
         })
 
     # ===== 5. 按楼层分组 =====
@@ -528,7 +551,7 @@ def overview():
     # ===== 6. 所有账单列表（用于列表视图和逾期统计） =====
     all_bills = [bill for bill_list in bills_by_room.values() for bill in bill_list]
 
-    # ===== 6.1 为每个 bill 补充动态属性（供模板使用） =====
+    # ===== 6.1 为每个 bill 补充动态属性 =====
     for bill in all_bills:
         payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
         bill.paid_amount = sum(p.amount for p in payments)
@@ -539,7 +562,7 @@ def overview():
         else:
             bill.bill_type = 'monthly'
 
-    # ===== 7. 逾期统计（增强版） =====
+    # ===== 7. 逾期统计 =====
     overdue_unpaid_total = 0
     overdue_unpaid_count = 0
     overdue_negotiated_total = 0
@@ -588,7 +611,7 @@ def overview():
     else:
         diff_status = 'warning'
 
-    # ===== 8.1 计算房东支出（公共用电 + 房东自住） =====
+    # ===== 8.1 计算房东支出 =====
     from utils.calc import get_cross_period_usage
     from utils.config_utils import get_cold_water_price, get_hot_water_price
 
@@ -603,7 +626,7 @@ def overview():
 
     for room in expense_rooms:
         # 电费
-        cross_kwh, first_info, last_info, days_span = get_cross_period_usage(
+        cross_kwh, _, _, _ = get_cross_period_usage(
             room.id, start_date, end_date, resource_type='electric'
         )
         if cross_kwh is not None and cross_kwh > 0:
@@ -611,7 +634,7 @@ def overview():
         else:
             electricity_cost = 0
 
-        # 水费（冷水 + 热水）
+        # 水费
         cold_usage, _, _, _ = get_cross_period_usage(
             room.id, start_date, end_date, resource_type='cold_water'
         )
