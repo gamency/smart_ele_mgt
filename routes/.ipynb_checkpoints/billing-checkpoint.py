@@ -393,43 +393,143 @@ def get_internal_expenses(start_date, end_date):
 @bp.route('/overview')
 def overview():
     today = datetime.now().date()
-    
+
     # 获取筛选参数
     period_type = request.args.get('period', 'month')
     start_str = request.args.get('start')
     end_str = request.args.get('end')
     status_filter = request.args.get('status', 'all')
-    room_id = request.args.get('room_id', type=int)
+    room_id_filter = request.args.get('room_id', type=int)
     view_mode = request.args.get('view', 'card')
-    
-    # 计算时间范围
+
     start_date, end_date = get_period_range(period_type, start_str, end_str)
-    
-    # 查询账单
-    query = RentBill.query.filter(
-        RentBill.period_start >= start_date,
-        RentBill.period_start <= end_date
-    )
-    
-    if room_id:
-        query = query.filter(RentBill.room_id == room_id)
-    
-    if status_filter == 'pending':
-        query = query.filter(RentBill.status == 'pending')
-    elif status_filter == 'paid':
-        query = query.filter(RentBill.status == 'paid')
-    elif status_filter == 'partial':
-        query = query.filter(RentBill.status == 'partial')
-    elif status_filter == 'overdue':
-        query = query.filter(
-            RentBill.status.in_(['pending', 'partial']),
-            RentBill.period_end < today
-        )
-    
-    bills = query.order_by(RentBill.period_start.desc(), RentBill.room_id.asc()).all()
-    
-    # 补充已收金额
-    for bill in bills:
+
+    # ===== 1. 获取所有活跃房间 =====
+    all_rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
+
+    # ===== 2. 获取所有活跃租约（映射到房间） =====
+    active_tenancies = TenancyRecord.query.filter_by(status='active').all()
+    tenancy_by_room = {t.room_id: t for t in active_tenancies}
+
+    # ===== 3. 查询时间范围内的所有账单（按房间分组） =====
+    bills_in_period = RentBill.query.filter(
+        RentBill.period_end >= start_date,
+        RentBill.period_end <= end_date
+    ).all()
+
+    bills_by_room = {}
+    for bill in bills_in_period:
+        if bill.room_id not in bills_by_room:
+            bills_by_room[bill.room_id] = []
+        bills_by_room[bill.room_id].append(bill)
+
+    # ===== 4. 构建每个房间的展示数据 =====
+    room_bill_data = []
+    total_receivable = 0
+    total_received = 0
+    total_bills = 0
+
+    for room in all_rooms:
+        # 房间筛选
+        if room_id_filter and room.id != room_id_filter:
+            continue
+
+        tenancy = tenancy_by_room.get(room.id)
+        room_bills = bills_by_room.get(room.id, [])
+
+        # 状态筛选（支持额外筛选选项）
+        if status_filter != 'all':
+            if status_filter == 'has_bill' and not room_bills:
+                continue
+            if status_filter == 'no_bill' and room_bills:
+                continue
+            if status_filter == 'vacant' and tenancy:
+                continue
+            if status_filter == 'rented' and not tenancy:
+                continue
+
+        # 计算账单汇总
+        total_amount = sum(b.total_amount for b in room_bills)
+        total_bills += len(room_bills)
+        total_receivable += total_amount
+
+        # 计算已收
+        paid_amount = 0
+        for bill in room_bills:
+            payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
+            paid_amount += sum(p.amount for p in payments)
+        total_received += paid_amount
+
+        balance = total_amount - paid_amount
+
+        # 计算未收比例
+        if total_amount > 0:
+            unpaid_ratio = balance / total_amount
+        else:
+            unpaid_ratio = 0
+
+        # 判断房间状态（用于展示标签）
+        if tenancy:
+            if room_bills:
+                if balance <= 0.01:
+                    room_status = 'settled'          # 已结清
+                elif balance < total_amount * 0.5:
+                    room_status = 'partial'          # 部分未收
+                else:
+                    room_status = 'unpaid'           # 大部分未收
+            else:
+                room_status = 'no_bill_yet'          # 有租约但本月无账单
+        else:
+            room_status = 'vacant'                   # 空置
+
+        # ===== 新增：判断房间类别 =====
+        if room.room_type in ['分户出租', '商铺']:
+            category = 'income'          # 收入型（租客承担）
+        elif room.room_type in ['房东自住', '商铺自营']:
+            category = 'landlord'        # 房东自用（房东承担）
+        elif room.room_type == '公共用电':
+            category = 'public'          # 公共区域（房东承担）
+        else:
+            category = 'other'
+
+        category_label = {
+            'income': '🏠 出租',
+            'landlord': '🏡 自用',
+            'public': '⚡ 公共',
+            'other': '📦 其他'
+        }.get(category, '📦 其他')
+
+        room_bill_data.append({
+            'room': room,
+            'tenancy': tenancy,
+            'bills': room_bills,
+            'total_amount': total_amount,
+            'paid_amount': paid_amount,
+            'balance': balance,
+            'total_balance': balance,
+            'unpaid_ratio': unpaid_ratio,
+            'bill_count': len(room_bills),
+            'status': room_status,
+            'has_tenancy': tenancy is not None,
+            'has_bill': len(room_bills) > 0,
+            'category': category,
+            'category_label': category_label
+        })
+
+    # ===== 5. 按楼层分组 =====
+    floors = {}
+    for data in room_bill_data:
+        floor = data['room'].floor
+        if floor not in floors:
+            floors[floor] = []
+        floors[floor].append(data)
+    sorted_floors = sorted(floors.items(), key=lambda x: x[0])
+
+    # ===== 6. 所有账单列表（用于列表视图和逾期统计） =====
+    all_bills = [bill for bill_list in bills_by_room.values() for bill in bill_list]
+
+    # ===== 6.1 为每个 bill 补充动态属性（供模板使用） =====
+    for bill in all_bills:
         payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
         bill.paid_amount = sum(p.amount for p in payments)
         bill.balance = bill.total_amount - bill.paid_amount
@@ -438,71 +538,47 @@ def overview():
             bill.bill_type = 'term'
         else:
             bill.bill_type = 'monthly'
-    
-    # ===== 统计卡片 =====
-    total_receivable = sum(b.total_amount for b in bills)
-    bill_count = len(bills)
-    
-    # 实收：付款日期在时间范围内
-    payments = PaymentRecord.query.filter(
-        PaymentRecord.payment_date >= start_date,
-        PaymentRecord.payment_date <= end_date
-    ).all()
-    total_received = sum(p.amount for p in payments)
-    
-    # ===== 逾期统计（增强版） =====
-    overdue_unpaid_total = 0      # 逾期未收总额
-    overdue_unpaid_count = 0      # 逾期未收笔数
-    overdue_negotiated_total = 0  # 协商已收总额
-    overdue_negotiated_count = 0  # 协商已收笔数
-    overdue_waived_total = 0      # 减免总额
-    overdue_waived_count = 0      # 减免笔数
-    
-    # 所有逾期账单（period_end < today 且状态不是 waived）
-    overdue_bills = RentBill.query.filter(
-        RentBill.period_end < today,
-        ~RentBill.status.in_(['waived'])
-    ).all()
-    
-    for bill in overdue_bills:
+
+    # ===== 7. 逾期统计（增强版） =====
+    overdue_unpaid_total = 0
+    overdue_unpaid_count = 0
+    overdue_negotiated_total = 0
+    overdue_negotiated_count = 0
+    overdue_waived_total = 0
+    overdue_waived_count = 0
+
+    for bill in all_bills:
+        if bill.period_end >= today or bill.status == 'waived':
+            continue
         payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
         paid = sum(p.amount for p in payments)
         balance = bill.total_amount - paid
-        
+
         if bill.status == 'paid':
-            # 已结清（说明逾期后收款了）
             if balance == 0:
-                # 全款已收 -> 协商已收
                 overdue_negotiated_total += bill.total_amount
                 overdue_negotiated_count += 1
             else:
-                # 部分收款但状态为 paid（异常情况，但保持兼容）
                 overdue_negotiated_total += paid
                 overdue_negotiated_count += 1
         elif bill.status == 'partial':
-            # 部分收款，且已逾期
             if paid > 0:
-                # 有部分收款 -> 视为协商
                 overdue_negotiated_total += paid
                 overdue_negotiated_count += 1
-            # 剩余未收部分仍然逾期
             if balance > 0:
                 overdue_unpaid_total += balance
                 overdue_unpaid_count += 1
         elif bill.status == 'pending':
-            # 待收且已逾期 -> 全部逾期未收
             overdue_unpaid_total += bill.total_amount
             overdue_unpaid_count += 1
         elif bill.status == 'waived':
-            # 已免（视为减免）
             overdue_waived_total += bill.total_amount
             overdue_waived_count += 1
-    
-    # 外部账单支出
+
+    # ===== 8. 外部账单与内部支出 =====
     external_bills = get_external_bills(start_date, end_date)
     internal_expenses = get_internal_expenses(start_date, end_date)
-    
-    # 差异
+
     diff = round(external_bills['total'] - internal_expenses['total'], 2)
     diff_pct = round(diff / internal_expenses['total'] * 100, 1) if internal_expenses['total'] > 0 else 0
     if external_bills['total'] == 0 and internal_expenses['total'] == 0:
@@ -511,69 +587,81 @@ def overview():
         diff_status = 'normal'
     else:
         diff_status = 'warning'
-    
-    # 房间列表（筛选用）
-    rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
-    
-    # 按楼层分组
-    room_bill_map = {}
-    for bill in bills:
-        rid = bill.room_id
-        if rid not in room_bill_map:
-            room_bill_map[rid] = {
-                'room': bill.room,
-                'total_amount': 0,
-                'total_balance': 0,
-                'bill_count': 0,
-                'bills': []
-            }
-        room_bill_map[rid]['total_amount'] += bill.total_amount
-        room_bill_map[rid]['total_balance'] += bill.balance
-        room_bill_map[rid]['bill_count'] += 1
-        room_bill_map[rid]['bills'].append(bill)
-    
-    # 计算未收比例
-    for rid, data in room_bill_map.items():
-        if data['total_amount'] > 0:
-            data['unpaid_ratio'] = data['total_balance'] / data['total_amount']
-        else:
-            data['unpaid_ratio'] = 0
-    
-    floors = {}
-    for rid, data in room_bill_map.items():
-        floor = data['room'].floor
-        if floor not in floors:
-            floors[floor] = []
-        floors[floor].append(data)
-    
-    sorted_floors = sorted(floors.items(), key=lambda x: x[0])
-    
-    return render_template('billing/overview.html',
-                         now=datetime.now(),
-                         start_date=start_date,
-                         end_date=end_date,
-                         period_type=period_type,
-                         total_receivable=round(total_receivable, 2),
-                         total_received=round(total_received, 2),
-                         bill_count=bill_count,
-                         overdue_unpaid_total=round(overdue_unpaid_total, 2),
-                         overdue_unpaid_count=overdue_unpaid_count,
-                         overdue_negotiated_total=round(overdue_negotiated_total, 2),
-                         overdue_negotiated_count=overdue_negotiated_count,
-                         overdue_waived_total=round(overdue_waived_total, 2),
-                         overdue_waived_count=overdue_waived_count,
-                         external_bills=external_bills,
-                         internal_expenses=internal_expenses,
-                         diff=diff,
-                         diff_pct=diff_pct,
-                         diff_status=diff_status,
-                         bills=bills,
-                         rooms=rooms,
-                         status_filter=status_filter,
-                         room_id=room_id,
-                         view_mode=view_mode,
-                         sorted_floors=sorted_floors)
 
+    # ===== 8.1 计算房东支出（公共用电 + 房东自住） =====
+    from utils.calc import get_cross_period_usage
+    from utils.config_utils import get_cold_water_price, get_hot_water_price
+
+    landlord_expenses = {
+        'electric': 0.0,
+        'water': 0.0,
+        'total': 0.0,
+        'rooms': []
+    }
+
+    expense_rooms = [r for r in all_rooms if r.room_type in ['公共用电', '房东自住', '商铺自营']]
+
+    for room in expense_rooms:
+        # 电费
+        cross_kwh, first_info, last_info, days_span = get_cross_period_usage(
+            room.id, start_date, end_date, resource_type='electric'
+        )
+        if cross_kwh is not None and cross_kwh > 0:
+            electricity_cost = round(cross_kwh * room.price_per_kwh, 2)
+        else:
+            electricity_cost = 0
+
+        # 水费（冷水 + 热水）
+        cold_usage, _, _, _ = get_cross_period_usage(
+            room.id, start_date, end_date, resource_type='cold_water'
+        )
+        hot_usage, _, _, _ = get_cross_period_usage(
+            room.id, start_date, end_date, resource_type='hot_water'
+        )
+        cold_price = get_cold_water_price()
+        hot_price = get_hot_water_price()
+        water_cost = round((cold_usage or 0) * cold_price + (hot_usage or 0) * hot_price, 2)
+
+        landlord_expenses['electric'] += electricity_cost
+        landlord_expenses['water'] += water_cost
+        landlord_expenses['rooms'].append({
+            'room': room,
+            'electricity': electricity_cost,
+            'water': water_cost,
+            'total': electricity_cost + water_cost
+        })
+
+    landlord_expenses['electric'] = round(landlord_expenses['electric'], 2)
+    landlord_expenses['water'] = round(landlord_expenses['water'], 2)
+    landlord_expenses['total'] = round(landlord_expenses['electric'] + landlord_expenses['water'], 2)
+
+    # ===== 9. 渲染模板 =====
+    return render_template('billing/overview.html',
+                           now=datetime.now(),
+                           start_date=start_date,
+                           end_date=end_date,
+                           period_type=period_type,
+                           total_receivable=round(total_receivable, 2),
+                           total_received=round(total_received, 2),
+                           bill_count=total_bills,
+                           overdue_unpaid_total=round(overdue_unpaid_total, 2),
+                           overdue_unpaid_count=overdue_unpaid_count,
+                           overdue_negotiated_total=round(overdue_negotiated_total, 2),
+                           overdue_negotiated_count=overdue_negotiated_count,
+                           overdue_waived_total=round(overdue_waived_total, 2),
+                           overdue_waived_count=overdue_waived_count,
+                           external_bills=external_bills,
+                           internal_expenses=internal_expenses,
+                           diff=diff,
+                           diff_pct=diff_pct,
+                           diff_status=diff_status,
+                           bills=all_bills,
+                           rooms=all_rooms,
+                           status_filter=status_filter,
+                           room_id=room_id_filter,
+                           view_mode=view_mode,
+                           sorted_floors=sorted_floors,
+                           landlord_expenses=landlord_expenses)
     
 # ========== 支出明细页面 ==========
 
@@ -605,7 +693,6 @@ def generate():
     """手动触发生成账单，支持时间范围批量生成"""
     from utils.billing import generate_bills_for_month
     
-    # 获取参数
     year = request.form.get('year', type=int)
     month = request.form.get('month', type=int)
     start_str = request.form.get('start_date')
@@ -617,7 +704,6 @@ def generate():
         start_date = datetime.strptime(start_str, '%Y-%m-%d').date()
         end_date = datetime.strptime(end_str, '%Y-%m-%d').date()
         
-        # 从开始月份到结束月份，逐月生成
         total_new = 0
         total_updated = 0
         current = start_date.replace(day=1)
@@ -630,7 +716,6 @@ def generate():
             total_new += new_count
             total_updated += updated_count
             
-            # 下个月
             if m == 12:
                 current = datetime(y + 1, 1, 1).date()
             else:

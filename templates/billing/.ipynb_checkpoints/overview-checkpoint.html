@@ -102,6 +102,7 @@
         text-decoration: none;
         color: var(--text-primary);
         border: 2px solid transparent;
+        position: relative;
     }
     .bill-room-card:hover {
         transform: translateY(-4px) scale(1.02);
@@ -118,11 +119,17 @@
         margin-bottom: 12px;
         padding: 6px 0;
         border-bottom: 2px solid var(--border-light);
+        flex-wrap: wrap;
     }
     .bill-floor-header h4 {
         margin: 0;
         font-size: var(--text-lg);
         color: var(--text-primary);
+    }
+    .bill-floor-header .floor-stats {
+        font-size: 12px;
+        color: var(--text-tertiary);
+        margin-left: auto;
     }
     
     /* 视图切换 */
@@ -182,15 +189,15 @@
         <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
             <a href="{{ url_for('billing.overview', period='month') }}" class="btn btn-secondary" style="padding: 4px 14px; font-size: var(--text-sm);">↺ 重置</a>
             <form method="post" action="{{ url_for('billing.generate') }}" style="display:inline;">
-    <input type="hidden" name="year" value="{{ start_date.year }}">
-    <input type="hidden" name="month" value="{{ start_date.month }}">
-    <input type="hidden" name="period_type" value="{{ period_type }}">
-    <input type="hidden" name="start_date" value="{{ start_date.strftime('%Y-%m-%d') if period_type in ['custom', 'half_year', 'year_to_date'] else '' }}">
-    <input type="hidden" name="end_date" value="{{ end_date.strftime('%Y-%m-%d') if period_type in ['custom', 'half_year', 'year_to_date'] else '' }}">
-    <button type="submit" class="btn btn-warning" style="padding: 4px 14px; font-size: var(--text-sm);" onclick="return confirm('确认生成 {{ start_date.strftime('%Y年%m月') }}{% if period_type in ['custom', 'half_year', 'year_to_date'] %} ~ {{ end_date.strftime('%Y年%m月') }}{% endif %} 的账单？')">
-        🔄 生成本月账单
-    </button>
-</form>
+                <input type="hidden" name="year" value="{{ start_date.year }}">
+                <input type="hidden" name="month" value="{{ start_date.month }}">
+                <input type="hidden" name="period_type" value="{{ period_type }}">
+                <input type="hidden" name="start_date" value="{{ start_date.strftime('%Y-%m-%d') if period_type in ['custom', 'half_year', 'year_to_date'] else '' }}">
+                <input type="hidden" name="end_date" value="{{ end_date.strftime('%Y-%m-%d') if period_type in ['custom', 'half_year', 'year_to_date'] else '' }}">
+                <button type="submit" class="btn btn-warning" style="padding: 4px 14px; font-size: var(--text-sm);" onclick="return confirm('确认生成 {{ start_date.strftime('%Y年%m月') }}{% if period_type in ['custom', 'half_year', 'year_to_date'] %} ~ {{ end_date.strftime('%Y年%m月') }}{% endif %} 的账单？')">
+                    🔄 生成本月账单
+                </button>
+            </form>
         </div>
     </div>
 </div>
@@ -222,7 +229,7 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<!-- ===== 顶部统计卡片（完全保持现有样式） ===== -->
+<!-- ===== 顶部统计卡片 ===== -->
 <div class="stats-grid-4">
     <!-- 卡片1：应收 -->
     <div class="stat-card card-primary">
@@ -237,9 +244,6 @@ document.addEventListener('DOMContentLoaded', function() {
         <div class="card-value">¥{{ "%.2f"|format(total_received) }}</div>
         <div class="card-desc">已到账金额</div>
     </div>
-
-    <!-- 实收卡片 -->
-
     
     <!-- 卡片3：需支出（外部账单） -->
     <div class="stat-card card-warning stat-card-clickable" onclick="location.href='{{ url_for('billing.expense_detail', period=period_type, start=start_date, end=end_date) }}'">
@@ -273,34 +277,48 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
 
     <!-- 逾期卡片 -->
-    <!-- 逾期卡片（增强版） -->
-<div class="stat-card" style="background: #fef2f2; border-left: 4px solid #dc2626; color: #7f1d1d;">
-    <div class="card-header">
-        <span class="card-title" style="color: #7f1d1d;">🔔 逾期</span>
-    </div>
-    <div class="card-value">
-        <span style="font-size:24px; color: #dc2626;">{{ overdue_unpaid_count }}</span>
-        <span style="font-size:14px;font-weight:400;opacity:0.7; color: #7f1d1d;">笔未收</span>
-    </div>
-    <div class="card-desc" style="color: #7f1d1d;">
-        <div style="display:flex;flex-direction:column;gap:2px;font-size:var(--text-sm);">
-            <span style="color:#dc2626;font-weight:600;">⚠️ 逾期未收 ¥{{ "%.2f"|format(overdue_unpaid_total) }}</span>
-            {% if overdue_negotiated_count > 0 %}
-            <span style="color:#16a34a;">✅ 协商已收 {{ overdue_negotiated_count }} 笔 (¥{{ "%.2f"|format(overdue_negotiated_total) }})</span>
-            {% endif %}
-            {% if overdue_waived_count > 0 %}
-            <span style="color:#6b7280;">📋 减免 {{ overdue_waived_count }} 笔 (¥{{ "%.2f"|format(overdue_waived_total) }})</span>
-            {% endif %}
-            <span style="font-size:11px;color:#7f1d1d;margin-top:2px;">
-                {% if overdue_unpaid_count == 0 and overdue_negotiated_count == 0 and overdue_waived_count == 0 %}
-                    ✅ 全部结清
-                {% elif overdue_unpaid_count == 0 and overdue_negotiated_count > 0 %}
-                    已全部追回 🎉
+    <div class="stat-card" style="background: #fef2f2; border-left: 4px solid #dc2626; color: #7f1d1d;">
+        <div class="card-header">
+            <span class="card-title" style="color: #7f1d1d;">🔔 逾期</span>
+        </div>
+        <div class="card-value">
+            <span style="font-size:24px; color: #dc2626;">{{ overdue_unpaid_count }}</span>
+            <span style="font-size:14px;font-weight:400;opacity:0.7; color: #7f1d1d;">笔未收</span>
+        </div>
+        <div class="card-desc" style="color: #7f1d1d;">
+            <div style="display:flex;flex-direction:column;gap:2px;font-size:var(--text-sm);">
+                <span style="color:#dc2626;font-weight:600;">⚠️ 逾期未收 ¥{{ "%.2f"|format(overdue_unpaid_total) }}</span>
+                {% if overdue_negotiated_count > 0 %}
+                <span style="color:#16a34a;">✅ 协商已收 {{ overdue_negotiated_count }} 笔 (¥{{ "%.2f"|format(overdue_negotiated_total) }})</span>
                 {% endif %}
-            </span>
+                {% if overdue_waived_count > 0 %}
+                <span style="color:#6b7280;">📋 减免 {{ overdue_waived_count }} 笔 (¥{{ "%.2f"|format(overdue_waived_total) }})</span>
+                {% endif %}
+                <span style="font-size:11px;color:#7f1d1d;margin-top:2px;">
+                    {% if overdue_unpaid_count == 0 and overdue_negotiated_count == 0 and overdue_waived_count == 0 %}
+                        ✅ 全部结清
+                    {% elif overdue_unpaid_count == 0 and overdue_negotiated_count > 0 %}
+                        已全部追回 🎉
+                    {% endif %}
+                </span>
+            </div>
         </div>
     </div>
-</div>
+
+    <!-- 房东支出卡片 -->
+    <div class="stat-card" style="background: #f5f3ff; border-left: 4px solid #8b5cf6; color: #4c1d95;">
+        <div class="card-header">
+            <span class="card-title" style="color: #4c1d95;">🏡 房东支出</span>
+        </div>
+        <div class="card-value" style="color: #4c1d95;">
+            ¥{{ "%.2f"|format(landlord_expenses.total) }}
+        </div>
+        <div class="card-desc" style="color: #6d28d9;">
+            ⚡ ¥{{ "%.2f"|format(landlord_expenses.electric) }} · 💧 ¥{{ "%.2f"|format(landlord_expenses.water) }}
+            <br>
+            <span style="font-size:11px;">公共用电 + 房东自住</span>
+        </div>
+    </div>
 </div>
 
 <!-- ===== 差异对比 ===== -->
@@ -368,97 +386,120 @@ document.addEventListener('DOMContentLoaded', function() {
         </form>
     </div>
     
-    <!-- ===== 卡片视图（默认） ===== -->
-<!-- ===== 卡片视图（默认） ===== -->
-<div id="billCardView">
-    {% if sorted_floors %}
-        {% for floor, room_data_list in sorted_floors %}
-        <div class="bill-floor-group">
-            <div class="bill-floor-header">
-                <h4>{{ display_floor(floor) }}</h4>
-                <span style="font-size:13px;color:var(--text-tertiary);background:var(--color-gray-50);padding:2px 12px;border-radius:12px;">
-                    {{ room_data_list|length }} 个房间
-                </span>
-                <span style="font-size:13px;color:var(--text-tertiary);margin-left:auto;">
-                    合计 <span style="font-weight:600;color:var(--color-primary);">¥{{ "%.2f"|format(room_data_list|sum(attribute='total_amount')) }}</span>
-                </span>
+    <!-- ===== 卡片视图 ===== -->
+    <div id="billCardView">
+        {% if sorted_floors %}
+            {% for floor, room_data_list in sorted_floors %}
+            <div class="bill-floor-group">
+                <div class="bill-floor-header">
+                    <h4>{{ display_floor(floor) }}</h4>
+                    <span style="font-size:13px;color:var(--text-tertiary);background:var(--color-gray-50);padding:2px 12px;border-radius:12px;">
+                        {{ room_data_list|length }} 个房间
+                    </span>
+                    <span class="floor-stats">
+                        {% set income_count = room_data_list|selectattr('category', 'equalto', 'income')|list|length %}
+                        {% set landlord_count = room_data_list|selectattr('category', 'equalto', 'landlord')|list|length %}
+                        {% set public_count = room_data_list|selectattr('category', 'equalto', 'public')|list|length %}
+                        {% if income_count > 0 %}🏠出租 {{ income_count }}{% endif %}
+                        {% if landlord_count > 0 %} · 🏡自用 {{ landlord_count }}{% endif %}
+                        {% if public_count > 0 %} · ⚡公共 {{ public_count }}{% endif %}
+                        <span style="margin-left:12px;font-weight:600;color:var(--color-primary);">
+                            合计 ¥{{ "%.2f"|format(room_data_list|sum(attribute='total_amount')) }}
+                        </span>
+                    </span>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;">
+                    {% for room_data in room_data_list %}
+                        {% set room = room_data.room %}
+                        {% set category = room_data.category %}
+                        {% set status = room_data.status %}
+                        {% set total_amount = room_data.total_amount %}
+                        {% set balance = room_data.balance %}
+                        {% set ratio = room_data.unpaid_ratio %}
+                        
+                        {# 根据类别选择卡片颜色 #}
+                        {% if category == 'income' %}
+                            {% set card_bg = '#ecfdf5' %}
+                            {% set card_border = '#10b981' %}
+                            {% set card_text = '#065f46' %}
+                            {% set category_icon = '🏠' %}
+                        {% elif category == 'landlord' %}
+                            {% set card_bg = '#f5f3ff' %}
+                            {% set card_border = '#8b5cf6' %}
+                            {% set card_text = '#4c1d95' %}
+                            {% set category_icon = '🏡' %}
+                        {% elif category == 'public' %}
+                            {% set card_bg = '#fffbeb' %}
+                            {% set card_border = '#f59e0b' %}
+                            {% set card_text = '#78350f' %}
+                            {% set category_icon = '⚡' %}
+                        {% else %}
+                            {% set card_bg = '#f3f4f6' %}
+                            {% set card_border = '#9ca3af' %}
+                            {% set card_text = '#374151' %}
+                            {% set category_icon = '📦' %}
+                        {% endif %}
+                        
+                        <div class="bill-room-card" 
+                             style="background: {{ card_bg }}; border: 2px solid {{ card_border }}; color: {{ card_text }};"
+                             onclick="location.href='{{ url_for('billing.room_bills', room_id=room.id) }}?start={{ start_date }}&end={{ end_date }}&period={{ period_type }}'">
+                            
+                            <div style="font-size:20px;font-weight:700;">{{ room.name }}</div>
+                            <div style="font-size:12px;opacity:0.8;">
+                                {{ category_icon }} {{ room_data.category_label }}
+                                {% if room.room_type %}· {{ room.room_type }}{% endif %}
+                            </div>
+                            
+                            {% if status == 'vacant' %}
+                                <div style="font-size:16px;font-weight:300;margin:8px 0;color:var(--text-tertiary);">— 空置 —</div>
+                            {% elif status == 'no_bill_yet' %}
+                                <div style="font-size:14px;font-weight:500;margin:8px 0;color:#92400e;">
+                                    {{ room_data.tenancy.tenant_name if room_data.tenancy else '' }}
+                                </div>
+                                <div style="font-size:12px;opacity:0.7;">⏳ 待生成账单</div>
+                            {% else %}
+                                <div style="font-size:24px;font-weight:700;margin:6px 0;">
+                                    ¥{{ "%.2f"|format(total_amount) }}
+                                </div>
+                                <div style="font-size:12px;opacity:0.7;">
+                                    {{ room_data.bill_count }} 笔账单
+                                    {% if balance > 0 %}
+                                    · 余额 ¥{{ "%.2f"|format(balance) }}
+                                    {% endif %}
+                                </div>
+                                <div style="font-size:11px;margin-top:4px;font-weight:500;">
+                                    {% if status == 'settled' %}✅ 已结清
+                                    {% elif status == 'partial' %}🟡 部分未收
+                                    {% elif status == 'unpaid' %}🔴 未收
+                                    {% endif %}
+                                </div>
+                                {# 进度条 #}
+                                {% if total_amount > 0 %}
+                                <div style="position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(0,0,0,0.1);border-radius:0 0 var(--radius-md) var(--radius-md);">
+                                    <div style="height:100%;width:{{ ((1 - ratio) * 100)|round(0) if ratio is not none else 100 }}%;background:{{ card_border }};border-radius:0 0 0 var(--radius-md);"></div>
+                                </div>
+                                {% endif %}
+                            {% endif %}
+                            
+                            {# 实收按钮（仅对有账单的房间） #}
+                            {% if status not in ['vacant', 'no_bill_yet'] and room_data.bills and balance > 0 %}
+                            <div style="position:absolute;top:8px;right:8px;">
+                                <button class="btn btn-sm btn-success" onclick="event.stopPropagation();quickReceive({{ room_data.bills[0].id }}, {{ balance }})" style="padding:2px 10px;font-size:11px;background:#22c55e;color:white;border:none;border-radius:12px;cursor:pointer;">
+                                    💰 实收
+                                </button>
+                            </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
             </div>
-            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;">
-                {% for room_data in room_data_list %}
-                    {% set room = room_data.room %}
-                    {% set amount = room_data.total_amount %}
-                    {% set balance = room_data.total_balance %}
-                    {% set ratio = room_data.unpaid_ratio %}
-                    {% set first_bill_id = room_data.bills[0].id if room_data.bills else None %}
-                    
-                    {# 根据未收比例决定颜色 #}
-                    {% if ratio == 0 %}
-                        {# 全部已收 → 绿色渐变 #}
-                        {% set bg_color = '#dcfce7' %}
-                        {% set border_color = '#22c55e' %}
-                        {% set text_color = '#166534' %}
-                        {% set status_label = '✅ 已结清' %}
-                    {% elif ratio <= 0.3 %}
-                        {# 部分未收（少量）→ 浅橙 #}
-                        {% set bg_color = '#fef3c7' %}
-                        {% set border_color = '#f59e0b' %}
-                        {% set text_color = '#92400e' %}
-                        {% set status_label = '🟡 部分未收' %}
-                    {% elif ratio <= 0.7 %}
-                        {# 部分未收（中等）→ 橙红 #}
-                        {% set bg_color = '#fee2e2' %}
-                        {% set border_color = '#ef4444' %}
-                        {% set text_color = '#991b1b' %}
-                        {% set status_label = '🔴 大部分未收' %}
-                    {% else %}
-                        {# 大部分未收 → 深红 #}
-                        {% set bg_color = '#fecaca' %}
-                        {% set border_color = '#dc2626' %}
-                        {% set text_color = '#7f1d1d' %}
-                        {% set status_label = '🔴 几乎未收' %}
-                    {% endif %}
-                    
-<div class="bill-room-card" 
-     style="background: {{ bg_color }}; border: 2px solid {{ border_color }}; color: {{ text_color }}; position: relative; cursor: pointer; border-radius: var(--radius-md); padding: 16px; text-align: center; min-height: 130px; transition: all 0.25s;"
-     onmouseover="this.style.transform='translateY(-4px) scale(1.02)'; this.style.boxShadow='0 8px 25px rgba(0,0,0,0.15)';"
-     onmouseout="this.style.transform=''; this.style.boxShadow='';"
-     onclick="location.href='{{ url_for('billing.room_bills', room_id=room.id) }}?start={{ start_date }}&end={{ end_date }}&period={{ period_type }}'">
-    <!-- 房间名 -->
-    <div style="font-size:20px;font-weight:700;">{{ room.name }}</div>
-    <div style="font-size:13px;opacity:0.8;">{{ room.room_type }}</div>
-    <div style="font-size:24px;font-weight:700;margin:6px 0;">
-        ¥{{ "%.2f"|format(amount) }}
-    </div>
-    <div style="font-size:12px;opacity:0.7;">
-        {{ room_data.bill_count }} 笔账单
-        {% if balance > 0 %}
-        · 余额 ¥{{ "%.2f"|format(balance) }}
+            {% endfor %}
+        {% else %}
+            <div style="text-align:center;padding:40px 0;color:var(--text-tertiary);">
+                <p>📭 暂无数据</p>
+            </div>
         {% endif %}
     </div>
-    <div style="font-size:11px;margin-top:4px;font-weight:500;">
-        {{ status_label }}
-    </div>
-    <!-- 底部进度条 -->
-    <div style="position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(0,0,0,0.1);border-radius:0 0 var(--radius-md) var(--radius-md);">
-        <div style="height:100%;width:{{ (ratio * 100)|round(0) }}%;background:{{ border_color }};border-radius:0 0 0 var(--radius-md);"></div>
-    </div>
-    <!-- 实收按钮 -->
-    <div style="position:absolute;top:8px;right:8px;">
-        <button class="btn btn-sm btn-success" onclick="event.stopPropagation();quickReceive({{ room_data.bills[0].id if room_data.bills else 0 }}, {{ balance }})" style="padding:2px 10px;font-size:11px;background:#22c55e;color:white;border:none;border-radius:12px;cursor:pointer;">
-            💰 实收
-        </button>
-    </div>
-</div>
-                {% endfor %}
-            </div>
-        </div>
-        {% endfor %}
-    {% else %}
-        <div style="text-align:center;padding:40px 0;color:var(--text-tertiary);">
-            <p>📭 暂无账单数据</p>
-        </div>
-    {% endif %}
-</div>
     
     <!-- ===== 列表视图 ===== -->
     <div id="billListView" style="display:none;overflow-x:auto;">

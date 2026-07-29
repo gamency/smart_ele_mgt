@@ -120,97 +120,262 @@ def cleanup_old_bills(tenancy):
     return len(old_bills)
 
 
+# utils/billing.py
+
+def get_fixed_day_period(tenancy, ref_date=None):
+    """
+    按固定交租日计算账单周期（包含结束日当天）
+    例：6.7 ~ 7.7，7.7 ~ 8.7
+    """
+    if ref_date is None:
+        ref_date = datetime.now().date()
+    
+    start = tenancy.start_date
+    collection_day = tenancy.collection_day or start.day
+    
+    if ref_date < start:
+        return None, None, None
+    
+    current = start
+    while current <= ref_date:
+        if current.month == 12:
+            next_date = datetime(current.year + 1, 1, collection_day).date()
+        else:
+            next_date = datetime(current.year, current.month + 1, collection_day).date()
+        
+        if ref_date < next_date:
+            period_start = current
+            period_end = next_date  # ✅ 包含结束日当天
+            period_label = f"{period_start.strftime('%Y-%m-%d')}~{period_end.strftime('%Y-%m-%d')}"
+            return period_start, period_end, period_label
+        
+        current = next_date
+    
+    return None, None, None
+
+
+def get_next_collection_date(tenancy, ref_date=None):
+    if ref_date is None:
+        ref_date = datetime.now().date()
+    start = tenancy.start_date
+    collection_day = tenancy.collection_day or start.day
+
+    # 如果 ref_date 正好是交租日，则直接返回下个月的交租日
+    if ref_date.day == collection_day:
+        # 推进到下个月
+        if ref_date.month == 12:
+            return datetime(ref_date.year + 1, 1, collection_day).date()
+        else:
+            return datetime(ref_date.year, ref_date.month + 1, collection_day).date()
+
+    # 否则，如果 ref_date 在交租日之前，返回本月的交租日
+    if ref_date.day < collection_day:
+        return datetime(ref_date.year, ref_date.month, collection_day).date()
+    
+    # 如果 ref_date 在交租日之后，返回下个月的交租日
+    if ref_date.month == 12:
+        return datetime(ref_date.year + 1, 1, collection_day).date()
+    else:
+        return datetime(ref_date.year, ref_date.month + 1, collection_day).date()
+
+
 def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, force_update=True):
-    # 确定周期
+    """
+    为单个租约生成或更新账单
+    
+    自然月模式：year, month 指定月份
+    按租期模式：ref_date 指定参考日期，生成该日期所在的周期
+    
+    核心逻辑：
+    1. 首月（period_start == tenancy.start_date）：只收租金，不收水电
+    2. 后续周期：预收下月房租 + 上期水电费
+    3. 去重基于 (room_id, period_start, period_end) 精确匹配
+    """
     if tenancy.billing_mode == 'term':
         if ref_date is None:
             ref_date = datetime.now().date()
-        period_start, period_end, period_label = get_term_period(tenancy, ref_date)
+        
+        # 获取当前周期
+        period_start, period_end, period_label = get_fixed_day_period(tenancy, ref_date)
         if period_start is None:
             return None
-        bill_month = period_label
-        start_date = period_start
-        end_date = period_end
+        
+        # 判断是否为首月
+        is_first_month = (period_start == tenancy.start_date)
+        
+        # 检查是否已存在该周期账单（使用 period_start + period_end 精确匹配）
+        existing = RentBill.query.filter_by(
+            room_id=tenancy.room_id,
+            period_start=period_start,
+            period_end=period_end
+        ).first()
+        
+        # 如果账单已收款，且不强制更新，则跳过
+        if existing and existing.status == 'paid' and not force_update:
+            return existing
+        
+        # 计算房租（整月租金）
+        rent_amount = tenancy.monthly_rent
+        
+        if is_first_month:
+            # === 首月：只收租金，不收水电 ===
+            electricity_amount = 0
+            cold_water_amount = 0
+            hot_water_amount = 0
+            public_share_amount = 0
+            rent_note = f"首月租金 ({period_start.strftime('%m/%d')}~{period_end.strftime('%m/%d')})"
+            total_amount = rent_amount
+        else:
+            # === 后续周期：预收房租 + 上期水电 ===
+            # 水电统计区间：上期交租日 ~ 本期交租日前一天
+            collection_day = tenancy.collection_day or tenancy.start_date.day
+            
+            # 计算上期交租日
+            if period_start.month == 1:
+                water_start = datetime(period_start.year - 1, 12, collection_day).date()
+            else:
+                water_start = datetime(period_start.year, period_start.month - 1, collection_day).date()
+            water_end = period_start - timedelta(days=1)
+            
+            # 计算水电用量
+            electricity_usage = get_room_electricity(tenancy.room.id, water_start, water_end)
+            cold_water_usage = get_room_cold_water(tenancy.room.id, water_start, water_end)
+            hot_water_usage = get_room_hot_water(tenancy.room.id, water_start, water_end)
+            
+            electricity_price = tenancy.room.price_per_kwh or 1.0
+            cold_price = get_cold_water_price()
+            hot_price = get_hot_water_price()
+            
+            electricity_amount = round(electricity_usage * electricity_price, 2)
+            cold_water_amount = round(cold_water_usage * cold_price, 2)
+            hot_water_amount = round(hot_water_usage * hot_price, 2)
+            public_share_amount = get_public_share(tenancy.room.id, water_start, water_end)
+            
+            # 房租备注：预收下月
+            next_collection = get_next_collection_date(tenancy, period_start)
+            rent_note = f"预收 {period_start.strftime('%m/%d')}~{next_collection.strftime('%m/%d')}"
+            
+            total_amount = round(rent_amount + electricity_amount + cold_water_amount + 
+                                hot_water_amount + public_share_amount, 2)
+        
+        # 保存或更新账单
+        if existing:
+            existing.rent_amount = rent_amount
+            existing.electricity_amount = electricity_amount
+            existing.cold_water_amount = cold_water_amount
+            existing.hot_water_amount = hot_water_amount
+            existing.public_share_amount = public_share_amount
+            existing.total_amount = total_amount
+            existing.period_start = period_start
+            existing.period_end = period_end
+            existing.rent_note = rent_note
+            existing.updated_at = datetime.now()
+            db.session.commit()
+            return existing
+        else:
+            bill = RentBill(
+                room_id=tenancy.room_id,
+                tenancy_id=tenancy.id,
+                bill_month=period_label,
+                period_start=period_start,
+                period_end=period_end,
+                rent_amount=rent_amount,
+                electricity_amount=electricity_amount,
+                cold_water_amount=cold_water_amount,
+                hot_water_amount=hot_water_amount,
+                public_share_amount=public_share_amount,
+                other_amount=0,
+                total_amount=total_amount,
+                status='pending',
+                rent_note=rent_note
+            )
+            db.session.add(bill)
+            db.session.commit()
+            return bill
+    
     else:
+        # ===== 自然月模式（原有逻辑不变） =====
         if not year or not month:
             today = datetime.now().date()
             year = today.year
             month = today.month
+        
         start_date = datetime(year, month, 1).date()
         if month == 12:
             end_date = datetime(year + 1, 1, 1).date() - timedelta(days=1)
         else:
             end_date = datetime(year, month + 1, 1).date() - timedelta(days=1)
+        
         bill_month = f"{year}-{month:02d}"
-
-    if tenancy.end_date and tenancy.end_date < start_date:
-        return None
-    if tenancy.start_date > end_date:
-        return None
-
-    # ★★★ 核心修复：只用 room_id + bill_month 查找（不依赖 tenancy_id） ★★★
-    existing = RentBill.query.filter_by(
-        room_id=tenancy.room_id,
-        bill_month=bill_month
-    ).first()
-
-    if existing and existing.status == 'paid' and not force_update:
-        return existing
-
-    room = tenancy.room
-    rent_amount = calculate_rent_prorated(tenancy, start_date, end_date)
-    electricity_usage = get_room_electricity(room.id, start_date, end_date)
-    cold_water_usage = get_room_cold_water(room.id, start_date, end_date)
-    hot_water_usage = get_room_hot_water(room.id, start_date, end_date)
-
-    electricity_price = room.price_per_kwh if room.price_per_kwh else 1.0
-    cold_water_price = get_cold_water_price()
-    hot_water_price = get_hot_water_price()
-
-    electricity_amount = round(electricity_usage * electricity_price, 2)
-    cold_water_amount = round(cold_water_usage * cold_water_price, 2)
-    hot_water_amount = round(hot_water_usage * hot_water_price, 2)
-    public_share = get_public_share(room.id, start_date, end_date)
-
-    total_amount = round(rent_amount + electricity_amount + cold_water_amount +
-                         hot_water_amount + public_share, 2)
-
-    if existing:
-        # ★ 更新已有账单 ★
-        existing.tenancy_id = tenancy.id
-        existing.period_start = start_date
-        existing.period_end = end_date
-        existing.rent_amount = rent_amount
-        existing.electricity_amount = electricity_amount
-        existing.cold_water_amount = cold_water_amount
-        existing.hot_water_amount = hot_water_amount
-        existing.public_share_amount = public_share
-        existing.total_amount = total_amount
-        existing.updated_at = datetime.now()
-        if existing.status != 'paid':
-            existing.status = 'pending'
-        db.session.commit()
-        return existing
-    else:
-        # ★ 新建账单 ★
-        bill = RentBill(
+        
+        # 去重：基于 room_id + period_start + period_end
+        existing = RentBill.query.filter_by(
             room_id=tenancy.room_id,
-            tenancy_id=tenancy.id,
-            bill_month=bill_month,
             period_start=start_date,
-            period_end=end_date,
-            rent_amount=rent_amount,
-            electricity_amount=electricity_amount,
-            cold_water_amount=cold_water_amount,
-            hot_water_amount=hot_water_amount,
-            public_share_amount=public_share,
-            other_amount=0,
-            total_amount=total_amount,
-            status='pending'
-        )
-        db.session.add(bill)
-        db.session.commit()
-        return bill
+            period_end=end_date
+        ).first()
+        
+        if existing and existing.status == 'paid' and not force_update:
+            return existing
+        
+        if tenancy.end_date and tenancy.end_date < start_date:
+            return None
+        if tenancy.start_date > end_date:
+            return None
+        
+        room = tenancy.room
+        
+        # 自然月：正常收取
+        rent_amount = calculate_rent_prorated(tenancy, start_date, end_date)
+        electricity_usage = get_room_electricity(room.id, start_date, end_date)
+        cold_water_usage = get_room_cold_water(room.id, start_date, end_date)
+        hot_water_usage = get_room_hot_water(room.id, start_date, end_date)
+        
+        electricity_price = room.price_per_kwh or 1.0
+        cold_price = get_cold_water_price()
+        hot_price = get_hot_water_price()
+        
+        electricity_amount = round(electricity_usage * electricity_price, 2)
+        cold_water_amount = round(cold_water_usage * cold_price, 2)
+        hot_water_amount = round(hot_water_usage * hot_price, 2)
+        public_share_amount = get_public_share(room.id, start_date, end_date)
+        
+        total_amount = round(rent_amount + electricity_amount + cold_water_amount + 
+                            hot_water_amount + public_share_amount, 2)
+        
+        if existing:
+            existing.rent_amount = rent_amount
+            existing.electricity_amount = electricity_amount
+            existing.cold_water_amount = cold_water_amount
+            existing.hot_water_amount = hot_water_amount
+            existing.public_share_amount = public_share_amount
+            existing.total_amount = total_amount
+            existing.period_start = start_date
+            existing.period_end = end_date
+            existing.rent_note = "自然月租金"
+            existing.updated_at = datetime.now()
+            db.session.commit()
+            return existing
+        else:
+            bill = RentBill(
+                room_id=tenancy.room_id,
+                tenancy_id=tenancy.id,
+                bill_month=bill_month,
+                period_start=start_date,
+                period_end=end_date,
+                rent_amount=rent_amount,
+                electricity_amount=electricity_amount,
+                cold_water_amount=cold_water_amount,
+                hot_water_amount=hot_water_amount,
+                public_share_amount=public_share_amount,
+                other_amount=0,
+                total_amount=total_amount,
+                status='pending',
+                rent_note="自然月租金"
+            )
+            db.session.add(bill)
+            db.session.commit()
+            return bill
 
 
 def generate_all_term_bills(tenancy, force_update=True, cleanup=True):
@@ -259,44 +424,89 @@ def generate_all_term_bills(tenancy, force_update=True, cleanup=True):
     return new_count, updated_count
 
 
-def generate_bills_for_month(year=None, month=None, force_update=True):
+def generate_bills_for_month(year=None, month=None, force_update=False):
+    """
+    为所有活跃租约生成账单
+    自然月模式：生成指定月份的账单
+    按租期模式：补全所有历史周期账单（从租约开始到当前）
+    """
     tenancies = TenancyRecord.query.filter_by(status='active').all()
+    
     new_count = 0
     updated_count = 0
-
+    
     for tenancy in tenancies:
         if tenancy.billing_mode == 'term':
-            n, u = generate_all_term_bills(tenancy, force_update=force_update, cleanup=True)
-            new_count += n
-            updated_count += u
+            # 按租期模式：从租约开始到当前，逐月生成所有周期账单
+            current_ref = tenancy.start_date
+            today = datetime.now().date()
+            processed = set()
+            max_cycles = 60
+            cycles = 0
+            
+            while current_ref <= today and cycles < max_cycles:
+                cycles += 1
+                period_start, period_end, period_label = get_fixed_day_period(tenancy, current_ref)
+                if period_start is None:
+                    break
+                
+                if period_label in processed:
+                    current_ref = get_next_collection_date(tenancy, current_ref)
+                    continue
+                processed.add(period_label)
+                
+                # 检查账单是否已存在
+                existing = RentBill.query.filter_by(
+                    room_id=tenancy.room_id,
+                    period_start=period_start,
+                    period_end=period_end
+                ).first()
+                
+                if existing:
+                    if force_update:
+                        # 强制更新
+                        bill = generate_bill_for_tenancy(
+                            tenancy,
+                            ref_date=current_ref,
+                            force_update=True
+                        )
+                        if bill:
+                            updated_count += 1
+                else:
+                    # 不存在则创建
+                    bill = generate_bill_for_tenancy(
+                        tenancy,
+                        ref_date=current_ref,
+                        force_update=False
+                    )
+                    if bill:
+                        new_count += 1
+                
+                current_ref = get_next_collection_date(tenancy, current_ref)
         else:
+            # 自然月模式
             if not year or not month:
                 today = datetime.now().date()
                 year = today.year
                 month = today.month
+            
             bill = generate_bill_for_tenancy(tenancy, year, month, force_update=force_update)
             if bill:
                 if bill.id and bill.updated_at:
                     updated_count += 1
                 else:
                     new_count += 1
-
+    
     db.session.commit()
     return new_count, updated_count
 
 # utils/billing.py
 
 def generate_initial_bill(tenancy, start_date):
-    """
-    生成首月账单（仅含租金）
-    签约时收取首月租金（满月，不按天折算）
-    """
+    """生成首月账单（仅含租金，不含水电）"""
     room = tenancy.room
     
-    # 首月周期：签约日 ~ 下一个交租日前一天
     collection_day = tenancy.collection_day or start_date.day
-    
-    # 计算下一个交租日
     if start_date.month == 12:
         next_collection = datetime(start_date.year + 1, 1, collection_day).date()
     else:
@@ -308,19 +518,20 @@ def generate_initial_bill(tenancy, start_date):
     # 首月租金：整月租金（满交）
     rent_amount = tenancy.monthly_rent
     
-    # 检查是否已存在首月账单
     existing = RentBill.query.filter_by(
         room_id=room.id,
         tenancy_id=tenancy.id,
-        bill_month=start_date.strftime('%Y-%m')
+        period_start=period_start,
+        period_end=period_end
     ).first()
     
     if existing:
-        # 如果已存在，更新租金（防重复创建）
         existing.rent_amount = rent_amount
+        existing.electricity_amount = 0
+        existing.cold_water_amount = 0
+        existing.hot_water_amount = 0
+        existing.public_share_amount = 0
         existing.total_amount = rent_amount
-        existing.period_start = period_start
-        existing.period_end = period_end
         existing.rent_note = f'首月租金 ({period_start.strftime("%m/%d")}~{period_end.strftime("%m/%d")})'
         existing.updated_at = datetime.now()
         db.session.commit()
@@ -339,7 +550,7 @@ def generate_initial_bill(tenancy, start_date):
         public_share_amount=0,
         other_amount=0,
         total_amount=rent_amount,
-        status='paid',  # 首月租金已收，直接标记为已收
+        status='pending',  # 虽然已收但保留待确认
         rent_note=f'首月租金 ({period_start.strftime("%m/%d")}~{period_end.strftime("%m/%d")})'
     )
     db.session.add(bill)
