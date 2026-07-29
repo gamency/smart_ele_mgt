@@ -777,24 +777,31 @@ def api_bill_detail(bill_id):
     water_period_start = None
     water_period_end = None
     water_period_label = None
+    is_first_month = False
+    first_month_hint = None  # 首月提示文字
     
     if is_term:
         # 房租周期就是 period_start ~ period_end
         rent_period_label = f"{bill.period_start.strftime('%m/%d')}~{bill.period_end.strftime('%m/%d')}"
         
-        # 水电费周期：上一个交租日 ~ 当前交租日前一天
         tenancy = bill.tenancy
         if tenancy:
-            collection_day = tenancy.collection_day or tenancy.start_date.day
-            current_collection = bill.period_start
-            # 计算上一个交租日
-            if current_collection.month == 1:
-                prev_collection = datetime(current_collection.year - 1, 12, collection_day).date()
+            # ===== 判断是否为首月账单 =====
+            if bill.period_start == tenancy.start_date:
+                is_first_month = True
+                first_month_hint = "首月水电费延后至下期收取"
             else:
-                prev_collection = datetime(current_collection.year, current_collection.month - 1, collection_day).date()
-            water_period_start = prev_collection
-            water_period_end = current_collection - timedelta(days=1)
-            water_period_label = f"{water_period_start.strftime('%m/%d')}~{water_period_end.strftime('%m/%d')}"
+                # 后续账单：计算水电周期（上期交租日 ~ 本期交租日前一天）
+                collection_day = tenancy.collection_day or tenancy.start_date.day
+                current_collection = bill.period_start
+                # 计算上一个交租日
+                if current_collection.month == 1:
+                    prev_collection = datetime(current_collection.year - 1, 12, collection_day).date()
+                else:
+                    prev_collection = datetime(current_collection.year, current_collection.month - 1, collection_day).date()
+                water_period_start = prev_collection
+                water_period_end = current_collection - timedelta(days=1)
+                water_period_label = f"{water_period_start.strftime('%m/%d')}~{water_period_end.strftime('%m/%d')}"
     
     return jsonify({
         'id': bill.id,
@@ -806,9 +813,11 @@ def api_bill_detail(bill_id):
         'bill_month': bill.bill_month,
         'bill_type': '按租期' if is_term else '自然月',
         'is_term': is_term,
+        'is_first_month': is_first_month,
+        'first_month_hint': first_month_hint,
         # 房租周期标签
         'rent_period_label': rent_period_label,
-        # 水电费周期
+        # 水电费周期（首月为 None）
         'water_period_start': water_period_start.strftime('%Y-%m-%d') if water_period_start else None,
         'water_period_end': water_period_end.strftime('%Y-%m-%d') if water_period_end else None,
         'water_period_label': water_period_label,

@@ -187,6 +187,7 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 // ===== 显示账单详情（增强版：区分房租周期和水电周期） =====
+// ===== 显示账单详情（按租期：首月水电延后收取） =====
 function showBillDetail(billId) {
     const modal = document.getElementById('billDetailModal');
     const content = document.getElementById('detailContent');
@@ -199,19 +200,30 @@ function showBillDetail(billId) {
         .then(data => {
             title.textContent = '📋 账单详情 - ' + data.room_name;
             
-            // 构建期间显示
+            // ===== 构建期间显示 =====
             let periodHtml = '';
             if (data.is_term) {
-                // 按租期账单：分别显示房租周期和水电周期
+                // 按租期账单
                 periodHtml = `
                     <div style="font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:4px;">
                         🏠 房租周期：<strong>${data.rent_period_label || data.period_start + '~' + data.period_end}</strong>
-                    </div>
-                    <div style="font-size:var(--text-sm);color:var(--text-secondary);">
-                        💧 水电周期：<strong>${data.water_period_label || data.water_period_start + '~' + data.water_period_end}</strong>
-                        <span style="font-size:11px;color:var(--text-tertiary);margin-left:8px;">（上期水电）</span>
+                        ${data.is_first_month ? ' <span style="color:#f59e0b;font-size:11px;">（首月，下期收取水电）</span>' : ''}
                     </div>
                 `;
+                if (!data.is_first_month && data.water_period_label) {
+                    periodHtml += `
+                        <div style="font-size:var(--text-sm);color:var(--text-secondary);">
+                            💧 水电周期：<strong>${data.water_period_label}</strong>
+                            <span style="font-size:11px;color:var(--text-tertiary);margin-left:8px;">（上期水电）</span>
+                        </div>
+                    `;
+                } else if (data.is_first_month) {
+                    periodHtml += `
+                        <div style="font-size:var(--text-sm);color:#f59e0b;">
+                            💧 首月水电费 ¥0.00（将在下期账单收取）
+                        </div>
+                    `;
+                }
             } else {
                 // 自然月账单
                 periodHtml = `
@@ -221,14 +233,13 @@ function showBillDetail(billId) {
                 `;
             }
             
-            // 构建水电费显示（按租期时显示周期）
+            // ===== 构建水电费显示（首月显示延后提示） =====
             let electricityDisplay = `¥${data.electricity_amount.toFixed(2)}`;
-            if (data.is_term && data.water_period_label) {
+            if (data.is_term && data.is_first_month) {
+                electricityDisplay += `<span style="font-size:10px;color:#f59e0b;display:block;">延后至下期收取</span>`;
+            } else if (data.is_term && !data.is_first_month && data.water_period_label) {
                 electricityDisplay += `<span style="font-size:10px;color:var(--text-tertiary);display:block;">${data.water_period_label}</span>`;
             }
-            
-            let coldWaterDisplay = `¥${data.cold_water_amount.toFixed(2)}`;
-            let hotWaterDisplay = `¥${data.hot_water_amount.toFixed(2)}`;
             
             let html = `
                 <div style="display:flex;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
@@ -256,7 +267,8 @@ function showBillDetail(billId) {
                         <span class="label">⚡ 电费</span>
                         <span class="value" style="text-align:right;">
                             ¥${data.electricity_amount.toFixed(2)}
-                            ${data.is_term && data.water_period_label ? `<span style="font-size:10px;color:var(--text-tertiary);display:block;">${data.water_period_label}</span>` : ''}
+                            ${data.is_term && data.is_first_month ? `<span style="font-size:10px;color:#f59e0b;display:block;">延后至下期收取</span>` : ''}
+                            ${data.is_term && !data.is_first_month && data.water_period_label ? `<span style="font-size:10px;color:var(--text-tertiary);display:block;">${data.water_period_label}</span>` : ''}
                         </span>
                     </div>
                     <div class="bill-detail-item">
