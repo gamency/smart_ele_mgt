@@ -769,15 +769,50 @@ def api_bill_detail(bill_id):
     payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
     paid = sum(p.amount for p in payments)
     
+    # ===== 判断是否为按租期账单 =====
+    is_term = '~' in bill.bill_month
+    
+    # ===== 计算房租周期和水电周期（仅按租期账单） =====
+    rent_period_label = None
+    water_period_start = None
+    water_period_end = None
+    water_period_label = None
+    
+    if is_term:
+        # 房租周期就是 period_start ~ period_end
+        rent_period_label = f"{bill.period_start.strftime('%m/%d')}~{bill.period_end.strftime('%m/%d')}"
+        
+        # 水电费周期：上一个交租日 ~ 当前交租日前一天
+        tenancy = bill.tenancy
+        if tenancy:
+            collection_day = tenancy.collection_day or tenancy.start_date.day
+            current_collection = bill.period_start
+            # 计算上一个交租日
+            if current_collection.month == 1:
+                prev_collection = datetime(current_collection.year - 1, 12, collection_day).date()
+            else:
+                prev_collection = datetime(current_collection.year, current_collection.month - 1, collection_day).date()
+            water_period_start = prev_collection
+            water_period_end = current_collection - timedelta(days=1)
+            water_period_label = f"{water_period_start.strftime('%m/%d')}~{water_period_end.strftime('%m/%d')}"
+    
     return jsonify({
         'id': bill.id,
         'room_name': bill.room.name,
+        'room_id': bill.room_id,
         'tenant_name': bill.tenancy.tenant_name if bill.tenancy else '',
         'period_start': bill.period_start.strftime('%Y-%m-%d'),
         'period_end': bill.period_end.strftime('%Y-%m-%d'),
         'bill_month': bill.bill_month,
-        # 修复：按租期账单包含 ~ 符号
-        'bill_type': '按租期' if '~' in bill.bill_month else '自然月',
+        'bill_type': '按租期' if is_term else '自然月',
+        'is_term': is_term,
+        # 房租周期标签
+        'rent_period_label': rent_period_label,
+        # 水电费周期
+        'water_period_start': water_period_start.strftime('%Y-%m-%d') if water_period_start else None,
+        'water_period_end': water_period_end.strftime('%Y-%m-%d') if water_period_end else None,
+        'water_period_label': water_period_label,
+        # 费用明细
         'rent_amount': bill.rent_amount,
         'electricity_amount': bill.electricity_amount,
         'cold_water_amount': bill.cold_water_amount,
@@ -789,7 +824,8 @@ def api_bill_detail(bill_id):
         'balance': bill.total_amount - paid,
         'status': bill.status,
         'payments': [{
-            'date': p.payment_date.strftime('%Y-%m-%d'),
+            'id': p.id,
+            'date': p.payment_date.strftime('%Y-%m-%d') if p.payment_date else None,
             'amount': p.amount,
             'method': p.payment_method,
             'note': p.note
@@ -908,7 +944,8 @@ def room_bills(room_id):
         payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
         bill.paid_amount = sum(p.amount for p in payments)
         bill.balance = bill.total_amount - bill.paid_amount
-        if '-' in bill.bill_month and bill.bill_month.count('-') == 2:
+        # ===== 修复：使用 '~' 判断按租期账单 =====
+        if '~' in bill.bill_month:
             bill.bill_type = 'term'
         else:
             bill.bill_type = 'monthly'

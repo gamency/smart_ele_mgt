@@ -160,23 +160,83 @@
 </div>
 
 <script>
-// ===== 显示账单详情 =====
+// ===== 卡片/列表视图切换 =====
+function switchBillView(view) {
+    const cardView = document.getElementById('billCardView');
+    const listView = document.getElementById('billListView');
+    const cardBtn = document.getElementById('billCardViewBtn');
+    const listBtn = document.getElementById('billListViewBtn');
+
+    if (view === 'card') {
+        cardView.style.display = 'block';
+        listView.style.display = 'none';
+        cardBtn.className = 'btn btn-sm btn-secondary view-btn-active';
+        listBtn.className = 'btn btn-sm btn-secondary view-btn-inactive';
+    } else {
+        cardView.style.display = 'none';
+        listView.style.display = 'block';
+        listBtn.className = 'btn btn-sm btn-secondary view-btn-active';
+        cardBtn.className = 'btn btn-sm btn-secondary view-btn-inactive';
+    }
+    localStorage.setItem('billViewMode', view);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const savedView = localStorage.getItem('billViewMode') || 'card';
+    switchBillView(savedView);
+});
+
+// ===== 显示账单详情（增强版：区分房租周期和水电周期） =====
 function showBillDetail(billId) {
     const modal = document.getElementById('billDetailModal');
     const content = document.getElementById('detailContent');
     const title = document.getElementById('detailTitle');
     modal.style.display = 'flex';
     content.innerHTML = '<p style="text-align:center;color:var(--text-tertiary);padding:20px 0;">加载中...</p>';
+    
     fetch('/billing/api/bill/' + billId)
         .then(r => r.json())
         .then(data => {
             title.textContent = '📋 账单详情 - ' + data.room_name;
+            
+            // 构建期间显示
+            let periodHtml = '';
+            if (data.is_term) {
+                // 按租期账单：分别显示房租周期和水电周期
+                periodHtml = `
+                    <div style="font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:4px;">
+                        🏠 房租周期：<strong>${data.rent_period_label || data.period_start + '~' + data.period_end}</strong>
+                    </div>
+                    <div style="font-size:var(--text-sm);color:var(--text-secondary);">
+                        💧 水电周期：<strong>${data.water_period_label || data.water_period_start + '~' + data.water_period_end}</strong>
+                        <span style="font-size:11px;color:var(--text-tertiary);margin-left:8px;">（上期水电）</span>
+                    </div>
+                `;
+            } else {
+                // 自然月账单
+                periodHtml = `
+                    <div style="font-size:var(--text-sm);color:var(--text-secondary);">
+                        期间：<strong>${data.period_start} ~ ${data.period_end}</strong>
+                    </div>
+                `;
+            }
+            
+            // 构建水电费显示（按租期时显示周期）
+            let electricityDisplay = `¥${data.electricity_amount.toFixed(2)}`;
+            if (data.is_term && data.water_period_label) {
+                electricityDisplay += `<span style="font-size:10px;color:var(--text-tertiary);display:block;">${data.water_period_label}</span>`;
+            }
+            
+            let coldWaterDisplay = `¥${data.cold_water_amount.toFixed(2)}`;
+            let hotWaterDisplay = `¥${data.hot_water_amount.toFixed(2)}`;
+            
             let html = `
-                <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+                <div style="display:flex;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
                     <span style="color:var(--text-secondary);">租客：<strong>${data.tenant_name || '—'}</strong></span>
-                    <span style="color:var(--text-secondary);">期间：${data.period_start} ~ ${data.period_end}</span>
+                    <span style="color:var(--text-secondary);">类型：<span class="${data.is_term ? 'badge-type-term' : 'badge-type-monthly'}">${data.bill_type}</span></span>
                 </div>
-                <div style="margin-bottom:12px;font-size:var(--text-sm);color:var(--text-secondary);">
+                ${periodHtml}
+                <div style="margin-bottom:12px;font-size:var(--text-sm);color:var(--text-secondary);margin-top:4px;">
                     状态：
                     ${data.status == 'paid' ? '<span class="badge-status badge-status-paid">✅ 已收</span>' :
                       data.status == 'pending' ? '<span class="badge-status badge-status-pending">⏳ 待收</span>' :
@@ -185,12 +245,36 @@ function showBillDetail(billId) {
                     ${data.days_overdue > 0 ? ` <span style="color:#dc2626;">逾期 ${data.days_overdue} 天</span>` : ''}
                 </div>
                 <div class="bill-detail-grid">
-                    <div class="bill-detail-item"><span class="label">🏠 房租</span><span class="value">¥${data.rent_amount.toFixed(2)}</span></div>
-                    <div class="bill-detail-item"><span class="label">⚡ 电费</span><span class="value">¥${data.electricity_amount.toFixed(2)}</span></div>
-                    <div class="bill-detail-item"><span class="label">💧 冷水费</span><span class="value">¥${data.cold_water_amount.toFixed(2)}</span></div>
-                    <div class="bill-detail-item"><span class="label">💧 热水费</span><span class="value">¥${data.hot_water_amount.toFixed(2)}</span></div>
-                    <div class="bill-detail-item"><span class="label">📋 公共分摊</span><span class="value">¥${data.public_share_amount.toFixed(2)}</span></div>
-                    <div class="bill-detail-item"><span class="label">📝 其他</span><span class="value">¥${data.other_amount.toFixed(2)}</span></div>
+                    <div class="bill-detail-item">
+                        <span class="label">🏠 房租</span>
+                        <span class="value" style="text-align:right;">
+                            ¥${data.rent_amount.toFixed(2)}
+                            ${data.is_term ? `<span style="font-size:10px;color:var(--text-tertiary);display:block;">预收 ${data.rent_period_label || ''}</span>` : ''}
+                        </span>
+                    </div>
+                    <div class="bill-detail-item">
+                        <span class="label">⚡ 电费</span>
+                        <span class="value" style="text-align:right;">
+                            ¥${data.electricity_amount.toFixed(2)}
+                            ${data.is_term && data.water_period_label ? `<span style="font-size:10px;color:var(--text-tertiary);display:block;">${data.water_period_label}</span>` : ''}
+                        </span>
+                    </div>
+                    <div class="bill-detail-item">
+                        <span class="label">💧 冷水费</span>
+                        <span class="value">¥${data.cold_water_amount.toFixed(2)}</span>
+                    </div>
+                    <div class="bill-detail-item">
+                        <span class="label">💧 热水费</span>
+                        <span class="value">¥${data.hot_water_amount.toFixed(2)}</span>
+                    </div>
+                    <div class="bill-detail-item">
+                        <span class="label">📋 公共分摊</span>
+                        <span class="value">¥${data.public_share_amount.toFixed(2)}</span>
+                    </div>
+                    <div class="bill-detail-item">
+                        <span class="label">📝 其他</span>
+                        <span class="value">¥${data.other_amount.toFixed(2)}</span>
+                    </div>
                 </div>
                 <div style="display:flex;justify-content:space-between;padding:10px 14px;background:#f0fdf4;border-radius:var(--radius-sm);margin:8px 0;">
                     <span style="font-weight:600;">合计</span>
@@ -201,39 +285,196 @@ function showBillDetail(billId) {
                     <span style="color:${data.balance > 0 ? '#dc2626' : '#22c55e'};">余额：<strong>¥${data.balance.toFixed(2)}</strong></span>
                 </div>
             `;
+            
+            // 收款记录
             if (data.payments && data.payments.length > 0) {
                 html += `<div class="payment-history"><div style="font-weight:600;font-size:var(--text-sm);margin-bottom:4px;">💰 收款记录</div>
-                    ${data.payments.map(p => `<div class="payment-item"><span>${p.date}</span><span>${p.method || '手动'}</span><span style="font-weight:600;">¥${p.amount.toFixed(2)}</span><span style="color:var(--text-tertiary);font-size:11px;">${p.note || ''}</span></div>`).join('')}
+                    ${data.payments.map(p => `<div class="payment-item"><span>${p.date || '-'}</span><span>${p.method || '手动'}</span><span style="font-weight:600;">¥${p.amount.toFixed(2)}</span><span style="color:var(--text-tertiary);font-size:11px;">${p.note || ''}</span></div>`).join('')}
                 </div>`;
             }
+            
+            // 操作按钮
             if (data.status != 'paid' && data.balance > 0) {
                 html += `<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
                     <button class="btn btn-success" onclick="markPaidFull(${data.id})">✅ 标记已收 ¥${data.balance.toFixed(2)}</button>
                     <button class="btn btn-primary" onclick="partialPay(${data.id})">💰 部分收款</button>
                 </div>`;
             }
+            
             content.innerHTML = html;
         })
-        .catch(err => { content.innerHTML = '<p style="color:red;">加载失败：' + err.message + '</p>'; });
+        .catch(err => { 
+            content.innerHTML = '<p style="color:red;">加载失败：' + err.message + '</p>'; 
+        });
 }
 
-function closeBillDetail() { document.getElementById('billDetailModal').style.display = 'none'; }
+function closeBillDetail() { 
+    document.getElementById('billDetailModal').style.display = 'none'; 
+}
 
 function markPaidFull(billId) {
     if (!confirm('确认标记该账单为已收？')) return;
-    fetch('/billing/api/mark_paid/' + billId, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ amount: 999999 }) })
-        .then(r => r.json()).then(data => { if (data.status === 'ok') { alert('✅ 已标记为已收'); closeBillDetail(); location.reload(); } else { alert('操作失败：' + data.error); } })
+    fetch('/billing/api/mark_paid/' + billId, { 
+        method: 'POST', 
+        headers: {'Content-Type': 'application/json'}, 
+        body: JSON.stringify({ amount: 999999 }) 
+    })
+        .then(r => r.json())
+        .then(data => { 
+            if (data.status === 'ok') { 
+                alert('✅ 已标记为已收'); 
+                closeBillDetail(); 
+                location.reload(); 
+            } else { 
+                alert('操作失败：' + data.error); 
+            } 
+        })
         .catch(err => alert('请求异常：' + err.message));
 }
 
 function partialPay(billId) {
-    const amount = prompt('请输入收款金额：'); if (amount === null) return;
-    const num = parseFloat(amount); if (isNaN(num) || num <= 0) { alert('请输入有效金额'); return; }
-    fetch('/billing/api/mark_paid/' + billId, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ amount: num, method: 'manual', note: '部分收款' }) })
-        .then(r => r.json()).then(data => { if (data.status === 'ok') { alert('✅ 部分收款已记录，状态：' + data.new_status); closeBillDetail(); location.reload(); } else { alert('操作失败：' + data.error); } })
+    const amount = prompt('请输入收款金额：'); 
+    if (amount === null) return;
+    const num = parseFloat(amount); 
+    if (isNaN(num) || num <= 0) { 
+        alert('请输入有效金额'); 
+        return; 
+    }
+    fetch('/billing/api/mark_paid/' + billId, { 
+        method: 'POST', 
+        headers: {'Content-Type': 'application/json'}, 
+        body: JSON.stringify({ amount: num, method: 'manual', note: '部分收款' }) 
+    })
+        .then(r => r.json())
+        .then(data => { 
+            if (data.status === 'ok') { 
+                alert('✅ 部分收款已记录，状态：' + data.new_status); 
+                closeBillDetail(); 
+                location.reload(); 
+            } else { 
+                alert('操作失败：' + data.error); 
+            } 
+        })
         .catch(err => alert('请求异常：' + err.message));
 }
 
-document.getElementById('billDetailModal').addEventListener('click', function(e) { if (e.target === this) closeBillDetail(); });
+// 点击外部关闭弹窗
+document.getElementById('billDetailModal').addEventListener('click', function(e) { 
+    if (e.target === this) closeBillDetail(); 
+});
+
+// ===== 实收弹窗 =====
+let currentQuickBillId = null;
+let currentQuickBalance = 0;
+
+function quickReceive(billId, balance) {
+    if (!billId || balance <= 0) {
+        alert('该账单已结清或无需实收');
+        return;
+    }
+    currentQuickBillId = billId;
+    currentQuickBalance = balance;
+    document.getElementById('qrAmount').value = balance.toFixed(2);
+    document.getElementById('qrBalanceDisplay').textContent = balance.toFixed(2);
+    document.getElementById('qrMethod').value = 'cash';
+    document.getElementById('qrNote').value = '';
+    document.getElementById('quickReceiveModal').style.display = 'flex';
+}
+
+function closeQuickReceive() {
+    document.getElementById('quickReceiveModal').style.display = 'none';
+    currentQuickBillId = null;
+}
+
+function confirmQuickReceive() {
+    const amount = parseFloat(document.getElementById('qrAmount').value);
+    if (isNaN(amount) || amount <= 0) {
+        alert('请输入有效金额');
+        return;
+    }
+    if (amount > currentQuickBalance) {
+        alert('金额不能超过账单余额');
+        return;
+    }
+    
+    const method = document.getElementById('qrMethod').value;
+    const note = document.getElementById('qrNote').value.trim() || '实收登记';
+    
+    fetch('/billing/api/mark_paid/' + currentQuickBillId, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            amount: amount,
+            method: method,
+            note: note
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            alert('✅ 实收记录已保存！');
+            closeQuickReceive();
+            location.reload();
+        } else {
+            alert('操作失败：' + data.error);
+        }
+    })
+    .catch(err => alert('请求异常：' + err.message));
+}
+
+// ===== 实收记录列表 =====
+function showPaymentRecords(startDate, endDate) {
+    const modal = document.getElementById('paymentRecordsModal');
+    const content = document.getElementById('paymentRecordsContent');
+    modal.style.display = 'flex';
+    content.innerHTML = '<p style="text-align:center;color:var(--text-tertiary);padding:20px 0;">加载中...</p>';
+    
+    fetch('/billing/api/payment_records?start=' + startDate + '&end=' + endDate)
+        .then(r => r.json())
+        .then(data => {
+            if (data.length === 0) {
+                content.innerHTML = '<p style="text-align:center;color:var(--text-tertiary);padding:20px 0;">📭 暂无实收记录</p>';
+                return;
+            }
+            let html = `
+                <div style="overflow-x:auto;">
+                    <table class="data-table" style="font-size:var(--text-sm);">
+                        <thead>
+                            <tr><th>日期</th><th>房间</th><th>账单期间</th><th>金额</th><th>方式</th><th>备注</th></tr>
+                        </thead>
+                        <tbody>
+            `;
+            data.forEach(p => {
+                html += `
+                    <tr>
+                        <td>${p.payment_date}</td>
+                        <td><strong>${p.room_name}</strong></td>
+                        <td>${p.bill_month}</td>
+                        <td style="font-weight:600;">¥${p.amount.toFixed(2)}</td>
+                        <td>${p.method || '-'}</td>
+                        <td style="font-size:11px;color:var(--text-tertiary);">${p.note || ''}</td>
+                    </tr>
+                `;
+            });
+            html += '</tbody></table></div>';
+            html += `<div style="margin-top:12px;text-align:right;font-weight:600;color:var(--color-primary);">合计实收：¥${data.reduce((sum, p) => sum + p.amount, 0).toFixed(2)}</div>`;
+            content.innerHTML = html;
+        })
+        .catch(err => {
+            content.innerHTML = '<p style="color:red;">加载失败：' + err.message + '</p>';
+        });
+}
+
+function closePaymentRecords() {
+    document.getElementById('paymentRecordsModal').style.display = 'none';
+}
+
+// 点击外部关闭弹窗
+document.getElementById('quickReceiveModal').addEventListener('click', function(e) {
+    if (e.target === this) closeQuickReceive();
+});
+document.getElementById('paymentRecordsModal').addEventListener('click', function(e) {
+    if (e.target === this) closePaymentRecords();
+});
 </script>
 {% endblock %}
