@@ -772,29 +772,35 @@ def api_bill_detail(bill_id):
     # ===== 判断是否为按租期账单 =====
     is_term = '~' in bill.bill_month
     
-    # ===== 计算房租周期和水电周期（仅按租期账单） =====
+    # ===== 计算用量和单价 =====
+    # 电费：用电量 = 电费 / 电价
+    room = bill.room
+    price_per_kwh = room.price_per_kwh or 1.0
+    electricity_usage = round(bill.electricity_amount / price_per_kwh, 2) if price_per_kwh > 0 else 0
+    
+    # 水费：从配置获取单价
+    from utils.config_utils import get_cold_water_price, get_hot_water_price
+    cold_price = get_cold_water_price()
+    hot_price = get_hot_water_price()
+    cold_usage = round(bill.cold_water_amount / cold_price, 2) if cold_price > 0 else 0
+    hot_usage = round(bill.hot_water_amount / hot_price, 2) if hot_price > 0 else 0
+    
+    # ===== 房租周期和水电周期 =====
     rent_period_label = None
     water_period_start = None
     water_period_end = None
     water_period_label = None
     is_first_month = False
-    first_month_hint = None  # 首月提示文字
     
     if is_term:
-        # 房租周期就是 period_start ~ period_end
         rent_period_label = f"{bill.period_start.strftime('%m/%d')}~{bill.period_end.strftime('%m/%d')}"
-        
         tenancy = bill.tenancy
         if tenancy:
-            # ===== 判断是否为首月账单 =====
             if bill.period_start == tenancy.start_date:
                 is_first_month = True
-                first_month_hint = "首月水电费延后至下期收取"
             else:
-                # 后续账单：计算水电周期（上期交租日 ~ 本期交租日前一天）
                 collection_day = tenancy.collection_day or tenancy.start_date.day
                 current_collection = bill.period_start
-                # 计算上一个交租日
                 if current_collection.month == 1:
                     prev_collection = datetime(current_collection.year - 1, 12, collection_day).date()
                 else:
@@ -814,18 +820,21 @@ def api_bill_detail(bill_id):
         'bill_type': '按租期' if is_term else '自然月',
         'is_term': is_term,
         'is_first_month': is_first_month,
-        'first_month_hint': first_month_hint,
-        # 房租周期标签
         'rent_period_label': rent_period_label,
-        # 水电费周期（首月为 None）
         'water_period_start': water_period_start.strftime('%Y-%m-%d') if water_period_start else None,
         'water_period_end': water_period_end.strftime('%Y-%m-%d') if water_period_end else None,
         'water_period_label': water_period_label,
-        # 费用明细
+        # ===== 费用明细（含用量和单价） =====
         'rent_amount': bill.rent_amount,
         'electricity_amount': bill.electricity_amount,
+        'electricity_usage': electricity_usage,
+        'electricity_price': price_per_kwh,
         'cold_water_amount': bill.cold_water_amount,
+        'cold_water_usage': cold_usage,
+        'cold_water_price': cold_price,
         'hot_water_amount': bill.hot_water_amount,
+        'hot_water_usage': hot_usage,
+        'hot_water_price': hot_price,
         'public_share_amount': bill.public_share_amount,
         'other_amount': bill.other_amount,
         'total_amount': bill.total_amount,
@@ -849,6 +858,48 @@ def api_bill_detail(bill_id):
 def api_mark_paid(bill_id):
     bill = RentBill.query.get_or_404(bill_id)
     data = request.get_json()
+    action = data.get('action', 'add')  # 'add' 或 'undo'
+    
+    if action == 'undo':
+        # ===== 撤销最后一条收款记录 =====
+        payments = PaymentRecord.query.filter_by(bill_id=bill.id).order_by(
+            PaymentRecord.id.desc()
+        ).all()
+        
+        if not payments:
+            return jsonify({'error': '没有可撤销的收款记录'}), 400
+        
+        last_payment = payments[0]
+        payment_id = last_payment.id
+        amount = last_payment.amount
+        
+        # 删除记录
+        db.session.delete(last_payment)
+        
+        # 重新计算账单状态
+        remaining_payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
+        total_paid = sum(p.amount for p in remaining_payments)
+        
+        if total_paid == 0:
+            bill.status = 'pending'
+        elif total_paid >= bill.total_amount:
+            bill.status = 'paid'
+        else:
+            bill.status = 'partial'
+        bill.updated_at = datetime.now()
+        db.session.commit()
+        
+        return jsonify({
+            'status': 'ok',
+            'action': 'undo',
+            'deleted_payment_id': payment_id,
+            'deleted_amount': amount,
+            'new_status': bill.status,
+            'new_paid_amount': total_paid,
+            'message': f'已撤销收款 ¥{amount:.2f}，记录ID: {payment_id}'
+        })
+    
+    # ===== 原有添加收款逻辑 =====
     amount = data.get('amount')
     if amount is None or amount <= 0:
         return jsonify({'error': '无效金额'}), 400
@@ -882,7 +933,14 @@ def api_mark_paid(bill_id):
     bill.updated_at = datetime.now()
     db.session.commit()
     
-    return jsonify({'status': 'ok', 'new_status': bill.status})
+    return jsonify({
+        'status': 'ok',
+        'action': 'add',
+        'payment_id': payment.id,
+        'new_status': bill.status,
+        'new_paid_amount': new_paid,
+        'message': f'✅ 已记录收款 ¥{amount:.2f}'
+    })
 
 
 # ========== 兼容旧路由 ==========
@@ -1159,3 +1217,53 @@ def api_payment_records():
 #         )
 #         db.session.add(bill)
 #         return bill
+
+# ========== API：重新生成单个房间的账单 ==========
+@bp.route('/api/regenerate_room/<int:room_id>', methods=['POST'])
+def api_regenerate_room(room_id):
+    """重新生成指定房间的账单（按当前水费模式）"""
+    from utils.billing import generate_bills_for_month
+    from models import TenancyRecord, RentBill, PaymentRecord, db
+    from datetime import datetime
+
+    room = Room.query.get_or_404(room_id)
+    tenancy = TenancyRecord.query.filter_by(room_id=room_id, status='active').first()
+
+    if not tenancy:
+        return jsonify({'error': '该房间没有活跃租约'}), 400
+
+    # 删除该房间的所有账单（但保留有付款记录的账单，避免数据丢失）
+    bills = RentBill.query.filter_by(room_id=room_id).all()
+    deleted_count = 0
+    for bill in bills:
+        # 检查是否有付款记录
+        payments = PaymentRecord.query.filter_by(bill_id=bill.id).first()
+        if payments:
+            # 有付款记录，保留不删除
+            continue
+        db.session.delete(bill)
+        deleted_count += 1
+    db.session.commit()
+
+    # 重新生成账单（从租约开始到当前月份）
+    today = datetime.now().date()
+    current = tenancy.start_date.replace(day=1)
+    end_month = today.replace(day=1)
+    generated = 0
+
+    while current <= end_month:
+        new_count, updated_count = generate_bills_for_month(
+            current.year, current.month, force_update=False
+        )
+        generated += new_count
+        if current.month == 12:
+            current = datetime(current.year + 1, 1, 1).date()
+        else:
+            current = datetime(current.year, current.month + 1, 1).date()
+
+    return jsonify({
+        'status': 'ok',
+        'message': f'已删除 {deleted_count} 笔旧账单（有付款记录的保留），重新生成 {generated} 笔新账单',
+        'deleted': deleted_count,
+        'generated': generated
+    })

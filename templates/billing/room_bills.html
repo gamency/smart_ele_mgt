@@ -44,6 +44,58 @@
         font-size: var(--text-sm);
     }
     .payment-history .payment-item:last-child { border-bottom: none; }
+    
+    /* ===== 新增：水费模式切换样式 ===== */
+    .water-mode-selector {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--color-gray-50);
+        padding: 4px 10px 4px 14px;
+        border-radius: 20px;
+        border: 1px solid var(--border-light);
+        font-size: 13px;
+    }
+    .water-mode-selector select {
+        padding: 2px 4px;
+        border: none;
+        background: transparent;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        outline: none;
+        border-radius: 4px;
+    }
+    .water-mode-selector select:hover {
+        background: rgba(0,0,0,0.04);
+    }
+    .water-mode-selector select:focus {
+        background: rgba(0,0,0,0.04);
+    }
+    .water-mode-selector .mode-badge {
+        font-size: 10px;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-weight: 500;
+    }
+    .mode-badge-unified {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+    .mode-badge-separate {
+        background: #fef3c7;
+        color: #92400e;
+    }
+    .mode-badge-default {
+        background: #f3f4f6;
+        color: #6b7280;
+    }
+    .water-mode-status {
+        font-size: 11px;
+        color: #16a34a;
+        display: none;
+        margin-left: 2px;
+    }
 </style>
 {% endblock %}
 
@@ -52,6 +104,33 @@
     <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
         <h1 style="margin:0;">📋 {{ room.name }} - 账单历史</h1>
         <span style="font-size:14px;color:var(--text-secondary);">{{ display_floor(room.floor) }} · {{ room.room_type }}</span>
+        
+        <!-- ===== 新增：水费模式切换 ===== -->
+        <div class="water-mode-selector">
+            <span style="font-size:14px;">💧</span>
+            <select id="roomWaterMode" data-room-id="{{ room.id }}" onchange="changeRoomWaterMode(this)">
+                <option value="default" {% if room.water_mode == 'default' or not room.water_mode %}selected{% endif %}>
+                    🌐 跟随全局
+                </option>
+                <option value="unified" {% if room.water_mode == 'unified' %}selected{% endif %}>
+                    🔗 统一冷水价
+                </option>
+                <option value="separate" {% if room.water_mode == 'separate' %}selected{% endif %}>
+                    🔀 冷热水分开
+                </option>
+            </select>
+            <span class="mode-badge 
+                {% if room.water_mode == 'unified' %}mode-badge-unified
+                {% elif room.water_mode == 'separate' %}mode-badge-separate
+                {% else %}mode-badge-default{% endif %}"
+                id="waterModeBadge">
+                {% if room.water_mode == 'unified' %}🔗 统一
+                {% elif room.water_mode == 'separate' %}🔀 分开
+                {% else %}🌐 全局{% endif %}
+            </span>
+            <span class="water-mode-status" id="waterModeStatus">✅</span>
+        </div>
+        
         {% if start_date and end_date %}
         <span style="font-size:13px;color:var(--text-tertiary);background:var(--color-gray-50);padding:2px 12px;border-radius:12px;">
             {{ start_date.strftime('%Y-%m-%d') }} ~ {{ end_date.strftime('%Y-%m-%d') }}
@@ -160,7 +239,90 @@
 </div>
 
 <script>
-// ===== 卡片/列表视图切换 =====
+// ============================================
+// 1. 水费模式切换（新增）
+// ============================================
+function changeRoomWaterMode(selectEl) {
+    const roomId = selectEl.dataset.roomId;
+    const mode = selectEl.value;
+    const statusEl = document.getElementById('waterModeStatus');
+    const badgeEl = document.getElementById('waterModeBadge');
+    
+    // 更新徽章
+    const badgeMap = {
+        'unified': '🔗 统一',
+        'separate': '🔀 分开',
+        'default': '🌐 全局'
+    };
+    const badgeClassMap = {
+        'unified': 'mode-badge-unified',
+        'separate': 'mode-badge-separate',
+        'default': 'mode-badge-default'
+    };
+    badgeEl.textContent = badgeMap[mode] || '🌐 全局';
+    badgeEl.className = 'mode-badge ' + (badgeClassMap[mode] || 'mode-badge-default');
+    
+    statusEl.style.display = 'inline';
+    statusEl.textContent = '⏳';
+    
+    fetch('/api/config/room_water_mode/' + roomId, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ mode: mode })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            statusEl.textContent = '✅';
+            setTimeout(() => { statusEl.style.display = 'none'; }, 2000);
+            
+            // 询问是否重新生成账单
+            const modeName = mode === 'unified' ? '统一冷水价' : mode === 'separate' ? '冷热水分开' : '跟随全局';
+            if (confirm('✅ 水费模式已更新为：' + modeName + '\n\n是否立即重新生成该房间的账单？')) {
+                regenerateRoomBills(roomId);
+            }
+        } else {
+            statusEl.textContent = '❌';
+            alert('保存失败：' + data.error);
+            setTimeout(() => { statusEl.style.display = 'none'; }, 2000);
+        }
+    })
+    .catch(err => {
+        statusEl.textContent = '❌';
+        alert('请求异常：' + err.message);
+        setTimeout(() => { statusEl.style.display = 'none'; }, 2000);
+    });
+}
+
+// ============================================
+// 2. 重新生成该房间账单（新增）
+// ============================================
+function regenerateRoomBills(roomId) {
+    fetch('/billing/api/regenerate_room/' + roomId, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            alert('✅ ' + data.message);
+            location.reload();
+        } else {
+            alert('重新生成失败：' + data.error);
+        }
+    })
+    .catch(err => {
+        alert('请求异常：' + err.message);
+    });
+}
+
+// ============================================
+// 3. 卡片/列表视图切换（原有）
+// ============================================
 function switchBillView(view) {
     const cardView = document.getElementById('billCardView');
     const listView = document.getElementById('billListView');
@@ -186,8 +348,9 @@ document.addEventListener('DOMContentLoaded', function() {
     switchBillView(savedView);
 });
 
-// ===== 显示账单详情（增强版：区分房租周期和水电周期） =====
-// ===== 显示账单详情（按租期：首月水电延后收取） =====
+// ============================================
+// 4. 显示账单详情（原有，增强版）
+// ============================================
 function showBillDetail(billId) {
     const modal = document.getElementById('billDetailModal');
     const content = document.getElementById('detailContent');
@@ -375,7 +538,9 @@ document.getElementById('billDetailModal').addEventListener('click', function(e)
     if (e.target === this) closeBillDetail(); 
 });
 
-// ===== 实收弹窗 =====
+// ============================================
+// 5. 实收弹窗（原有）
+// ============================================
 let currentQuickBillId = null;
 let currentQuickBalance = 0;
 
@@ -434,7 +599,9 @@ function confirmQuickReceive() {
     .catch(err => alert('请求异常：' + err.message));
 }
 
-// ===== 实收记录列表 =====
+// ============================================
+// 6. 实收记录列表（原有）
+// ============================================
 function showPaymentRecords(startDate, endDate) {
     const modal = document.getElementById('paymentRecordsModal');
     const content = document.getElementById('paymentRecordsContent');

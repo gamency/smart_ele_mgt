@@ -23,6 +23,8 @@ class Room(db.Model):
     cost_owner = db.Column(db.String(20), default='tenant')  # tenant / landlord / public
     meter_type = db.Column(db.String(20), default='mechanical')
 
+    water_mode = db.Column(db.String(20), default='default')  
+
     readings = db.relationship('MeterReading', backref='room', lazy=True, cascade='all, delete-orphan')
     daily_stats = db.relationship('DailyStat', backref='room', lazy=True, cascade='all, delete-orphan')
     changes = db.relationship('MeterChange', backref='room', lazy=True, cascade='all, delete-orphan')

@@ -2,7 +2,7 @@
 from models import db, Room, TenancyRecord, RentBill, MeterReading, PublicExpense
 from datetime import datetime, timedelta
 import calendar
-from utils.config_utils import get_cold_water_price, get_hot_water_price
+from utils.config_utils import get_cold_water_price, get_hot_water_price, get_effective_water_prices
 
 
 def add_months(date, months):
@@ -120,8 +120,6 @@ def cleanup_old_bills(tenancy):
     return len(old_bills)
 
 
-# utils/billing.py
-
 def get_fixed_day_period(tenancy, ref_date=None):
     """
     按固定交租日计算账单周期（包含结束日当天）
@@ -190,6 +188,7 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
     1. 首月（period_start == tenancy.start_date）：只收租金，不收水电
     2. 后续周期：预收下月房租 + 上期水电费
     3. 去重基于 (room_id, period_start, period_end) 精确匹配
+    4. 水费价格支持房间独立模式（统一冷水价 / 冷热水分开）
     """
     if tenancy.billing_mode == 'term':
         if ref_date is None:
@@ -243,8 +242,9 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
             hot_water_usage = get_room_hot_water(tenancy.room.id, water_start, water_end)
             
             electricity_price = tenancy.room.price_per_kwh or 1.0
-            cold_price = get_cold_water_price()
-            hot_price = get_hot_water_price()
+            
+            # ===== 修改：使用房间有效水价（支持独立模式） =====
+            cold_price, hot_price, water_mode = get_effective_water_prices(tenancy.room)
             
             electricity_amount = round(electricity_usage * electricity_price, 2)
             cold_water_amount = round(cold_water_usage * cold_price, 2)
@@ -254,6 +254,10 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
             # 房租备注：预收下月
             next_collection = get_next_collection_date(tenancy, period_start)
             rent_note = f"预收 {period_start.strftime('%m/%d')}~{next_collection.strftime('%m/%d')}"
+            
+            # 如果启用统一水价且热水用量>0，在备注中标注
+            if water_mode == 'unified' and hot_water_usage > 0:
+                rent_note = f"{rent_note} (统一冷水价)"
             
             total_amount = round(rent_amount + electricity_amount + cold_water_amount + 
                                 hot_water_amount + public_share_amount, 2)
@@ -294,7 +298,7 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
             return bill
     
     else:
-        # ===== 自然月模式（原有逻辑不变） =====
+        # ===== 自然月模式 =====
         if not year or not month:
             today = datetime.now().date()
             year = today.year
@@ -332,8 +336,9 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
         hot_water_usage = get_room_hot_water(room.id, start_date, end_date)
         
         electricity_price = room.price_per_kwh or 1.0
-        cold_price = get_cold_water_price()
-        hot_price = get_hot_water_price()
+        
+        # ===== 修改：使用房间有效水价（支持独立模式） =====
+        cold_price, hot_price, water_mode = get_effective_water_prices(room)
         
         electricity_amount = round(electricity_usage * electricity_price, 2)
         cold_water_amount = round(cold_water_usage * cold_price, 2)
@@ -500,7 +505,6 @@ def generate_bills_for_month(year=None, month=None, force_update=False):
     db.session.commit()
     return new_count, updated_count
 
-# utils/billing.py
 
 def generate_initial_bill(tenancy, start_date):
     """生成首月账单（仅含租金，不含水电）"""
@@ -550,7 +554,7 @@ def generate_initial_bill(tenancy, start_date):
         public_share_amount=0,
         other_amount=0,
         total_amount=rent_amount,
-        status='pending',  # 虽然已收但保留待确认
+        status='pending',
         rent_note=f'首月租金 ({period_start.strftime("%m/%d")}~{period_end.strftime("%m/%d")})'
     )
     db.session.add(bill)
