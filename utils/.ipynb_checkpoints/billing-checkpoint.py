@@ -246,7 +246,8 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
                 water_start = datetime(period_start.year - 1, 12, collection_day).date()
             else:
                 water_start = datetime(period_start.year, period_start.month - 1, collection_day).date()
-            water_end = period_start - timedelta(days=1)
+            # water_end = period_start - timedelta(days=1)
+            water_end = period_start
             
             electricity_usage = get_room_electricity(tenancy.room.id, water_start, water_end)
             cold_water_usage = get_room_cold_water(tenancy.room.id, water_start, water_end)

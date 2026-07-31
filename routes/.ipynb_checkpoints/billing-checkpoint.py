@@ -806,7 +806,8 @@ def api_bill_detail(bill_id):
                 else:
                     prev_collection = datetime(current_collection.year, current_collection.month - 1, collection_day).date()
                 water_period_start = prev_collection
-                water_period_end = current_collection - timedelta(days=1)
+                # water_period_end = current_collection - timedelta(days=1)
+                water_period_end = current_collection
                 water_period_label = f"{water_period_start.strftime('%m/%d')}~{water_period_end.strftime('%m/%d')}"
     
     return jsonify({
