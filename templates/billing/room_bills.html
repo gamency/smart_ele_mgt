@@ -462,11 +462,29 @@ function showBillDetail(billId) {
             `;
             
             // 收款记录
-            if (data.payments && data.payments.length > 0) {
-                html += `<div class="payment-history"><div style="font-weight:600;font-size:var(--text-sm);margin-bottom:4px;">💰 收款记录</div>
-                    ${data.payments.map(p => `<div class="payment-item"><span>${p.date || '-'}</span><span>${p.method || '手动'}</span><span style="font-weight:600;">¥${p.amount.toFixed(2)}</span><span style="color:var(--text-tertiary);font-size:11px;">${p.note || ''}</span></div>`).join('')}
-                </div>`;
-            }
+// ===== 收款记录 + 撤销按钮 =====
+if (data.payments && data.payments.length > 0) {
+    const lastPayment = data.payments[data.payments.length - 1];
+    html += `
+        <div class="payment-history">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <div style="font-weight:600;font-size:var(--text-sm);">💰 收款记录</div>
+                <button class="btn btn-sm btn-danger" onclick="event.stopPropagation();undoLastPayment(${data.id}, ${lastPayment.id}, ${lastPayment.amount})" 
+                        style="padding:2px 12px;font-size:11px;border:none;border-radius:4px;cursor:pointer;background:#fee2e2;color:#dc2626;">
+                    ↩️ 撤销最后一笔
+                </button>
+            </div>
+            ${data.payments.map(p => `
+                <div class="payment-item">
+                    <span>${p.date || '-'}</span>
+                    <span>${p.method || '手动'}</span>
+                    <span style="font-weight:600;">¥${p.amount.toFixed(2)}</span>
+                    <span style="color:var(--text-tertiary);font-size:11px;">${p.note || ''}</span>
+                </div>
+            `).join('')}
+        </div>
+    `;
+}
             
             // 操作按钮
             if (data.status != 'paid' && data.balance > 0) {
@@ -655,5 +673,38 @@ document.getElementById('quickReceiveModal').addEventListener('click', function(
 document.getElementById('paymentRecordsModal').addEventListener('click', function(e) {
     if (e.target === this) closePaymentRecords();
 });
+
+// ============================================
+// 撤销最后一笔收款
+// ============================================
+function undoLastPayment(billId, paymentId, amount) {
+    if (!confirm(`⚠️ 确认撤销最后一笔收款？\n\n将删除收款记录 ID: ${paymentId}\n金额: ¥${amount.toFixed(2)}\n\n此操作不可恢复，确认继续？`)) {
+        return;
+    }
+    
+    fetch('/billing/api/mark_paid/' + billId, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            action: 'undo'
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            alert('✅ ' + data.message);
+            // 关闭弹窗并刷新页面
+            closeBillDetail();
+            location.reload();
+        } else {
+            alert('操作失败：' + data.error);
+        }
+    })
+    .catch(err => {
+        alert('请求异常：' + err.message);
+    });
+}
 </script>
 {% endblock %}

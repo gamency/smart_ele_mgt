@@ -854,93 +854,93 @@ def api_bill_detail(bill_id):
 
 # ========== API：标记已收 ==========
 
-@bp.route('/api/mark_paid/<int:bill_id>', methods=['POST'])
-def api_mark_paid(bill_id):
-    bill = RentBill.query.get_or_404(bill_id)
-    data = request.get_json()
-    action = data.get('action', 'add')  # 'add' 或 'undo'
+# @bp.route('/api/mark_paid/<int:bill_id>', methods=['POST'])
+# def api_mark_paid(bill_id):
+#     bill = RentBill.query.get_or_404(bill_id)
+#     data = request.get_json()
+#     action = data.get('action', 'add')  # 'add' 或 'undo'
     
-    if action == 'undo':
-        # ===== 撤销最后一条收款记录 =====
-        payments = PaymentRecord.query.filter_by(bill_id=bill.id).order_by(
-            PaymentRecord.id.desc()
-        ).all()
+#     if action == 'undo':
+#         # ===== 撤销最后一条收款记录 =====
+#         payments = PaymentRecord.query.filter_by(bill_id=bill.id).order_by(
+#             PaymentRecord.id.desc()
+#         ).all()
         
-        if not payments:
-            return jsonify({'error': '没有可撤销的收款记录'}), 400
+#         if not payments:
+#             return jsonify({'error': '没有可撤销的收款记录'}), 400
         
-        last_payment = payments[0]
-        payment_id = last_payment.id
-        amount = last_payment.amount
+#         last_payment = payments[0]
+#         payment_id = last_payment.id
+#         amount = last_payment.amount
         
-        # 删除记录
-        db.session.delete(last_payment)
+#         # 删除记录
+#         db.session.delete(last_payment)
         
-        # 重新计算账单状态
-        remaining_payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
-        total_paid = sum(p.amount for p in remaining_payments)
+#         # 重新计算账单状态
+#         remaining_payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
+#         total_paid = sum(p.amount for p in remaining_payments)
         
-        if total_paid == 0:
-            bill.status = 'pending'
-        elif total_paid >= bill.total_amount:
-            bill.status = 'paid'
-        else:
-            bill.status = 'partial'
-        bill.updated_at = datetime.now()
-        db.session.commit()
+#         if total_paid == 0:
+#             bill.status = 'pending'
+#         elif total_paid >= bill.total_amount:
+#             bill.status = 'paid'
+#         else:
+#             bill.status = 'partial'
+#         bill.updated_at = datetime.now()
+#         db.session.commit()
         
-        return jsonify({
-            'status': 'ok',
-            'action': 'undo',
-            'deleted_payment_id': payment_id,
-            'deleted_amount': amount,
-            'new_status': bill.status,
-            'new_paid_amount': total_paid,
-            'message': f'已撤销收款 ¥{amount:.2f}，记录ID: {payment_id}'
-        })
+#         return jsonify({
+#             'status': 'ok',
+#             'action': 'undo',
+#             'deleted_payment_id': payment_id,
+#             'deleted_amount': amount,
+#             'new_status': bill.status,
+#             'new_paid_amount': total_paid,
+#             'message': f'已撤销收款 ¥{amount:.2f}，记录ID: {payment_id}'
+#         })
     
-    # ===== 原有添加收款逻辑 =====
-    amount = data.get('amount')
-    if amount is None or amount <= 0:
-        return jsonify({'error': '无效金额'}), 400
+#     # ===== 原有添加收款逻辑 =====
+#     amount = data.get('amount')
+#     if amount is None or amount <= 0:
+#         return jsonify({'error': '无效金额'}), 400
     
-    payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
-    paid = sum(p.amount for p in payments)
-    balance = bill.total_amount - paid
+#     payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
+#     paid = sum(p.amount for p in payments)
+#     balance = bill.total_amount - paid
     
-    if amount >= 999999:
-        amount = balance
+#     if amount >= 999999:
+#         amount = balance
     
-    if amount > balance:
-        return jsonify({'error': '金额超过余额'}), 400
+#     if amount > balance:
+#         return jsonify({'error': '金额超过余额'}), 400
     
-    payment = PaymentRecord(
-        room_id=bill.room_id,
-        bill_id=bill.id,
-        tenancy_id=bill.tenancy_id,
-        amount=amount,
-        payment_date=datetime.now().date(),
-        payment_method=data.get('method', 'manual'),
-        note=data.get('note', '')
-    )
-    db.session.add(payment)
+#     payment = PaymentRecord(
+#         room_id=bill.room_id,
+#         bill_id=bill.id,
+#         tenancy_id=bill.tenancy_id,
+#         amount=amount,
+#         payment_date=datetime.now().date(),
+#         payment_method=data.get('method', 'manual'),
+#         note=data.get('note', '')
+#     )
+#     db.session.add(payment)
     
-    new_paid = paid + amount
-    if new_paid >= bill.total_amount:
-        bill.status = 'paid'
-    else:
-        bill.status = 'partial'
-    bill.updated_at = datetime.now()
-    db.session.commit()
+#     new_paid = paid + amount
+#     if new_paid >= bill.total_amount:
+#         bill.status = 'paid'
+#     else:
+#         bill.status = 'partial'
+#     bill.updated_at = datetime.now()
+#     db.session.commit()
     
-    return jsonify({
-        'status': 'ok',
-        'action': 'add',
-        'payment_id': payment.id,
-        'new_status': bill.status,
-        'new_paid_amount': new_paid,
-        'message': f'✅ 已记录收款 ¥{amount:.2f}'
-    })
+#     return jsonify({
+#         'status': 'ok',
+#         'action': 'add',
+#         'payment_id': payment.id,
+#         'new_status': bill.status,
+#         'new_paid_amount': new_paid,
+#         'message': f'✅ 已记录收款 ¥{amount:.2f}'
+#     })
 
 
 # ========== 兼容旧路由 ==========
@@ -1219,9 +1219,115 @@ def api_payment_records():
 #         return bill
 
 # ========== API：重新生成单个房间的账单 ==========
+@bp.route('/api/mark_paid/<int:bill_id>', methods=['POST'])
+def api_mark_paid(bill_id):
+    """
+    收款或撤销收款
+    - action='add': 添加收款记录（默认）
+    - action='undo': 撤销最后一笔收款记录
+    """
+    bill = RentBill.query.get_or_404(bill_id)
+    data = request.get_json()
+    
+    if data is None:
+        return jsonify({'error': '请求体必须是 JSON'}), 400
+    
+    action = data.get('action', 'add')
+    
+    # =========================================================
+    # 1. 撤销最后一笔收款
+    # =========================================================
+    if action == 'undo':
+        # 获取该账单的所有付款记录（按时间倒序）
+        payments = PaymentRecord.query.filter_by(bill_id=bill.id).order_by(
+            PaymentRecord.created_at.desc()
+        ).all()
+        
+        if not payments:
+            return jsonify({'error': '没有可撤销的收款记录'}), 400
+        
+        last_payment = payments[0]
+        payment_id = last_payment.id
+        amount = last_payment.amount
+        payment_date = last_payment.payment_date.strftime('%Y-%m-%d') if last_payment.payment_date else None
+        
+        # 删除记录
+        db.session.delete(last_payment)
+        
+        # 重新计算账单状态
+        remaining_payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
+        total_paid = sum(p.amount for p in remaining_payments)
+        
+        if total_paid == 0:
+            bill.status = 'pending'
+        elif total_paid >= bill.total_amount:
+            bill.status = 'paid'
+        else:
+            bill.status = 'partial'
+        bill.updated_at = datetime.now()
+        db.session.commit()
+        
+        return jsonify({
+            'status': 'ok',
+            'action': 'undo',
+            'deleted_payment_id': payment_id,
+            'deleted_amount': amount,
+            'deleted_date': payment_date,
+            'new_status': bill.status,
+            'new_paid_amount': round(total_paid, 2),
+            'message': f'已撤销收款 ¥{amount:.2f}（记录ID: {payment_id}）'
+        })
+    
+    # =========================================================
+    # 2. 添加收款（原有逻辑）
+    # =========================================================
+    amount = data.get('amount')
+    if amount is None or amount <= 0:
+        return jsonify({'error': '无效金额'}), 400
+    
+    payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
+    paid = sum(p.amount for p in payments)
+    balance = bill.total_amount - paid
+    
+    if amount >= 999999:
+        amount = balance
+    
+    if amount > balance:
+        return jsonify({'error': f'金额超过余额（余额: ¥{balance:.2f}）'}), 400
+    
+    payment = PaymentRecord(
+        room_id=bill.room_id,
+        bill_id=bill.id,
+        tenancy_id=bill.tenancy_id,
+        amount=amount,
+        payment_date=datetime.now().date(),
+        payment_method=data.get('method', 'manual'),
+        note=data.get('note', '')
+    )
+    db.session.add(payment)
+    
+    new_paid = paid + amount
+    if new_paid >= bill.total_amount:
+        bill.status = 'paid'
+    else:
+        bill.status = 'partial'
+    bill.updated_at = datetime.now()
+    db.session.commit()
+    
+    return jsonify({
+        'status': 'ok',
+        'action': 'add',
+        'payment_id': payment.id,
+        'new_status': bill.status,
+        'new_paid_amount': round(new_paid, 2),
+        'message': f'✅ 已记录收款 ¥{amount:.2f}'
+    })
+
+
+# ========== API：重新生成单个房间的账单 ==========
 @bp.route('/api/regenerate_room/<int:room_id>', methods=['POST'])
 def api_regenerate_room(room_id):
-    """重新生成指定房间的账单（只影响当前及未来月份，不修改过往账单）"""
+    """重新生成指定房间的账单（只影响当前及未来月份）"""
     from utils.billing import generate_bills_for_month
     from datetime import datetime
     import time
@@ -1235,7 +1341,7 @@ def api_regenerate_room(room_id):
     today = datetime.now().date()
     current_month = today.replace(day=1)
 
-    # ===== 1. 只删除当前月份及未来的账单（保留过往月份的账单） =====
+    # ===== 1. 只删除当前月份及未来的账单 =====
     bills_to_delete = RentBill.query.filter(
         RentBill.room_id == room_id,
         RentBill.period_start >= current_month
@@ -1243,22 +1349,19 @@ def api_regenerate_room(room_id):
     
     deleted_count = 0
     for bill in bills_to_delete:
-        # 检查是否有付款记录（已收款的不能删除）
         payments = PaymentRecord.query.filter_by(bill_id=bill.id).first()
         if payments:
-            # 有付款记录，保留不删除（但提示用户）
             continue
         db.session.delete(bill)
         deleted_count += 1
     
-    # 先提交删除操作，释放锁
     db.session.commit()
-    time.sleep(0.1)  # 给 SQLite 一点时间释放锁
+    time.sleep(0.1)
 
-    # ===== 2. 从当前月份开始重新生成账单 =====
+    # ===== 2. 重新生成账单 =====
     generated = 0
     current = current_month
-    end_month = datetime(today.year + 1, today.month, 1).date()  # 生成到未来12个月
+    end_month = datetime(today.year + 1, today.month, 1).date()
 
     while current <= end_month:
         try:
@@ -1267,7 +1370,6 @@ def api_regenerate_room(room_id):
             )
             generated += new_count
         except Exception as e:
-            # 如果某个月份生成失败，继续下一个
             print(f"生成 {current.year}-{current.month} 失败: {e}")
         
         if current.month == 12:
