@@ -95,6 +95,7 @@ def get_room_water_mode(room):
     # 使用全局设置
     return get_water_global_mode()
 
+# utils/config_utils.py - 必须有这个函数
 def get_effective_water_prices(room):
     """
     获取房间实际使用的水费价格
@@ -102,11 +103,17 @@ def get_effective_water_prices(room):
     """
     cold_price = get_cold_water_price()
     hot_price = get_hot_water_price()
-    mode = get_room_water_mode(room)
     
+    # 如果房间有独立设置且不是 default
+    if room and room.water_mode and room.water_mode != 'default':
+        if room.water_mode == 'unified':
+            return cold_price, cold_price, 'unified'
+        else:
+            return cold_price, hot_price, 'separate'
+    
+    # 使用全局设置
+    mode = get_water_global_mode()
     if mode == 'unified':
-        # 统一模式：热水 = 冷水价格
-        return cold_price, cold_price, mode
+        return cold_price, cold_price, 'unified'
     else:
-        # 分开模式：使用各自价格
-        return cold_price, hot_price, mode
+        return cold_price, hot_price, 'separate'

@@ -1221,10 +1221,10 @@ def api_payment_records():
 # ========== API：重新生成单个房间的账单 ==========
 @bp.route('/api/regenerate_room/<int:room_id>', methods=['POST'])
 def api_regenerate_room(room_id):
-    """重新生成指定房间的账单（按当前水费模式）"""
+    """重新生成指定房间的账单（只影响当前及未来月份，不修改过往账单）"""
     from utils.billing import generate_bills_for_month
-    from models import TenancyRecord, RentBill, PaymentRecord, db
     from datetime import datetime
+    import time
 
     room = Room.query.get_or_404(room_id)
     tenancy = TenancyRecord.query.filter_by(room_id=room_id, status='active').first()
@@ -1232,30 +1232,44 @@ def api_regenerate_room(room_id):
     if not tenancy:
         return jsonify({'error': '该房间没有活跃租约'}), 400
 
-    # 删除该房间的所有账单（但保留有付款记录的账单，避免数据丢失）
-    bills = RentBill.query.filter_by(room_id=room_id).all()
+    today = datetime.now().date()
+    current_month = today.replace(day=1)
+
+    # ===== 1. 只删除当前月份及未来的账单（保留过往月份的账单） =====
+    bills_to_delete = RentBill.query.filter(
+        RentBill.room_id == room_id,
+        RentBill.period_start >= current_month
+    ).all()
+    
     deleted_count = 0
-    for bill in bills:
-        # 检查是否有付款记录
+    for bill in bills_to_delete:
+        # 检查是否有付款记录（已收款的不能删除）
         payments = PaymentRecord.query.filter_by(bill_id=bill.id).first()
         if payments:
-            # 有付款记录，保留不删除
+            # 有付款记录，保留不删除（但提示用户）
             continue
         db.session.delete(bill)
         deleted_count += 1
+    
+    # 先提交删除操作，释放锁
     db.session.commit()
+    time.sleep(0.1)  # 给 SQLite 一点时间释放锁
 
-    # 重新生成账单（从租约开始到当前月份）
-    today = datetime.now().date()
-    current = tenancy.start_date.replace(day=1)
-    end_month = today.replace(day=1)
+    # ===== 2. 从当前月份开始重新生成账单 =====
     generated = 0
+    current = current_month
+    end_month = datetime(today.year + 1, today.month, 1).date()  # 生成到未来12个月
 
     while current <= end_month:
-        new_count, updated_count = generate_bills_for_month(
-            current.year, current.month, force_update=False
-        )
-        generated += new_count
+        try:
+            new_count, updated_count = generate_bills_for_month(
+                current.year, current.month, force_update=False
+            )
+            generated += new_count
+        except Exception as e:
+            # 如果某个月份生成失败，继续下一个
+            print(f"生成 {current.year}-{current.month} 失败: {e}")
+        
         if current.month == 12:
             current = datetime(current.year + 1, 1, 1).date()
         else:
@@ -1263,7 +1277,7 @@ def api_regenerate_room(room_id):
 
     return jsonify({
         'status': 'ok',
-        'message': f'已删除 {deleted_count} 笔旧账单（有付款记录的保留），重新生成 {generated} 笔新账单',
+        'message': f'已删除 {deleted_count} 笔当前及未来账单（有付款记录的保留），重新生成 {generated} 笔账单',
         'deleted': deleted_count,
         'generated': generated
     })

@@ -2,7 +2,7 @@
 from models import db, Room, TenancyRecord, RentBill, MeterReading, PublicExpense
 from datetime import datetime, timedelta
 import calendar
-from utils.config_utils import get_cold_water_price, get_hot_water_price, get_effective_water_prices
+from utils.config_utils import get_effective_water_prices
 
 
 def add_months(date, months):
@@ -57,32 +57,51 @@ def get_room_hot_water(room_id, start_date, end_date):
 
 
 def get_public_share(room_id, start_date, end_date):
-    active_tenants = TenancyRecord.query.filter(
-        TenancyRecord.status == 'active',
-        TenancyRecord.start_date <= end_date,
-        db.or_(
-            TenancyRecord.end_date.is_(None),
-            TenancyRecord.end_date >= start_date
-        )
-    ).count()
-    if active_tenants == 0:
-        return 0
+    import time
     from sqlalchemy import inspect
-    inspector = inspect(db.engine)
-    has_is_shareable = 'is_shareable' in [c['name'] for c in inspector.get_columns('public_expenses')]
-    if has_is_shareable:
-        shareable_expenses = PublicExpense.query.filter(
-            PublicExpense.expense_date >= start_date,
-            PublicExpense.expense_date <= end_date,
-            PublicExpense.is_shareable == True
-        ).all()
-    else:
-        shareable_expenses = PublicExpense.query.filter(
-            PublicExpense.expense_date >= start_date,
-            PublicExpense.expense_date <= end_date
-        ).all()
-    total_expense = sum(e.amount for e in shareable_expenses)
-    return round(total_expense / active_tenants, 2) if active_tenants > 0 else 0
+    from sqlalchemy.exc import OperationalError
+    
+    max_retries = 3
+    for attempt in range(max_retries):
+        try:
+            active_tenants = TenancyRecord.query.filter(
+                TenancyRecord.status == 'active',
+                TenancyRecord.start_date <= end_date,
+                db.or_(
+                    TenancyRecord.end_date.is_(None),
+                    TenancyRecord.end_date >= start_date
+                )
+            ).count()
+            
+            if active_tenants == 0:
+                return 0
+            
+            inspector = inspect(db.engine)
+            has_is_shareable = 'is_shareable' in [c['name'] for c in inspector.get_columns('public_expenses')]
+            
+            if has_is_shareable:
+                shareable_expenses = PublicExpense.query.filter(
+                    PublicExpense.expense_date >= start_date,
+                    PublicExpense.expense_date <= end_date,
+                    PublicExpense.is_shareable == True
+                ).all()
+            else:
+                shareable_expenses = PublicExpense.query.filter(
+                    PublicExpense.expense_date >= start_date,
+                    PublicExpense.expense_date <= end_date
+                ).all()
+            
+            total_expense = sum(e.amount for e in shareable_expenses)
+            return round(total_expense / active_tenants, 2) if active_tenants > 0 else 0
+            
+        except OperationalError as e:
+            if 'database is locked' in str(e) and attempt < max_retries - 1:
+                time.sleep(0.2 * (attempt + 1))  # 递增等待时间
+                continue
+            else:
+                raise
+        except Exception as e:
+            raise
 
 
 def calculate_rent_prorated(tenancy, start_date, end_date):
@@ -190,34 +209,30 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
     3. 去重基于 (room_id, period_start, period_end) 精确匹配
     4. 水费价格支持房间独立模式（统一冷水价 / 冷热水分开）
     """
+    from utils.config_utils import get_effective_water_prices
+    
     if tenancy.billing_mode == 'term':
         if ref_date is None:
             ref_date = datetime.now().date()
         
-        # 获取当前周期
         period_start, period_end, period_label = get_fixed_day_period(tenancy, ref_date)
         if period_start is None:
             return None
         
-        # 判断是否为首月
         is_first_month = (period_start == tenancy.start_date)
         
-        # 检查是否已存在该周期账单（使用 period_start + period_end 精确匹配）
         existing = RentBill.query.filter_by(
             room_id=tenancy.room_id,
             period_start=period_start,
             period_end=period_end
         ).first()
         
-        # 如果账单已收款，且不强制更新，则跳过
         if existing and existing.status == 'paid' and not force_update:
             return existing
         
-        # 计算房租（整月租金）
         rent_amount = tenancy.monthly_rent
         
         if is_first_month:
-            # === 首月：只收租金，不收水电 ===
             electricity_amount = 0
             cold_water_amount = 0
             hot_water_amount = 0
@@ -225,25 +240,21 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
             rent_note = f"首月租金 ({period_start.strftime('%m/%d')}~{period_end.strftime('%m/%d')})"
             total_amount = rent_amount
         else:
-            # === 后续周期：预收房租 + 上期水电 ===
-            # 水电统计区间：上期交租日 ~ 本期交租日前一天
             collection_day = tenancy.collection_day or tenancy.start_date.day
             
-            # 计算上期交租日
             if period_start.month == 1:
                 water_start = datetime(period_start.year - 1, 12, collection_day).date()
             else:
                 water_start = datetime(period_start.year, period_start.month - 1, collection_day).date()
             water_end = period_start - timedelta(days=1)
             
-            # 计算水电用量
             electricity_usage = get_room_electricity(tenancy.room.id, water_start, water_end)
             cold_water_usage = get_room_cold_water(tenancy.room.id, water_start, water_end)
             hot_water_usage = get_room_hot_water(tenancy.room.id, water_start, water_end)
             
             electricity_price = tenancy.room.price_per_kwh or 1.0
             
-            # ===== 修改：使用房间有效水价（支持独立模式） =====
+            # ===== 使用房间有效水价 =====
             cold_price, hot_price, water_mode = get_effective_water_prices(tenancy.room)
             
             electricity_amount = round(electricity_usage * electricity_price, 2)
@@ -251,18 +262,15 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
             hot_water_amount = round(hot_water_usage * hot_price, 2)
             public_share_amount = get_public_share(tenancy.room.id, water_start, water_end)
             
-            # 房租备注：预收下月
             next_collection = get_next_collection_date(tenancy, period_start)
             rent_note = f"预收 {period_start.strftime('%m/%d')}~{next_collection.strftime('%m/%d')}"
             
-            # 如果启用统一水价且热水用量>0，在备注中标注
             if water_mode == 'unified' and hot_water_usage > 0:
                 rent_note = f"{rent_note} (统一冷水价)"
             
             total_amount = round(rent_amount + electricity_amount + cold_water_amount + 
                                 hot_water_amount + public_share_amount, 2)
         
-        # 保存或更新账单
         if existing:
             existing.rent_amount = rent_amount
             existing.electricity_amount = electricity_amount
@@ -312,7 +320,6 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
         
         bill_month = f"{year}-{month:02d}"
         
-        # 去重：基于 room_id + period_start + period_end
         existing = RentBill.query.filter_by(
             room_id=tenancy.room_id,
             period_start=start_date,
@@ -329,7 +336,6 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
         
         room = tenancy.room
         
-        # 自然月：正常收取
         rent_amount = calculate_rent_prorated(tenancy, start_date, end_date)
         electricity_usage = get_room_electricity(room.id, start_date, end_date)
         cold_water_usage = get_room_cold_water(room.id, start_date, end_date)
@@ -337,7 +343,7 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
         
         electricity_price = room.price_per_kwh or 1.0
         
-        # ===== 修改：使用房间有效水价（支持独立模式） =====
+        # ===== 使用房间有效水价 =====
         cold_price, hot_price, water_mode = get_effective_water_prices(room)
         
         electricity_amount = round(electricity_usage * electricity_price, 2)
@@ -381,7 +387,6 @@ def generate_bill_for_tenancy(tenancy, year=None, month=None, ref_date=None, for
             db.session.add(bill)
             db.session.commit()
             return bill
-
 
 def generate_all_term_bills(tenancy, force_update=True, cleanup=True):
     if tenancy.billing_mode != 'term':
