@@ -218,6 +218,17 @@ class TenancyRecord(db.Model):
     rent_bills = db.relationship('RentBill', backref='tenancy', lazy=True)
     deposits = db.relationship('DepositRecord', backref='tenancy', lazy=True)
 
+        # ===== 新增：租约交接抄表字段 =====
+    # 起始抄表读数（签约时）
+    initial_electric = db.Column(db.Float, default=0)       # 起始电表读数
+    initial_cold_water = db.Column(db.Float, default=0)     # 起始冷水表读数
+    initial_hot_water = db.Column(db.Float, default=0)      # 起始热水表读数
+    
+    # 终止抄表读数（退租时）
+    final_electric = db.Column(db.Float)                    # 终止电表读数
+    final_cold_water = db.Column(db.Float)                  # 终止冷水表读数
+    final_hot_water = db.Column(db.Float)                   # 终止热水表读数
+
 class RentBill(db.Model):
     __tablename__ = 'rent_bills'
     id = db.Column(db.Integer, primary_key=True)

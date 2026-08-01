@@ -195,6 +195,29 @@
             <textarea name="note" id="note" class="form-control" rows="2" placeholder="可选：特殊约定、注意事项等"></textarea>
         </div>
 
+        <!-- ===== 新增：起始抄表读数 ===== -->
+<hr class="section-divider">
+<h4 style="margin:0 0 12px 0;color:var(--text-secondary);">📊 起始抄表读数（可选）</h4>
+<div class="hint-text" style="margin-bottom:12px;">
+    💡 用于计算租客租期内水电用量。如不填写，系统将使用最近一次抄表数据。
+</div>
+
+<div class="form-row">
+    <div class="form-group">
+        <label for="initial_electric">⚡ 电表读数（度）</label>
+        <input type="number" name="initial_electric" id="initial_electric" class="form-control" step="0.01" placeholder="如：1234.56">
+        <div class="hint-text">📅 起始日期：<span id="initialDateDisplay">--</span></div>
+    </div>
+    <div class="form-group">
+        <label for="initial_cold_water">💧 冷水表读数（吨）</label>
+        <input type="number" name="initial_cold_water" id="initial_cold_water" class="form-control" step="0.01" placeholder="如：56.78">
+    </div>
+</div>
+<div class="form-group">
+    <label for="initial_hot_water">💧 热水表读数（吨）</label>
+    <input type="number" name="initial_hot_water" id="initial_hot_water" class="form-control" step="0.01" placeholder="如：23.45">
+</div>
+
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">💾 保存租约</button>
             <a href="{{ url_for('tenancy.index') }}" class="btn btn-secondary">取消</a>
@@ -246,6 +269,21 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
+
+    // 起始日期变化时更新显示
+if (startDateInput) {
+    startDateInput.addEventListener('change', function() {
+        const display = document.getElementById('initialDateDisplay');
+        if (this.value && display) {
+            display.textContent = this.value;
+        }
+    });
+    // 初始化
+    if (startDateInput.value) {
+        const display = document.getElementById('initialDateDisplay');
+        if (display) display.textContent = startDateInput.value;
+    }
+}
 });
 </script>
 {% endblock %}

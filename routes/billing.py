@@ -997,10 +997,11 @@ def room_bills(room_id):
     if start_str and end_str:
         start_date = datetime.strptime(start_str, '%Y-%m-%d').date()
         end_date = datetime.strptime(end_str, '%Y-%m-%d').date()
+        # ===== 修复：使用 period_end 筛选 =====
         bills = RentBill.query.filter(
             RentBill.room_id == room_id,
-            RentBill.period_start >= start_date,
-            RentBill.period_start <= end_date
+            RentBill.period_end >= start_date,
+            RentBill.period_end <= end_date
         ).order_by(RentBill.period_start.desc()).all()
     else:
         # 默认显示所有账单
@@ -1012,7 +1013,6 @@ def room_bills(room_id):
         payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
         bill.paid_amount = sum(p.amount for p in payments)
         bill.balance = bill.total_amount - bill.paid_amount
-        # ===== 修复：使用 '~' 判断按租期账单 =====
         if '~' in bill.bill_month:
             bill.bill_type = 'term'
         else:
