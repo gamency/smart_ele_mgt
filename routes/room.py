@@ -55,7 +55,7 @@ def detail(room_id):
         change_pct = round((stats['total_kwh'] - prev_stats['total_kwh']) / prev_stats['total_kwh'] * 100, 1)
 
     # 替换原来的 get_cross_period_usage_fast
-    cross_kwh, first_info, last_info, days_span = get_cross_period_usage(room_id, start, end)
+    cross_kwh, first_info, last_info, days_span = get_cross_period_usage(room_id, start, end, resource_type='electric')
     # 如果 cross_kwh 为 None，表示区间内无有效读数
     if cross_kwh is None:
         cross_kwh = 0
@@ -79,6 +79,7 @@ def detail(room_id):
     all_readings = MeterReading.query.filter(
         MeterReading.room_id == room_id,
         MeterReading.reading_date >= start,
+        MeterReading.resource_type == 'electric',  # ← 只查电表
         MeterReading.reading_date <= end
     ).all()
     readings_map = {}
@@ -168,6 +169,7 @@ def export_bill(room_id):
 
     all_readings = MeterReading.query.filter(
         MeterReading.room_id == room_id,
+        MeterReading.resource_type == 'electric',  # ← 只查电表
         MeterReading.reading_date >= start,
         MeterReading.reading_date <= end
     ).all()

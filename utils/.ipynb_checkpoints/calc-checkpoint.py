@@ -102,7 +102,8 @@ def get_cross_period_usage(room_id, start_date, end_date, resource_type='electri
     if first.reading_date == last.reading_date and first.point_id == last.point_id:
         day_readings = MeterReading.query.filter(
             MeterReading.room_id == room_id,
-            MeterReading.reading_date == first.reading_date
+            MeterReading.reading_date == first.reading_date,
+            MeterReading.resource_type == resource_type   # ← 添加这一行
         ).all()
         if len(day_readings) >= 2:
             min_r = min(day_readings, key=lambda x: x.reading_value)
@@ -254,7 +255,8 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date, resource_type='e
         if first.reading_date == last.reading_date and first.point_id == last.point_id:
             day_readings = MeterReading.query.filter(
                 MeterReading.room_id == rid,
-                MeterReading.reading_date == first.reading_date
+                MeterReading.reading_date == first.reading_date,
+                MeterReading.resource_type == resource_type   # ← 关键
             ).all()
             if len(day_readings) >= 2:
                 min_r = min(day_readings, key=lambda x: x.reading_value)

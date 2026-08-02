@@ -21,11 +21,19 @@ def index():
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
     points = MeterPoint.query.order_by(MeterPoint.sort_order).all()
 
-    existing_readings = MeterReading.query.filter_by(reading_date=reading_date).all()
+    # ===== 修复：只查询电表读数 =====
+    existing_readings = MeterReading.query.filter(
+        MeterReading.reading_date == reading_date,
+        MeterReading.resource_type == 'electric'
+    ).all()
     existing_map = {(r.room_id, r.point_id): r.reading_value for r in existing_readings}
 
     prev_date = reading_date - timedelta(days=1)
-    prev_readings = MeterReading.query.filter_by(reading_date=prev_date).all()
+    # ===== 修复：只查询电表读数 =====
+    prev_readings = MeterReading.query.filter(
+        MeterReading.reading_date == prev_date,
+        MeterReading.resource_type == 'electric'
+    ).all()
     prev_map = {(r.room_id, r.point_id): r.reading_value for r in prev_readings}
 
     room_status = {}
