@@ -154,74 +154,89 @@
 {% endblock %}
 
 {% block content %}
+{% extends "base.html" %}
+
+{% block title %}⏹️ 终止租约{% endblock %}
+
+{% block extra_head %}
+<style>
+    .form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+    }
+    @media (max-width: 600px) {
+        .form-row {
+            grid-template-columns: 1fr;
+        }
+    }
+    .section-divider {
+        border: none;
+        border-top: 1px solid var(--border-light);
+        margin: 20px 0 16px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
 <div class="page-header">
     <h1>⏹️ 终止租约</h1>
-    <p class="subtitle">{{ tenancy.room.name }} · {{ tenancy.tenant_name or '未命名租客' }}</p>
+    <p class="subtitle">{{ tenancy.room.name }} - {{ tenancy.tenant_name or '未命名租客' }}</p>
 </div>
 
-<div class="form-card">
-    <form method="post">
-
-        <!-- ===== 租约信息摘要 ===== -->
-        <div class="info-box">
-            <div class="info-row">
-                <span class="info-label">👤 租客</span>
-                <span class="info-value">{{ tenancy.tenant_name }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">📅 租期</span>
-                <span class="info-value">{{ tenancy.start_date.strftime('%Y-%m-%d') }} ~ 至今</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">💰 月租金</span>
-                <span class="info-value highlight">¥{{ "%.2f"|format(tenancy.monthly_rent) }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">🔒 押金</span>
-                <span class="info-value highlight">¥{{ "%.2f"|format(tenancy.deposit or 0) }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">📅 约定交租日</span>
-                <span class="info-value">每月 {{ tenancy.collection_day or tenancy.start_date.day }} 号</span>
-            </div>
-        </div>
-
-        <!-- ===== 终止日期 ===== -->
+<div class="card" style="max-width: 600px; margin: 0 auto;">
+    <form method="post" action="{{ url_for('tenancy.end', tenancy_id=tenancy.id) }}">
+        <!-- 终止日期 -->
         <div class="form-group">
             <label for="end_date">📅 终止日期</label>
             <input type="date" name="end_date" id="end_date" class="form-control" value="{{ today.strftime('%Y-%m-%d') }}" required>
-            <div class="hint-text">💡 系统将自动计算截至该日的租金和水电费</div>
+            <div class="hint-text">💡 租约将在该日期结束</div>
         </div>
 
-        <!-- ===== 押金扣除 ===== -->
-        <div class="section-title">
-            🔧 押金扣除 <span class="badge">从押金中扣除的项目</span>
+        <!-- ===== 终止抄表读数 ===== -->
+        <hr class="section-divider">
+        <h4 style="margin:0 0 12px 0;color:var(--text-secondary);">📊 终止抄表读数（可选）</h4>
+        <div class="hint-text" style="margin-bottom:12px;">
+            💡 用于计算租客最后一个月的水电用量。如不填写，系统将使用最近一次抄表数据。
         </div>
 
+        <div class="form-row">
+            <div class="form-group">
+                <label for="final_electric">⚡ 电表读数（度）</label>
+                <input type="number" name="final_electric" id="final_electric" class="form-control" step="0.01" placeholder="如：1234.56">
+                <div class="hint-text">📅 终止日期：<span id="finalDateDisplay">{{ today.strftime('%Y-%m-%d') }}</span></div>
+            </div>
+            <div class="form-group">
+                <label for="final_cold_water">💧 冷水表读数（吨）</label>
+                <input type="number" name="final_cold_water" id="final_cold_water" class="form-control" step="0.01" placeholder="如：56.78">
+            </div>
+        </div>
         <div class="form-group">
-            <label for="deduction_amount">扣除金额（元）</label>
-            <input type="number" name="deduction_amount" id="deduction_amount" 
-                   class="form-control" min="0" step="0.01" value="0"
-                   placeholder="如：150">
-            <div class="hint-text">💡 维修费、清洁费等需从押金中扣除的金额（不含欠费）</div>
+            <label for="final_hot_water">💧 热水表读数（吨）</label>
+            <input type="number" name="final_hot_water" id="final_hot_water" class="form-control" step="0.01" placeholder="如：23.45">
         </div>
 
-        <div class="form-group">
-            <label for="deduction_note">扣除备注</label>
-            <input type="text" name="deduction_note" id="deduction_note" 
-                   class="form-control" placeholder="如：墙面损坏维修费">
-            <div class="hint-text">💡 说明扣除原因，便于后续对账</div>
+        <!-- 押金扣除 -->
+        <hr class="section-divider">
+        <h4 style="margin:0 0 12px 0;color:var(--text-secondary);">🔒 押金扣除（可选）</h4>
+        <div class="hint-text" style="margin-bottom:12px;">
+            💡 系统将自动扣除欠费（未付账单），如有其他扣除项请填写：
         </div>
 
-        <div class="deduction-box">
-            <span class="icon">⚠️</span>
-            <span>押金扣除顺序：<strong>欠费</strong> → <strong>维修费/清洁费</strong> → <strong>剩余退还</strong></span>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="deduction_amount">额外扣除金额（元）</label>
+                <input type="number" name="deduction_amount" id="deduction_amount" class="form-control" step="0.01" placeholder="如：100">
+            </div>
+            <div class="form-group">
+                <label for="deduction_note">扣除原因</label>
+                <input type="text" name="deduction_note" id="deduction_note" class="form-control" placeholder="如：清洁费、维修费">
+            </div>
         </div>
 
-        <!-- ===== 操作按钮 ===== -->
-        <div class="form-actions">
-            <button type="submit" class="btn btn-danger" onclick="return confirm('⚠️ 确认终止该租约？此操作不可撤销！\n\n确认后将：\n1. 计算截至终止日的租金\n2. 结算水电费\n3. 从押金中扣除欠费和维修费\n4. 退还剩余押金')">
-                ⏹️ 确认终止租约
+        <div class="form-actions" style="margin-top:24px; display:flex; gap:12px; flex-wrap:wrap;">
+            <button type="submit" class="btn btn-danger" onclick="return confirm('⚠️ 确认终止该租约？\n\n此操作将：\n1. 租约状态变为「已结束」\n2. 房间状态变为「空置」\n3. 自动结算水电费\n\n此操作不可恢复！')">
+                ⏹️ 确认终止
             </button>
             <a href="{{ url_for('tenancy.detail', tenancy_id=tenancy.id) }}" class="btn btn-secondary">取消</a>
         </div>
@@ -231,31 +246,12 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const endDateInput = document.getElementById('end_date');
-    const deductionAmountInput = document.getElementById('deduction_amount');
+    const finalDateDisplay = document.getElementById('finalDateDisplay');
     
-    if (endDateInput) {
-        // 检查终止日期是否早于起始日期
-        const startDate = '{{ tenancy.start_date.strftime("%Y-%m-%d") }}';
+    if (endDateInput && finalDateDisplay) {
         endDateInput.addEventListener('change', function() {
-            if (this.value && startDate) {
-                const end = new Date(this.value);
-                const start = new Date(startDate);
-                if (end < start) {
-                    alert('⚠️ 终止日期不能早于起始日期（' + startDate + '）');
-                    this.value = '';
-                }
-            }
-        });
-    }
-    
-    // 扣除金额不能超过押金
-    const deposit = {{ tenancy.deposit or 0 }};
-    if (deductionAmountInput) {
-        deductionAmountInput.addEventListener('input', function() {
-            const val = parseFloat(this.value);
-            if (val > deposit) {
-                alert('⚠️ 扣除金额（' + val + '）不能超过押金总额（' + deposit + '）');
-                this.value = deposit;
+            if (this.value) {
+                finalDateDisplay.textContent = this.value;
             }
         });
     }

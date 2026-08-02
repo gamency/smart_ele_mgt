@@ -90,6 +90,31 @@
             <div style="font-size: 12px; color: var(--text-tertiary);">押金</div>
             <div style="font-size: 16px; font-weight: 600;">¥{{ "%.2f"|format(tenancy.deposit or 0) }}</div>
         </div>
+        <!-- 在租约信息卡片中，放在月租金/押金显示之后 -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 12px;">
+    <!-- 起始读数 -->
+    <div>
+        <div style="font-size: 12px; color: var(--text-tertiary);">📊 起始抄表</div>
+        <div style="font-size: 14px;">
+            ⚡ {{ tenancy.initial_electric or '-' }}
+            💧冷 {{ tenancy.initial_cold_water or '-' }}
+            💧热 {{ tenancy.initial_hot_water or '-' }}
+        </div>
+        <div style="font-size: 11px; color: var(--text-tertiary);">{{ tenancy.start_date.strftime('%Y-%m-%d') }}</div>
+    </div>
+    {% if tenancy.status == 'ended' %}
+    <!-- 终止读数 -->
+    <div>
+        <div style="font-size: 12px; color: var(--text-tertiary);">📊 终止抄表</div>
+        <div style="font-size: 14px;">
+            ⚡ {{ tenancy.final_electric or '-' }}
+            💧冷 {{ tenancy.final_cold_water or '-' }}
+            💧热 {{ tenancy.final_hot_water or '-' }}
+        </div>
+        <div style="font-size: 11px; color: var(--text-tertiary);">{{ tenancy.end_date.strftime('%Y-%m-%d') }}</div>
+    </div>
+    {% endif %}
+</div>
     </div>
     {% if tenancy.note %}
     <div style="margin-top: 12px; padding: 8px 12px; background: var(--color-gray-50); border-radius: var(--radius-sm); font-size: var(--text-sm); color: var(--text-secondary);">

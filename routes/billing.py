@@ -611,7 +611,7 @@ def overview():
     else:
         diff_status = 'warning'
 
-    # ===== 8.1 计算房东支出 =====
+    # ===== 8.1 计算房东支出（公共用电 + 房东自住 + 空置房间） =====
     from utils.calc import get_cross_period_usage
     from utils.config_utils import get_cold_water_price, get_hot_water_price
 
@@ -619,9 +619,14 @@ def overview():
         'electric': 0.0,
         'water': 0.0,
         'total': 0.0,
-        'rooms': []
+        'rooms': [],
+        'empty_rooms': []
     }
 
+    # 获取所有已出租的房间ID
+    rented_room_ids = [t.room_id for t in active_tenancies]
+
+    # ===== 1. 公共用电 + 房东自住 =====
     expense_rooms = [r for r in all_rooms if r.room_type in ['公共用电', '房东自住', '商铺自营']]
 
     for room in expense_rooms:
@@ -652,6 +657,40 @@ def overview():
             'electricity': electricity_cost,
             'water': water_cost,
             'total': electricity_cost + water_cost
+        })
+
+    # ===== 2. 新增：空置房间（分户出租但无活跃租约） =====
+    empty_rooms = [r for r in all_rooms if r.room_type == '分户出租' and r.id not in rented_room_ids]
+
+    for room in empty_rooms:
+        # 电费
+        cross_kwh, _, _, _ = get_cross_period_usage(
+            room.id, start_date, end_date, resource_type='electric'
+        )
+        if cross_kwh is not None and cross_kwh > 0:
+            electricity_cost = round(cross_kwh * room.price_per_kwh, 2)
+        else:
+            electricity_cost = 0
+
+        # 水费
+        cold_usage, _, _, _ = get_cross_period_usage(
+            room.id, start_date, end_date, resource_type='cold_water'
+        )
+        hot_usage, _, _, _ = get_cross_period_usage(
+            room.id, start_date, end_date, resource_type='hot_water'
+        )
+        cold_price = get_cold_water_price()
+        hot_price = get_hot_water_price()
+        water_cost = round((cold_usage or 0) * cold_price + (hot_usage or 0) * hot_price, 2)
+
+        landlord_expenses['electric'] += electricity_cost
+        landlord_expenses['water'] += water_cost
+        landlord_expenses['empty_rooms'].append({
+            'room': room,
+            'electricity': electricity_cost,
+            'water': water_cost,
+            'total': electricity_cost + water_cost,
+            'status': '空置'
         })
 
     landlord_expenses['electric'] = round(landlord_expenses['electric'], 2)

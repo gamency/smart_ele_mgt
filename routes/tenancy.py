@@ -170,7 +170,8 @@ def store():
     deposit_str = request.form.get('deposit')
     billing_mode = request.form.get('billing_mode', 'monthly')
     note = request.form.get('note')
-    # ===== 新增：约定交租日 =====
+    
+    # 交租日
     collection_day_str = request.form.get('collection_day')
     if collection_day_str and collection_day_str.isdigit():
         collection_day = int(collection_day_str)
@@ -199,6 +200,11 @@ def store():
     end_date = datetime.strptime(end_date_str, '%Y-%m-%d').date() if end_date_str and end_date_str.strip() else None
     deposit = float(deposit_str) if deposit_str and deposit_str.strip() else None
 
+    # ===== 获取起始抄表读数 =====
+    initial_electric = request.form.get('initial_electric', type=float) or 0
+    initial_cold_water = request.form.get('initial_cold_water', type=float) or 0
+    initial_hot_water = request.form.get('initial_hot_water', type=float) or 0
+
     # ===== 创建租约 =====
     tenancy = TenancyRecord(
         room_id=room_id,
@@ -209,13 +215,17 @@ def store():
         monthly_rent=monthly_rent,
         deposit=deposit,
         billing_mode=billing_mode,
-        collection_day=collection_day,  # 新增：约定交租日
-        deposit_held=deposit or 0,      # 新增：押金金额（冗余）
+        collection_day=collection_day,
+        deposit_held=deposit or 0,
         note=note,
-        status='active'
+        status='active',
+        # ===== 新增：起始抄表读数 =====
+        initial_electric=initial_electric,
+        initial_cold_water=initial_cold_water,
+        initial_hot_water=initial_hot_water
     )
     db.session.add(tenancy)
-    db.session.flush()  # 获取 tenancy.id
+    db.session.flush()
 
     # ===== 联动1：更新房间类型 =====
     if room.room_type in ['商铺', '商铺自营']:
@@ -227,7 +237,44 @@ def store():
     if hasattr(room, 'cost_owner'):
         room.cost_owner = 'tenant'
 
-    # ===== 新增1：记录押金 =====
+    # ===== 新增：记录起始抄表到 meter_readings =====
+    if initial_electric > 0:
+        reading = MeterReading(
+            room_id=room_id,
+            reading_date=start_date,
+            reading_value=initial_electric,
+            resource_type='electric',
+            source='manual',
+            confirmed=True,
+            point_id=1
+        )
+        db.session.add(reading)
+    
+    if initial_cold_water > 0:
+        reading = MeterReading(
+            room_id=room_id,
+            reading_date=start_date,
+            reading_value=initial_cold_water,
+            resource_type='cold_water',
+            source='manual',
+            confirmed=True,
+            point_id=1
+        )
+        db.session.add(reading)
+    
+    if initial_hot_water > 0:
+        reading = MeterReading(
+            room_id=room_id,
+            reading_date=start_date,
+            reading_value=initial_hot_water,
+            resource_type='hot_water',
+            source='manual',
+            confirmed=True,
+            point_id=1
+        )
+        db.session.add(reading)
+
+    # ===== 记录押金 =====
     if deposit and deposit > 0:
         deposit_record = DepositRecord(
             room_id=room_id,
@@ -239,7 +286,7 @@ def store():
         )
         db.session.add(deposit_record)
 
-    # ===== 新增2：首月租金 + 押金实收记录 =====
+    # ===== 首月租金 + 押金实收记录 =====
     payment_note = f"首月租金 ¥{monthly_rent}"
     if deposit:
         payment_note += f" + 押金 ¥{deposit}"
@@ -253,17 +300,15 @@ def store():
     )
     db.session.add(payment)
 
-    # ===== 新增3：生成首月账单（仅含租金） =====
+    # ===== 生成首月账单 =====
     from utils.billing import generate_initial_bill
     try:
         generate_initial_bill(tenancy, start_date)
     except ImportError:
-        # 如果 generate_initial_bill 尚未实现，先跳过
         flash('提示：首月账单生成功能需要更新 utils/billing.py', 'warning')
 
     db.session.commit()
-    flash(f'租约已创建：{tenant_name} - {room.name}（房间状态已更新为 {room.room_type}，费用由租客承担）', 'success')
-    return redirect(url_for('tenancy.detail', tenancy_id=tenancy.id))
+    flash(f'租约已创建：{tenant_name} - {room.name}（起始抄表已记录）', 'success')
 
 
 # ========== 租约详情 ==========
@@ -347,7 +392,56 @@ def end(tenancy_id):
         tenancy.status = 'ended'
         tenancy.updated_at = datetime.now()
 
-        # ===== 联动1：更新房间类型为空置 =====
+        # ===== 新增：保存终止抄表读数 =====
+        final_electric = request.form.get('final_electric', type=float)
+        final_cold_water = request.form.get('final_cold_water', type=float)
+        final_hot_water = request.form.get('final_hot_water', type=float)
+        
+        if final_electric is not None and final_electric > 0:
+            tenancy.final_electric = final_electric
+        if final_cold_water is not None and final_cold_water > 0:
+            tenancy.final_cold_water = final_cold_water
+        if final_hot_water is not None and final_hot_water > 0:
+            tenancy.final_hot_water = final_hot_water
+
+        # ===== 新增：记录终止抄表到 meter_readings =====
+        if final_electric and final_electric > 0:
+            reading = MeterReading(
+                room_id=room.id,
+                reading_date=end_date,
+                reading_value=final_electric,
+                resource_type='electric',
+                source='manual',
+                confirmed=True,
+                point_id=1
+            )
+            db.session.add(reading)
+        
+        if final_cold_water and final_cold_water > 0:
+            reading = MeterReading(
+                room_id=room.id,
+                reading_date=end_date,
+                reading_value=final_cold_water,
+                resource_type='cold_water',
+                source='manual',
+                confirmed=True,
+                point_id=1
+            )
+            db.session.add(reading)
+        
+        if final_hot_water and final_hot_water > 0:
+            reading = MeterReading(
+                room_id=room.id,
+                reading_date=end_date,
+                reading_value=final_hot_water,
+                resource_type='hot_water',
+                source='manual',
+                confirmed=True,
+                point_id=1
+            )
+            db.session.add(reading)
+
+        # ===== 联动1：更新房间类型 =====
         if room.room_type in ['分户出租', '商铺出租']:
             room.room_type = '空置'
         
@@ -355,7 +449,7 @@ def end(tenancy_id):
         if hasattr(room, 'cost_owner'):
             room.cost_owner = 'landlord'
 
-        # ===== 新增：押金处理（扣除欠费 + 扣除维修费/清洁费，剩余退还） =====
+        # ===== 押金处理 =====
         deposit_held = tenancy.deposit or 0
         refund_amount = deposit_held
         
@@ -396,7 +490,6 @@ def end(tenancy_id):
             deposit_record.refund_amount = refund_amount
             deposit_record.deduction_note = "；".join(deduction_parts) if deduction_parts else "全额退还"
         elif refund_amount > 0:
-            # 如果没有押金记录但需要退还，创建一个退还记录（兼容旧数据）
             deposit_record = DepositRecord(
                 room_id=room.id,
                 tenancy_id=tenancy.id,
@@ -409,13 +502,12 @@ def end(tenancy_id):
             )
             db.session.add(deposit_record)
 
-        # 5. 记录实际退款（通过 PaymentRecord 标记为负数或单独记录）
-        # 可选：如果退款金额 > 0，记录一笔退款
+        # 5. 记录退款
         if refund_amount > 0:
             refund_payment = PaymentRecord(
                 room_id=room.id,
                 tenancy_id=tenancy.id,
-                amount=-refund_amount,  # 负数表示退款
+                amount=-refund_amount,
                 payment_date=end_date,
                 payment_method='refund',
                 note=f"押金退还（扣除欠费 ¥{total_unpaid:.2f}{'、扣除 ' + deduction_note if deduction_amount > 0 else ''}）"
