@@ -1,6 +1,6 @@
 # routes/tenancy.py
 from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash
-from models import db, Room, TenancyRecord, RentBill, PaymentRecord, DepositRecord
+from models import db, Room, TenancyRecord, RentBill, PaymentRecord, DepositRecord, MeterReading
 from datetime import datetime, timedelta
 from sqlalchemy import func, or_
 
@@ -301,11 +301,12 @@ def store():
     db.session.add(payment)
 
     # ===== 生成首月账单 =====
-    from utils.billing import generate_initial_bill
+    # ===== 生成首月账单 =====
     try:
+        from utils.billing import generate_initial_bill
         generate_initial_bill(tenancy, start_date)
-    except ImportError:
-        flash('提示：首月账单生成功能需要更新 utils/billing.py', 'warning')
+    except Exception as e:
+        flash(f'⚠️ 首月账单生成失败（可稍后手动生成）: {str(e)}', 'warning')
 
     db.session.commit()
     flash(f'租约已创建：{tenant_name} - {room.name}（起始抄表已记录）', 'success')
