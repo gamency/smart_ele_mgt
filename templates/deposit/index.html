@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+
+{% block title %}🔒 押金管理{% endblock %}
+
+{% block extra_head %}
+<style>
+    .stats-grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin-bottom: 20px;
+    }
+    @media (max-width: 768px) {
+        .stats-grid-4 {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+    
+    .deposit-row {
+        cursor: pointer;
+        transition: background 0.15s;
+    }
+    .deposit-row:hover {
+        background: var(--color-gray-50);
+    }
+    
+    .badge-deposit-active {
+        background: #dcfce7;
+        color: #166534;
+        padding: 2px 14px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 500;
+        display: inline-block;
+    }
+    .badge-deposit-refunded {
+        background: #dbeafe;
+        color: #1e40af;
+        padding: 2px 14px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 500;
+        display: inline-block;
+    }
+    .badge-deposit-partial {
+        background: #fef3c7;
+        color: #92400e;
+        padding: 2px 14px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 500;
+        display: inline-block;
+    }
+    
+    .modal-content {
+        max-width: 550px;
+    }
+    .deposit-detail-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin: 12px 0;
+    }
+    .deposit-detail-item {
+        padding: 10px 14px;
+        background: var(--color-gray-50);
+        border-radius: var(--radius-sm);
+        display: flex;
+        justify-content: space-between;
+    }
+    .deposit-detail-item .label {
+        color: var(--text-secondary);
+        font-size: var(--text-sm);
+    }
+    .deposit-detail-item .value {
+        font-weight: 600;
+    }
+    .deduction-box {
+        margin-top: 12px;
+        padding: 12px;
+        background: #fef2f2;
+        border-radius: var(--radius-sm);
+        border: 1px solid #fca5a5;
+    }
+    .deduction-box .label {
+        color: #991b1b;
+        font-weight: 600;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div>
+            <h1 style="margin:0;">🔒 押金管理</h1>
+            <p class="subtitle">{{ now.strftime('%Y年%m月%d日') }} 押金总览</p>
+        </div>
+        <a href="{{ url_for('tenancy.index') }}" class="btn btn-secondary">← 返回租约管理</a>
+    </div>
+</div>
+
+<!-- 统计卡片 -->
+<div class="stats-grid-4">
+    <div class="stat-card card-primary">
+        <div class="card-title">💰 押金总额</div>
+        <div class="card-value">¥{{ "%.2f"|format(total_deposit) }}</div>
+        <div class="card-desc">{{ count }} 笔押金记录</div>
+    </div>
+    <div class="stat-card card-success">
+        <div class="card-title">🟢 持有中</div>
+        <div class="card-value">¥{{ "%.2f"|format(total_active) }}</div>
+        <div class="card-desc">租约进行中</div>
+    </div>
+    <div class="stat-card card-info">
+        <div class="card-title">🔵 已退还</div>
+        <div class="card-value">¥{{ "%.2f"|format(total_refunded) }}</div>
+        <div class="card-desc">已全额退还</div>
+    </div>
+    <div class="stat-card card-warning">
+        <div class="card-title">🟡 部分退还/扣除</div>
+        <div class="card-value">¥{{ "%.2f"|format(total_partial) }}</div>
+        <div class="card-desc">部分扣除后退还</div>
+    </div>
+</div>
+
+<!-- 押金列表 -->
+<div class="card">
+    <h3>📋 押金记录（{{ deposits|length }} 笔）</h3>
+    <div style="overflow-x:auto; margin-top:12px;">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>房间</th>
+                    <th>租客</th>
+                    <th>押金金额</th>
+                    <th>收取日期</th>
+                    <th>状态</th>
+                    <th>租约</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in deposits %}
+                {% set tenancy = d.tenancy %}
+                {% set room = d.room %}
+                <tr class="deposit-row" onclick="showDepositDetail({{ d.id }})">
+                    <td><strong>{{ room.name }}</strong></td>
+                    <td>{{ tenancy.tenant_name or '-' }}</td>
+                    <td style="font-weight:600;">¥{{ "%.2f"|format(d.amount) }}</td>
+                    <td>{{ d.received_date.strftime('%Y-%m-%d') }}</td>
+                    <td>
+                        {% if d.status == 'active' %}
+                            <span class="badge-deposit-active">🟢 持有中</span>
+                        {% elif d.status == 'refunded' %}
+                            <span class="badge-deposit-refunded">🔵 已退还</span>
+                        {% elif d.status == 'partial_refund' %}
+                            <span class="badge-deposit-partial">🟡 部分退还</span>
+                        {% else %}
+                            <span class="badge-deposit-active">{{ d.status }}</span>
+                        {% endif %}
+                    </td>
+                    <td style="font-size:13px;">
+                        {{ tenancy.start_date.strftime('%Y-%m-%d') }}
+                        ~
+                        {% if tenancy.end_date %}
+                            {{ tenancy.end_date.strftime('%Y-%m-%d') }}
+                        {% else %}
+                            <span style="color:var(--color-primary);">进行中</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-primary" onclick="event.stopPropagation();showDepositDetail({{ d.id }})">详情</button>
+                        <a href="{{ url_for('tenancy.detail', tenancy_id=tenancy.id) }}" class="btn btn-sm btn-secondary" onclick="event.stopPropagation();">查看租约</a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" style="text-align:center;color:var(--text-tertiary);padding:30px 0;">📭 暂无押金记录</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ===== 押金详情弹窗 ===== -->
+<div id="depositDetailModal" class="modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;">
+    <div class="modal-content" style="background:white;border-radius:var(--radius-md);max-width:550px;width:90%;padding:24px;max-height:90vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+            <h3 style="margin:0;" id="detailTitle">🔒 押金详情</h3>
+            <button onclick="closeDepositDetail()" style="background:none;border:none;font-size:24px;cursor:pointer;">&times;</button>
+        </div>
+        <div id="detailContent">
+            <p style="text-align:center;color:var(--text-tertiary);padding:20px 0;">加载中...</p>
+        </div>
+    </div>
+</div>
+
+<script>
+// ===== 显示押金详情 =====
+function showDepositDetail(depositId) {
+    const modal = document.getElementById('depositDetailModal');
+    const content = document.getElementById('detailContent');
+    const title = document.getElementById('detailTitle');
+    modal.style.display = 'flex';
+    content.innerHTML = '<p style="text-align:center;color:var(--text-tertiary);padding:20px 0;">加载中...</p>';
+    
+    fetch('/deposit/api/' + depositId)
+        .then(r => r.json())
+        .then(data => {
+            title.textContent = '🔒 押金详情 - ' + data.room_name;
+            
+            let html = `
+                <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+                    <span style="color:var(--text-secondary);">租客：<strong>${data.tenant_name || '—'}</strong></span>
+                    <span style="color:var(--text-secondary);">状态：<span class="badge-deposit-${data.status_color}">${data.status_label}</span></span>
+                </div>
+                <div style="font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:12px;">
+                    租期：${data.start_date} ~ ${data.end_date || '进行中'}
+                </div>
+                <div class="deposit-detail-grid">
+                    <div class="deposit-detail-item">
+                        <span class="label">💰 押金金额</span>
+                        <span class="value">¥${data.amount.toFixed(2)}</span>
+                    </div>
+                    <div class="deposit-detail-item">
+                        <span class="label">📅 收取日期</span>
+                        <span class="value">${data.received_date}</span>
+                    </div>
+                </div>
+            `;
+            
+            // 退款信息（如果已退还）
+            if (data.status == 'refunded' || data.status == 'partial_refund') {
+                html += `
+                    <div style="margin-top:12px;padding:12px;background:#f0fdf4;border-radius:var(--radius-sm);border:1px solid #86efac;">
+                        <div style="font-weight:600;font-size:var(--text-sm);color:#166534;">📤 退还信息</div>
+                        <div style="display:flex;justify-content:space-between;padding:4px 0;font-size:var(--text-sm);">
+                            <span style="color:var(--text-secondary);">退还日期</span>
+                            <span>${data.refund_date || '-'}</span>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;padding:4px 0;font-size:var(--text-sm);">
+                            <span style="color:var(--text-secondary);">退还金额</span>
+                            <span style="font-weight:600;">¥${(data.refund_amount || 0).toFixed(2)}</span>
+                        </div>
+                    </div>
+                `;
+            }
+            
+            // 扣除明细
+            if (data.deduction_note) {
+                html += `
+                    <div class="deduction-box">
+                        <div class="label">📋 扣除明细</div>
+                        <div style="font-size:var(--text-sm);margin-top:4px;">${data.deduction_note}</div>
+                    </div>
+                `;
+            }
+            
+            // 操作按钮
+            html += `
+                <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;">
+                    <a href="/tenancy/${data.tenancy_id}" class="btn btn-primary" style="text-decoration:none;">📋 查看租约</a>
+                    <button class="btn btn-secondary" onclick="closeDepositDetail()">关闭</button>
+                </div>
+            `;
+            
+            content.innerHTML = html;
+        })
+        .catch(err => {
+            content.innerHTML = '<p style="color:red;">加载失败：' + err.message + '</p>';
+        });
+}
+
+function closeDepositDetail() {
+    document.getElementById('depositDetailModal').style.display = 'none';
+}
+
+// 点击外部关闭弹窗
+document.getElementById('depositDetailModal').addEventListener('click', function(e) {
+    if (e.target === this) closeDepositDetail();
+});
+</script>
+{% endblock %}

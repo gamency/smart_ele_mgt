@@ -186,11 +186,21 @@
             {% endif %}
         </div>
     </div>
+    <!-- 在统计卡片区域增加（放在月租金卡片之后或之前） -->
+<div class="stat-card card-info" style="background: #f0f9ff; border-left: 4px solid #3b82f6;">
+    <div class="card-title" style="color: #1e40af;">🔒 押金总额</div>
+    <div class="card-value" style="color: #1e40af;">¥{{ "%.2f"|format(total_deposit) }}</div>
+    <div class="card-desc" style="color: #3b82f6;">
+        {{ active_deposit_count }} 笔持有中
+        <a href="{{ url_for('deposit.index') }}" style="color:#3b82f6;text-decoration:underline;margin-left:8px;">查看详情 →</a>
+    </div>
+</div>
     <div class="stat-card card-info" style="background: #f0f9ff; border-left: 4px solid #3b82f6;">
         <div class="card-title" style="color: #1e40af;">📊 历史租客</div>
         <div class="card-value" style="color: #1e40af;">{{ total_tenants_history }}</div>
         <div class="card-desc" style="color: #3b82f6;">累计出租历史</div>
     </div>
+    
 </div>
 
 <!-- 筛选栏 -->

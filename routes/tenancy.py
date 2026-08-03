@@ -80,6 +80,11 @@ def index():
         else:
             room_status_map[room.id] = 'vacant'
     
+    # ===== 押金统计 =====
+    deposits = DepositRecord.query.all()
+    total_deposit = sum(d.amount for d in deposits)
+    active_deposits = [d for d in deposits if d.status == 'active']
+    active_deposit_count = len(active_deposits)
     # ===== 4. 统计数量 =====
     self_use_count = sum(1 for s in room_status_map.values() if s == 'self_use')
     vacant_count = sum(1 for s in room_status_map.values() if s == 'vacant')
@@ -147,6 +152,8 @@ def index():
                          view_mode=view_mode,
                          sorted_floors=sorted_floors,
                          total_tenants_history=total_tenants_history,
+                         total_deposit=round(total_deposit, 2),
+                         active_deposit_count=active_deposit_count,
                          now=datetime.now())
 
 
