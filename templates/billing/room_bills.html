@@ -26,6 +26,7 @@
         border-radius: var(--radius-sm);
         display: flex;
         justify-content: space-between;
+        align-items: center;
     }
     .bill-detail-item .label { color: var(--text-secondary); font-size: var(--text-sm); }
     .bill-detail-item .value { font-weight: 600; }
@@ -45,7 +46,7 @@
     }
     .payment-history .payment-item:last-child { border-bottom: none; }
     
-    /* ===== 新增：水费模式切换样式 ===== */
+    /* 水费模式切换样式 */
     .water-mode-selector {
         display: inline-flex;
         align-items: center;
@@ -96,6 +97,33 @@
         display: none;
         margin-left: 2px;
     }
+    
+    /* 筛选器样式 */
+    .filter-section {
+        background: white;
+        border-radius: var(--radius-md);
+        padding: 12px 16px;
+        margin-bottom: 16px;
+        border: 1px solid var(--border-light);
+    }
+    .btn-period {
+        padding: 4px 14px;
+        border: 1px solid var(--border-light);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-secondary);
+        cursor: pointer;
+        font-size: var(--text-sm);
+        transition: all 0.2s;
+        text-decoration: none;
+    }
+    .btn-period:hover { background: var(--color-gray-100); }
+    .btn-period.active {
+        background: var(--color-primary);
+        color: white;
+        border-color: var(--color-primary);
+    }
+    .btn-period.active:hover { background: var(--color-primary-dark, #2563eb); }
 </style>
 {% endblock %}
 
@@ -105,7 +133,7 @@
         <h1 style="margin:0;">📋 {{ room.name }} - 账单历史</h1>
         <span style="font-size:14px;color:var(--text-secondary);">{{ display_floor(room.floor) }} · {{ room.room_type }}</span>
         
-        <!-- ===== 新增：水费模式切换 ===== -->
+        <!-- 水费模式切换 -->
         <div class="water-mode-selector">
             <span style="font-size:14px;">💧</span>
             <select id="roomWaterMode" data-room-id="{{ room.id }}" onchange="changeRoomWaterMode(this)">
@@ -131,16 +159,29 @@
             <span class="water-mode-status" id="waterModeStatus">✅</span>
         </div>
         
-        {% if start_date and end_date %}
-        <span style="font-size:13px;color:var(--text-tertiary);background:var(--color-gray-50);padding:2px 12px;border-radius:12px;">
-            {{ start_date.strftime('%Y-%m-%d') }} ~ {{ end_date.strftime('%Y-%m-%d') }}
-        </span>
-        {% endif %}
         <span style="font-size:15px;font-weight:600;color:var(--color-primary);margin-left:auto;">
             合计应收：¥{{ "%.2f"|format(total_receivable) }}
         </span>
     </div>
-    <a href="{{ url_for('billing.overview', period=period_type) }}" class="btn btn-secondary">← 返回账务概览</a>
+    <a href="{{ url_for('billing.overview', period='month') }}" class="btn btn-secondary">← 返回账务概览</a>
+</div>
+
+<!-- ===== 日期筛选器 ===== -->
+<div class="filter-section">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
+        <span style="font-weight: 500; color: var(--text-secondary); font-size: var(--text-sm);">📅 筛选：</span>
+        <a href="{{ url_for('billing.room_bills', room_id=room.id, period='all') }}" class="btn-period {% if period_type == 'all' or not period_type %}active{% endif %}">全部</a>
+        <a href="{{ url_for('billing.room_bills', room_id=room.id, period='month', start=now.replace(day=1).strftime('%Y-%m-%d'), end=now.strftime('%Y-%m-%d')) }}" class="btn-period {% if period_type == 'month' %}active{% endif %}">本月</a>
+        <a href="{{ url_for('billing.room_bills', room_id=room.id, period='last_month', start=(now.replace(day=1) - timedelta(days=1)).replace(day=1).strftime('%Y-%m-%d'), end=(now.replace(day=1) - timedelta(days=1)).strftime('%Y-%m-%d')) }}" class="btn-period {% if period_type == 'last_month' %}active{% endif %}">上月</a>
+        
+        <form method="get" action="{{ url_for('billing.room_bills', room_id=room.id) }}" style="display: flex; align-items: center; gap: 4px; margin-left: 8px;">
+            <input type="hidden" name="period" value="custom">
+            <input type="date" name="start" value="{{ start_date.strftime('%Y-%m-%d') if start_date else '' }}" style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 120px;">
+            <span style="color: var(--text-tertiary); font-size: var(--text-sm);">—</span>
+            <input type="date" name="end" value="{{ end_date.strftime('%Y-%m-%d') if end_date else '' }}" style="padding: 4px 8px; border: 1px solid var(--border-light); border-radius: 6px; font-size: var(--text-sm); width: 120px;">
+            <button type="submit" class="btn btn-primary" style="padding: 4px 12px; font-size: var(--text-sm);">查询</button>
+        </form>
+    </div>
 </div>
 
 <!-- ===== 租约历史 ===== -->
@@ -240,7 +281,7 @@
 
 <script>
 // ============================================
-// 1. 水费模式切换（新增）
+// 1. 水费模式切换
 // ============================================
 function changeRoomWaterMode(selectEl) {
     const roomId = selectEl.dataset.roomId;
@@ -248,7 +289,6 @@ function changeRoomWaterMode(selectEl) {
     const statusEl = document.getElementById('waterModeStatus');
     const badgeEl = document.getElementById('waterModeBadge');
     
-    // 更新徽章
     const badgeMap = {
         'unified': '🔗 统一',
         'separate': '🔀 分开',
@@ -278,7 +318,6 @@ function changeRoomWaterMode(selectEl) {
             statusEl.textContent = '✅';
             setTimeout(() => { statusEl.style.display = 'none'; }, 2000);
             
-            // 询问是否重新生成账单
             const modeName = mode === 'unified' ? '统一冷水价' : mode === 'separate' ? '冷热水分开' : '跟随全局';
             if (confirm('✅ 水费模式已更新为：' + modeName + '\n\n是否立即重新生成该房间的账单？')) {
                 regenerateRoomBills(roomId);
@@ -297,7 +336,7 @@ function changeRoomWaterMode(selectEl) {
 }
 
 // ============================================
-// 2. 重新生成该房间账单（新增）
+// 2. 重新生成该房间账单
 // ============================================
 function regenerateRoomBills(roomId) {
     fetch('/billing/api/regenerate_room/' + roomId, {
@@ -321,35 +360,7 @@ function regenerateRoomBills(roomId) {
 }
 
 // ============================================
-// 3. 卡片/列表视图切换（原有）
-// ============================================
-function switchBillView(view) {
-    const cardView = document.getElementById('billCardView');
-    const listView = document.getElementById('billListView');
-    const cardBtn = document.getElementById('billCardViewBtn');
-    const listBtn = document.getElementById('billListViewBtn');
-
-    if (view === 'card') {
-        cardView.style.display = 'block';
-        listView.style.display = 'none';
-        cardBtn.className = 'btn btn-sm btn-secondary view-btn-active';
-        listBtn.className = 'btn btn-sm btn-secondary view-btn-inactive';
-    } else {
-        cardView.style.display = 'none';
-        listView.style.display = 'block';
-        listBtn.className = 'btn btn-sm btn-secondary view-btn-active';
-        cardBtn.className = 'btn btn-sm btn-secondary view-btn-inactive';
-    }
-    localStorage.setItem('billViewMode', view);
-}
-
-document.addEventListener('DOMContentLoaded', function() {
-    const savedView = localStorage.getItem('billViewMode') || 'card';
-    switchBillView(savedView);
-});
-
-// ============================================
-// 4. 显示账单详情（原有，增强版）
+// 3. 显示账单详情
 // ============================================
 function showBillDetail(billId) {
     const modal = document.getElementById('billDetailModal');
@@ -363,10 +374,8 @@ function showBillDetail(billId) {
         .then(data => {
             title.textContent = '📋 账单详情 - ' + data.room_name;
             
-            // ===== 构建期间显示 =====
             let periodHtml = '';
             if (data.is_term) {
-                // 按租期账单
                 periodHtml = `
                     <div style="font-size:var(--text-sm);color:var(--text-secondary);margin-bottom:4px;">
                         🏠 房租周期：<strong>${data.rent_period_label || data.period_start + '~' + data.period_end}</strong>
@@ -388,7 +397,6 @@ function showBillDetail(billId) {
                     `;
                 }
             } else {
-                // 自然月账单
                 periodHtml = `
                     <div style="font-size:var(--text-sm);color:var(--text-secondary);">
                         期间：<strong>${data.period_start} ~ ${data.period_end}</strong>
@@ -396,13 +404,46 @@ function showBillDetail(billId) {
                 `;
             }
             
-            // ===== 构建水电费显示（首月显示延后提示） =====
-            let electricityDisplay = `¥${data.electricity_amount.toFixed(2)}`;
-            if (data.is_term && data.is_first_month) {
-                electricityDisplay += `<span style="font-size:10px;color:#f59e0b;display:block;">延后至下期收取</span>`;
-            } else if (data.is_term && !data.is_first_month && data.water_period_label) {
-                electricityDisplay += `<span style="font-size:10px;color:var(--text-tertiary);display:block;">${data.water_period_label}</span>`;
-            }
+            // 电费显示（含用量和单价）
+            let electricityHtml = `
+                <div class="bill-detail-item">
+                    <span class="label">⚡ 电费</span>
+                    <span class="value" style="text-align:right;">
+                        ¥${data.electricity_amount.toFixed(2)}
+                        <span style="font-size:10px;color:var(--text-tertiary);display:block;">
+                            ${data.electricity_usage.toFixed(2)} 度 × ¥${data.electricity_price.toFixed(2)}/度
+                            ${data.is_term && data.is_first_month ? '（延后至下期收取）' : ''}
+                            ${data.is_term && !data.is_first_month && data.water_period_label ? ` · ${data.water_period_label}` : ''}
+                        </span>
+                    </span>
+                </div>
+            `;
+            
+            // 冷水费显示（含用量和单价）
+            let coldWaterHtml = `
+                <div class="bill-detail-item">
+                    <span class="label">💧 冷水费</span>
+                    <span class="value" style="text-align:right;">
+                        ¥${data.cold_water_amount.toFixed(2)}
+                        <span style="font-size:10px;color:var(--text-tertiary);display:block;">
+                            ${data.cold_water_usage.toFixed(2)} 吨 × ¥${data.cold_water_price.toFixed(2)}/吨
+                        </span>
+                    </span>
+                </div>
+            `;
+            
+            // 热水费显示（含用量和单价）
+            let hotWaterHtml = `
+                <div class="bill-detail-item">
+                    <span class="label">💧 热水费</span>
+                    <span class="value" style="text-align:right;">
+                        ¥${data.hot_water_amount.toFixed(2)}
+                        <span style="font-size:10px;color:var(--text-tertiary);display:block;">
+                            ${data.hot_water_usage.toFixed(2)} 吨 × ¥${data.hot_water_price.toFixed(2)}/吨
+                        </span>
+                    </span>
+                </div>
+            `;
             
             let html = `
                 <div style="display:flex;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
@@ -426,22 +467,9 @@ function showBillDetail(billId) {
                             ${data.is_term ? `<span style="font-size:10px;color:var(--text-tertiary);display:block;">预收 ${data.rent_period_label || ''}</span>` : ''}
                         </span>
                     </div>
-                    <div class="bill-detail-item">
-                        <span class="label">⚡ 电费</span>
-                        <span class="value" style="text-align:right;">
-                            ¥${data.electricity_amount.toFixed(2)}
-                            ${data.is_term && data.is_first_month ? `<span style="font-size:10px;color:#f59e0b;display:block;">延后至下期收取</span>` : ''}
-                            ${data.is_term && !data.is_first_month && data.water_period_label ? `<span style="font-size:10px;color:var(--text-tertiary);display:block;">${data.water_period_label}</span>` : ''}
-                        </span>
-                    </div>
-                    <div class="bill-detail-item">
-                        <span class="label">💧 冷水费</span>
-                        <span class="value">¥${data.cold_water_amount.toFixed(2)}</span>
-                    </div>
-                    <div class="bill-detail-item">
-                        <span class="label">💧 热水费</span>
-                        <span class="value">¥${data.hot_water_amount.toFixed(2)}</span>
-                    </div>
+                    ${electricityHtml}
+                    ${coldWaterHtml}
+                    ${hotWaterHtml}
                     <div class="bill-detail-item">
                         <span class="label">📋 公共分摊</span>
                         <span class="value">¥${data.public_share_amount.toFixed(2)}</span>
@@ -461,30 +489,29 @@ function showBillDetail(billId) {
                 </div>
             `;
             
-            // 收款记录
-// ===== 收款记录 + 撤销按钮 =====
-if (data.payments && data.payments.length > 0) {
-    const lastPayment = data.payments[data.payments.length - 1];
-    html += `
-        <div class="payment-history">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-                <div style="font-weight:600;font-size:var(--text-sm);">💰 收款记录</div>
-                <button class="btn btn-sm btn-danger" onclick="event.stopPropagation();undoLastPayment(${data.id}, ${lastPayment.id}, ${lastPayment.amount})" 
-                        style="padding:2px 12px;font-size:11px;border:none;border-radius:4px;cursor:pointer;background:#fee2e2;color:#dc2626;">
-                    ↩️ 撤销最后一笔
-                </button>
-            </div>
-            ${data.payments.map(p => `
-                <div class="payment-item">
-                    <span>${p.date || '-'}</span>
-                    <span>${p.method || '手动'}</span>
-                    <span style="font-weight:600;">¥${p.amount.toFixed(2)}</span>
-                    <span style="color:var(--text-tertiary);font-size:11px;">${p.note || ''}</span>
-                </div>
-            `).join('')}
-        </div>
-    `;
-}
+            // 收款记录 + 撤销按钮
+            if (data.payments && data.payments.length > 0) {
+                const lastPayment = data.payments[data.payments.length - 1];
+                html += `
+                    <div class="payment-history">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                            <div style="font-weight:600;font-size:var(--text-sm);">💰 收款记录</div>
+                            <button class="btn btn-sm btn-danger" onclick="event.stopPropagation();undoLastPayment(${data.id}, ${lastPayment.id}, ${lastPayment.amount})" 
+                                    style="padding:2px 12px;font-size:11px;border:none;border-radius:4px;cursor:pointer;background:#fee2e2;color:#dc2626;">
+                                ↩️ 撤销最后一笔
+                            </button>
+                        </div>
+                        ${data.payments.map(p => `
+                            <div class="payment-item">
+                                <span>${p.date || '-'}</span>
+                                <span>${p.method || '手动'}</span>
+                                <span style="font-weight:600;">¥${p.amount.toFixed(2)}</span>
+                                <span style="color:var(--text-tertiary);font-size:11px;">${p.note || ''}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            }
             
             // 操作按钮
             if (data.status != 'paid' && data.balance > 0) {
@@ -557,7 +584,39 @@ document.getElementById('billDetailModal').addEventListener('click', function(e)
 });
 
 // ============================================
-// 5. 实收弹窗（原有）
+// 4. 撤销最后一笔收款
+// ============================================
+function undoLastPayment(billId, paymentId, amount) {
+    if (!confirm(`⚠️ 确认撤销最后一笔收款？\n\n将删除收款记录 ID: ${paymentId}\n金额: ¥${amount.toFixed(2)}\n\n此操作不可恢复，确认继续？`)) {
+        return;
+    }
+    
+    fetch('/billing/api/mark_paid/' + billId, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            action: 'undo'
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            alert('✅ ' + data.message);
+            closeBillDetail();
+            location.reload();
+        } else {
+            alert('操作失败：' + data.error);
+        }
+    })
+    .catch(err => {
+        alert('请求异常：' + err.message);
+    });
+}
+
+// ============================================
+// 5. 实收弹窗
 // ============================================
 let currentQuickBillId = null;
 let currentQuickBalance = 0;
@@ -618,7 +677,7 @@ function confirmQuickReceive() {
 }
 
 // ============================================
-// 6. 实收记录列表（原有）
+// 6. 实收记录列表
 // ============================================
 function showPaymentRecords(startDate, endDate) {
     const modal = document.getElementById('paymentRecordsModal');
@@ -673,38 +732,5 @@ document.getElementById('quickReceiveModal').addEventListener('click', function(
 document.getElementById('paymentRecordsModal').addEventListener('click', function(e) {
     if (e.target === this) closePaymentRecords();
 });
-
-// ============================================
-// 撤销最后一笔收款
-// ============================================
-function undoLastPayment(billId, paymentId, amount) {
-    if (!confirm(`⚠️ 确认撤销最后一笔收款？\n\n将删除收款记录 ID: ${paymentId}\n金额: ¥${amount.toFixed(2)}\n\n此操作不可恢复，确认继续？`)) {
-        return;
-    }
-    
-    fetch('/billing/api/mark_paid/' + billId, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-            action: 'undo'
-        })
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (data.status === 'ok') {
-            alert('✅ ' + data.message);
-            // 关闭弹窗并刷新页面
-            closeBillDetail();
-            location.reload();
-        } else {
-            alert('操作失败：' + data.error);
-        }
-    })
-    .catch(err => {
-        alert('请求异常：' + err.message);
-    });
-}
 </script>
 {% endblock %}
