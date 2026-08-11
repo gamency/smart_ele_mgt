@@ -996,18 +996,18 @@ def tenancy_detail(tenancy_id):
                          bills=bills,
                          now=datetime.now())
 
+from datetime import timedelta  # 确保顶部已导入
+
 @bp.route('/room/<int:room_id>')
 def room_bills(room_id):
-    """查看某个房间的账单历史"""
     room = Room.query.get_or_404(room_id)
     
-    # 获取时间范围参数（可选）
+    # 获取时间范围参数
     start_str = request.args.get('start')
     end_str = request.args.get('end')
-    period_type = request.args.get('period', 'all')  # 默认 all
+    period_type = request.args.get('period', 'all')
     
     if start_str and end_str:
-        # 用户主动选择了时间范围
         start_date = datetime.strptime(start_str, '%Y-%m-%d').date()
         end_date = datetime.strptime(end_str, '%Y-%m-%d').date()
         bills = RentBill.query.filter(
@@ -1016,7 +1016,6 @@ def room_bills(room_id):
             RentBill.period_end <= end_date
         ).order_by(RentBill.period_start.desc()).all()
     else:
-        # 默认显示所有账单
         bills = RentBill.query.filter_by(room_id=room_id).order_by(RentBill.period_start.desc()).all()
         start_date = None
         end_date = None
@@ -1031,10 +1030,15 @@ def room_bills(room_id):
         else:
             bill.bill_type = 'monthly'
     
-    # 租约历史
     tenancies = TenancyRecord.query.filter_by(room_id=room_id).order_by(TenancyRecord.start_date.desc()).all()
-    
     total_receivable = sum(b.total_amount for b in bills)
+    
+    # ===== 预计算日期（用于模板筛选器） =====
+    today = datetime.now().date()
+    month_start = today.replace(day=1)
+    month_end = today
+    last_month_end = month_start - timedelta(days=1)
+    last_month_start = last_month_end.replace(day=1)
     
     return render_template('billing/room_bills.html',
                          room=room,
@@ -1044,7 +1048,12 @@ def room_bills(room_id):
                          end_date=end_date,
                          total_receivable=round(total_receivable, 2),
                          period_type=period_type,
-                         now=datetime.now())
+                         now=datetime.now(),
+                         # ===== 新增日期变量 =====
+                         month_start_str=month_start.strftime('%Y-%m-%d'),
+                         month_end_str=month_end.strftime('%Y-%m-%d'),
+                         last_month_start_str=last_month_start.strftime('%Y-%m-%d'),
+                         last_month_end_str=last_month_end.strftime('%Y-%m-%d'))
 
 @bp.route('/api/payment_records')
 def api_payment_records():

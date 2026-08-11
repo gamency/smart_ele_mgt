@@ -167,12 +167,13 @@
 </div>
 
 <!-- ===== 日期筛选器 ===== -->
+<!-- ===== 日期筛选器 ===== -->
 <div class="filter-section">
     <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
         <span style="font-weight: 500; color: var(--text-secondary); font-size: var(--text-sm);">📅 筛选：</span>
         <a href="{{ url_for('billing.room_bills', room_id=room.id, period='all') }}" class="btn-period {% if period_type == 'all' or not period_type %}active{% endif %}">全部</a>
-        <a href="{{ url_for('billing.room_bills', room_id=room.id, period='month', start=now.replace(day=1).strftime('%Y-%m-%d'), end=now.strftime('%Y-%m-%d')) }}" class="btn-period {% if period_type == 'month' %}active{% endif %}">本月</a>
-        <a href="{{ url_for('billing.room_bills', room_id=room.id, period='last_month', start=(now.replace(day=1) - timedelta(days=1)).replace(day=1).strftime('%Y-%m-%d'), end=(now.replace(day=1) - timedelta(days=1)).strftime('%Y-%m-%d')) }}" class="btn-period {% if period_type == 'last_month' %}active{% endif %}">上月</a>
+        <a href="{{ url_for('billing.room_bills', room_id=room.id, period='month', start=month_start_str, end=month_end_str) }}" class="btn-period {% if period_type == 'month' %}active{% endif %}">本月</a>
+        <a href="{{ url_for('billing.room_bills', room_id=room.id, period='last_month', start=last_month_start_str, end=last_month_end_str) }}" class="btn-period {% if period_type == 'last_month' %}active{% endif %}">上月</a>
         
         <form method="get" action="{{ url_for('billing.room_bills', room_id=room.id) }}" style="display: flex; align-items: center; gap: 4px; margin-left: 8px;">
             <input type="hidden" name="period" value="custom">
