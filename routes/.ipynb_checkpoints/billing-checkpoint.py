@@ -11,33 +11,6 @@ bp = Blueprint('billing', __name__, url_prefix='/billing')
 
 # ========== 日期辅助 ==========
 
-# def get_period_range(period_type, start_str=None, end_str=None):
-#     """根据快捷按钮类型计算时间范围"""
-#     today = datetime.now().date()
-    
-#     if period_type == 'today':
-#         return today, today
-#     elif period_type == 'month':
-#         return today.replace(day=1), today
-#     elif period_type == 'last_month':
-#         first = today.replace(day=1)
-#         start = (first - timedelta(days=1)).replace(day=1)
-#         end = first - timedelta(days=1)
-#         return start, end
-#     elif period_type == 'half_year':
-#         return today - timedelta(days=180), today
-#     elif period_type == 'year_to_date':
-#         return today.replace(month=1, day=1), today
-#     elif period_type == 'custom':
-#         if start_str and end_str:
-#             start = datetime.strptime(start_str, '%Y-%m-%d').date()
-#             end = datetime.strptime(end_str, '%Y-%m-%d').date()
-#             return start, end
-#         else:
-#             return today.replace(day=1), today
-#     else:
-#         return today.replace(day=1), today
-
 def get_period_range(period_type, start_str=None, end_str=None):
     """根据快捷按钮类型计算时间范围"""
     today = datetime.now().date()
@@ -1025,18 +998,18 @@ def tenancy_detail(tenancy_id):
 
 @bp.route('/room/<int:room_id>')
 def room_bills(room_id):
-    """查看某个房间的账单历史，支持时间范围筛选"""
+    """查看某个房间的账单历史"""
     room = Room.query.get_or_404(room_id)
     
-    # 获取时间范围参数
+    # 获取时间范围参数（可选）
     start_str = request.args.get('start')
     end_str = request.args.get('end')
-    period_type = request.args.get('period', 'month')
+    period_type = request.args.get('period', 'all')  # 默认 all
     
     if start_str and end_str:
+        # 用户主动选择了时间范围
         start_date = datetime.strptime(start_str, '%Y-%m-%d').date()
         end_date = datetime.strptime(end_str, '%Y-%m-%d').date()
-        # ===== 修复：使用 period_end 筛选 =====
         bills = RentBill.query.filter(
             RentBill.room_id == room_id,
             RentBill.period_end >= start_date,
@@ -1048,6 +1021,7 @@ def room_bills(room_id):
         start_date = None
         end_date = None
     
+    # 补充动态属性
     for bill in bills:
         payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
         bill.paid_amount = sum(p.amount for p in payments)
@@ -1057,10 +1031,9 @@ def room_bills(room_id):
         else:
             bill.bill_type = 'monthly'
     
-    # 获取该房间的租约历史
+    # 租约历史
     tenancies = TenancyRecord.query.filter_by(room_id=room_id).order_by(TenancyRecord.start_date.desc()).all()
     
-    # 计算汇总金额（用于顶部显示）
     total_receivable = sum(b.total_amount for b in bills)
     
     return render_template('billing/room_bills.html',
