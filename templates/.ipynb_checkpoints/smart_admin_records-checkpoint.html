@@ -442,13 +442,22 @@
                             <span style="color:var(--text-tertiary);font-size:12px;">无照片</span>
                         {% endif %}
                     </td>
-                    <td>
-                        <button class="btn btn-sm btn-primary" onclick="showDetail({{ record.id }})">详情</button>
-                        <button class="btn btn-sm btn-warning" onclick="reRecognize({{ record.id }})">🔄 重新识别</button>
-                        <a href="{{ url_for('entry.index', date=record.read_date.strftime('%Y-%m-%d')) }}" 
-                           class="btn btn-sm btn-secondary" 
-                           target="_blank">✏️ 修正</a>
-                    </td>
+<td>
+    <button class="btn btn-sm btn-primary" onclick="showDetail({{ record.id }})">详情</button>
+    <button class="btn btn-sm btn-warning" onclick="reRecognize({{ record.id }})">🔄 重新识别</button>
+    {% if record.resource_type == 'electric' %}
+        <a href="{{ url_for('entry.index', date=record.read_date.strftime('%Y-%m-%d')) }}" 
+           class="btn btn-sm btn-secondary" 
+           target="_blank">✏️ 修正</a>
+    {% elif record.resource_type in ['cold_water', 'hot_water'] %}
+        <a href="{{ url_for('water_meter.manual_input', date=record.read_date.strftime('%Y-%m-%d'), resource_type=record.resource_type) }}" 
+           class="btn btn-sm btn-secondary" 
+           target="_blank">✏️ 修正</a>
+    {% else %}
+        <a href="#" class="btn btn-sm btn-secondary" 
+           onclick="alert('未知资源类型，请手动录入')">✏️ 修正</a>
+    {% endif %}
+</td>
                 </tr>
                 {% endfor %}
             </tbody>
