@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, and_, or_
 import calendar
 from utils.config_utils import get_cold_water_price, get_hot_water_price
+from utils.wiki_sync import sync_bill_page, sync_room_page, sync_index_page
 
 bp = Blueprint('billing', __name__, url_prefix='/billing')
 
@@ -757,12 +758,24 @@ def generate():
                 current = datetime(y, m + 1, 1).date()
         
         flash(f'已生成 {total_new} 条新账单，更新 {total_updated} 条（{start_str} ~ {end_str}）', 'success')
+
+        for room in Room.query.all():
+            sync_room_page(room.id)
+            sync_index_page()
+            flash(f'已生成 {total_new} 条新账单，更新 {total_updated} 条，知识库已同步', 'success')
+            
         return redirect(url_for('billing.overview', period=period_type, start=start_str, end=end_str))
     
     elif year and month:
         # 单月生成
         new_count, updated_count = generate_bills_for_month(year, month, force_update=True)
         flash(f'账单已处理（{year}-{month:02d}）：新增 {new_count} 条，更新 {updated_count} 条', 'success')
+
+        for room in Room.query.all():
+            sync_room_page(room.id)
+            sync_index_page()
+            flash(f'已生成 {total_new} 条新账单，更新 {total_updated} 条，知识库已同步', 'success')
+                    
         return redirect(url_for('billing.overview', period=period_type, year=year, month=month))
     
     else:
@@ -770,6 +783,12 @@ def generate():
         today = datetime.now().date()
         new_count, updated_count = generate_bills_for_month(today.year, today.month, force_update=True)
         flash(f'账单已处理（{today.year}-{today.month:02d}）：新增 {new_count} 条，更新 {updated_count} 条', 'success')
+        
+        for room in Room.query.all():
+            sync_room_page(room.id)
+            sync_index_page()
+            flash(f'已生成 {total_new} 条新账单，更新 {total_updated} 条，知识库已同步', 'success')
+        
         return redirect(url_for('billing.overview', period='month'))
 
 
@@ -1335,6 +1354,11 @@ def api_mark_paid(bill_id):
         bill.status = 'partial'
     bill.updated_at = datetime.now()
     db.session.commit()
+
+    # from utils.wiki_sync import sync_bill_page, sync_room_page, sync_index_page
+    sync_bill_page(bill_id)
+    sync_room_page(bill.room_id)
+    sync_index_page()
     
     return jsonify({
         'status': 'ok',
