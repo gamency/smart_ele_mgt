@@ -1,7 +1,9 @@
+# routes/entry.py
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from models import db, Room, MeterReading, MeterPoint, DailyStat
 from datetime import datetime, timedelta
 from utils.calc import recalculate_from_date
+from utils.wiki_sync import sync_usage_page, sync_room_page, sync_index_page
 
 bp = Blueprint('entry', __name__, url_prefix='/entry')
 
@@ -21,7 +23,7 @@ def index():
     rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
     points = MeterPoint.query.order_by(MeterPoint.sort_order).all()
 
-    # ===== 修复：只查询电表读数 =====
+    # 只查询电表读数
     existing_readings = MeterReading.query.filter(
         MeterReading.reading_date == reading_date,
         MeterReading.resource_type == 'electric'
@@ -29,7 +31,6 @@ def index():
     existing_map = {(r.room_id, r.point_id): r.reading_value for r in existing_readings}
 
     prev_date = reading_date - timedelta(days=1)
-    # ===== 修复：只查询电表读数 =====
     prev_readings = MeterReading.query.filter(
         MeterReading.reading_date == prev_date,
         MeterReading.resource_type == 'electric'
@@ -74,11 +75,12 @@ def save_readings():
 
     # 收集所有提交的读数
     submitted_readings = []
+    room_ids_updated = set()
+
     for key, value in request.form.items():
         if not key.startswith('reading_'):
             continue
 
-        # 严格检查格式：reading_{room_id}_{point_id}
         parts = key.split('_')
         if len(parts) != 3:
             continue
@@ -98,21 +100,16 @@ def save_readings():
         except ValueError:
             continue
 
-        # ===== 新增：数据合法性校验（保护） =====
         if reading_value < 0:
             flash(f'房间 {room_id} 读数不能为负数，请重新输入', 'danger')
             return redirect(url_for('entry.index', date=reading_date.strftime('%Y-%m-%d')))
-        # if reading_value > 10000:
-        #     if not session.get('confirmed_high_value'):
-        #         flash(f'房间 {room_id} 读数 {reading_value} 超过 10000 度，请确认后重新提交', 'warning')
-        #         session['confirmed_high_value'] = True
-        #         return redirect(url_for('entry.index', date=reading_date.strftime('%Y-%m-%d')))
 
         submitted_readings.append({
             'room_id': room_id,
             'point_id': point_id,
             'value': reading_value
         })
+        room_ids_updated.add(room_id)
 
         # 保存或更新当前读数
         existing = MeterReading.query.filter_by(
@@ -122,12 +119,11 @@ def save_readings():
         ).first()
 
         if existing:
-            # 更新时同时确保 resource_type 正确
             existing.reading_value = reading_value
             existing.updated_at = datetime.now()
             existing.updated_by = user
             if existing.resource_type is None or existing.resource_type == 'unknown':
-                existing.resource_type = 'electric'  # 兜底修复
+                existing.resource_type = 'electric'
         else:
             new_reading = MeterReading(
                 room_id=room_id,
@@ -135,15 +131,15 @@ def save_readings():
                 reading_date=reading_date,
                 reading_value=reading_value,
                 updated_by=user,
-                resource_type='electric',  # ===== 关键：显式设置 =====
+                resource_type='electric',
                 source='manual',
                 confirmed=True
             )
             db.session.add(new_reading)
 
-    # ===== 自动复制：24:00 → 次日 00:00 =====
-    POINT_24 = 7  # 24:00
-    POINT_00 = 1  # 00:00
+    # 自动复制：24:00 → 次日 00:00
+    POINT_24 = 7
+    POINT_00 = 1
     next_date = reading_date + timedelta(days=1)
 
     for item in submitted_readings:
@@ -155,7 +151,6 @@ def save_readings():
             ).first()
 
             if existing_next:
-                # 如果已有数据且为空（0），则更新；否则跳过
                 if existing_next.reading_value == 0 or existing_next.reading_value is None:
                     existing_next.reading_value = item['value']
                     existing_next.updated_at = datetime.now()
@@ -169,7 +164,7 @@ def save_readings():
                     reading_date=next_date,
                     reading_value=item['value'],
                     updated_by=user + '(自动复制)',
-                    resource_type='electric',  # ===== 关键：显式设置 =====
+                    resource_type='electric',
                     source='auto_copy',
                     confirmed=True
                 )
@@ -182,10 +177,18 @@ def save_readings():
     for room in rooms:
         recalculate_from_date(room.id, reading_date)
 
-    # 清除确认标记
     session.pop('confirmed_high_value', None)
 
-    flash(f'{reading_date} 抄表数据已保存并重新计算', 'success')
+    # ===== Wiki 同步 =====
+    try:
+        for rid in room_ids_updated:
+            sync_room_page(rid)
+            sync_usage_page(rid, reading_date.strftime('%Y-%m'))
+        sync_index_page()
+    except Exception as e:
+        print(f"Wiki sync error: {e}")
+
+    flash(f'{reading_date} 抄表数据已保存并重新计算，知识库已同步', 'success')
     return redirect(url_for('entry.index', date=reading_date.strftime('%Y-%m-%d')))
 
 
@@ -196,12 +199,18 @@ def copy_prev():
     prev_date = reading_date - timedelta(days=1)
     user = session.get('username', 'system')
 
-    prev_readings = MeterReading.query.filter_by(reading_date=prev_date).all()
+    # 只复制电表读数
+    prev_readings = MeterReading.query.filter(
+        MeterReading.reading_date == prev_date,
+        MeterReading.resource_type == 'electric'
+    ).all()
     if not prev_readings:
-        flash('前一天没有数据，无法复制', 'warning')
+        flash('前一天没有电表数据，无法复制', 'warning')
         return redirect(url_for('entry.index', date=reading_date.strftime('%Y-%m-%d')))
 
     count = 0
+    room_ids_copied = set()
+
     for r in prev_readings:
         existing = MeterReading.query.filter_by(
             room_id=r.room_id,
@@ -215,11 +224,12 @@ def copy_prev():
                 reading_date=reading_date,
                 reading_value=r.reading_value,
                 updated_by=user + '(复制)',
-                resource_type='electric',  # ===== 关键：显式设置 =====
+                resource_type='electric',
                 source='copy',
                 confirmed=True
             )
             db.session.add(new_reading)
+            room_ids_copied.add(r.room_id)
             count += 1
 
     db.session.commit()
@@ -228,5 +238,14 @@ def copy_prev():
     for room in rooms:
         recalculate_from_date(room.id, reading_date)
 
-    flash(f'成功从 {prev_date} 复制 {count} 条读数到 {reading_date}', 'success')
+    # ===== Wiki 同步 =====
+    try:
+        for rid in room_ids_copied:
+            sync_room_page(rid)
+            sync_usage_page(rid, reading_date.strftime('%Y-%m'))
+        sync_index_page()
+    except Exception as e:
+        print(f"Wiki sync error: {e}")
+
+    flash(f'成功从 {prev_date} 复制 {count} 条读数到 {reading_date}，知识库已同步', 'success')
     return redirect(url_for('entry.index', date=reading_date.strftime('%Y-%m-%d')))

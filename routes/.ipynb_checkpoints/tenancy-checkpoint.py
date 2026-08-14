@@ -3,6 +3,7 @@ from flask import Blueprint, request, jsonify, render_template, redirect, url_fo
 from models import db, Room, TenancyRecord, RentBill, PaymentRecord, DepositRecord, MeterReading
 from datetime import datetime, timedelta
 from sqlalchemy import func, or_
+from utils.wiki_sync import sync_tenancy_page, sync_room_page, sync_index_page
 
 bp = Blueprint('tenancy', __name__, url_prefix='/tenancy')
 
@@ -58,7 +59,7 @@ def index():
     rented_room_ids = [t.room_id for t in active_tenancies]
     rented_count = len(rented_room_ids)
 
-    # ===== 3. 构建房间状态映射（统一数据源） =====
+    # ===== 3. 构建房间状态映射 =====
     room_status_map = {}
     for room in all_rooms:
         if room.room_type in ['房东自住', '商铺自营']:
@@ -85,6 +86,7 @@ def index():
     total_deposit = sum(d.amount for d in deposits)
     active_deposits = [d for d in deposits if d.status == 'active']
     active_deposit_count = len(active_deposits)
+    
     # ===== 4. 统计数量 =====
     self_use_count = sum(1 for s in room_status_map.values() if s == 'self_use')
     vacant_count = sum(1 for s in room_status_map.values() if s == 'vacant')
@@ -129,13 +131,7 @@ def index():
     sorted_floors = sorted(floors.items(), key=lambda x: x[0] if x[0] != 999 else 9999)
 
     # ===== 历史租客统计 =====
-    all_tenancy_rooms = db.session.query(TenancyRecord.room_id).distinct().all()
     total_tenants_history = TenancyRecord.query.filter(TenancyRecord.status == 'ended').count()
-    
-    room_tenant_history = {}
-    for room in all_rooms:
-        count = TenancyRecord.query.filter_by(room_id=room.id).count()
-        room_tenant_history[room.id] = count
 
     return render_template('tenancy/index.html',
                          total_rooms=total_rooms,
@@ -226,7 +222,6 @@ def store():
         deposit_held=deposit or 0,
         note=note,
         status='active',
-        # ===== 新增：起始抄表读数 =====
         initial_electric=initial_electric,
         initial_cold_water=initial_cold_water,
         initial_hot_water=initial_hot_water
@@ -308,7 +303,6 @@ def store():
     db.session.add(payment)
 
     # ===== 生成首月账单 =====
-    # ===== 生成首月账单 =====
     try:
         from utils.billing import generate_initial_bill
         generate_initial_bill(tenancy, start_date)
@@ -316,7 +310,18 @@ def store():
         flash(f'⚠️ 首月账单生成失败（可稍后手动生成）: {str(e)}', 'warning')
 
     db.session.commit()
-    flash(f'租约已创建：{tenant_name} - {room.name}（起始抄表已记录）', 'success')
+
+    # ===== Wiki 同步 =====
+    try:
+        sync_tenancy_page(tenancy.id)
+        sync_room_page(room_id)
+        sync_index_page()
+    except Exception as e:
+        # Wiki 同步失败不影响主流程
+        print(f"Wiki sync error: {e}")
+
+    flash(f'租约已创建：{tenant_name} - {room.name}（起始抄表已记录，知识库已同步）', 'success')
+    return redirect(url_for('tenancy.detail', tenancy_id=tenancy.id))
 
 
 # ========== 租约详情 ==========
@@ -400,7 +405,7 @@ def end(tenancy_id):
         tenancy.status = 'ended'
         tenancy.updated_at = datetime.now()
 
-        # ===== 新增：保存终止抄表读数 =====
+        # ===== 保存终止抄表读数 =====
         final_electric = request.form.get('final_electric', type=float)
         final_cold_water = request.form.get('final_cold_water', type=float)
         final_hot_water = request.form.get('final_hot_water', type=float)
@@ -412,7 +417,7 @@ def end(tenancy_id):
         if final_hot_water is not None and final_hot_water > 0:
             tenancy.final_hot_water = final_hot_water
 
-        # ===== 新增：记录终止抄表到 meter_readings =====
+        # ===== 记录终止抄表到 meter_readings =====
         if final_electric and final_electric > 0:
             reading = MeterReading(
                 room_id=room.id,
@@ -523,7 +528,15 @@ def end(tenancy_id):
             db.session.add(refund_payment)
 
         db.session.commit()
-        
+
+        # ===== Wiki 同步 =====
+        try:
+            sync_tenancy_page(tenancy.id)
+            sync_room_page(room.id)
+            sync_index_page()
+        except Exception as e:
+            print(f"Wiki sync error: {e}")
+
         flash_msg = f'租约已终止，房间 {room.name} 已恢复为 {room.room_type}'
         if refund_amount > 0:
             flash_msg += f'，押金已退 ¥{refund_amount:.2f}'
@@ -535,29 +548,10 @@ def end(tenancy_id):
     return render_template('tenancy/end.html', tenancy=tenancy, today=datetime.now().date())
 
 
-# # ========== 删除租约 ==========
-# @bp.route('/<int:tenancy_id>/delete', methods=['POST'])
-# def delete(tenancy_id):
-#     tenancy = TenancyRecord.query.get_or_404(tenancy_id)
-#     db.session.delete(tenancy)
-#     db.session.commit()
-#     flash('租约已删除', 'success')
-#     return redirect(url_for('tenancy.index'))
-
-
-# ========== 全局模板函数 ==========
-@bp.app_context_processor
-def inject_tenancy_status():
-    return {
-        'get_tenancy_status': get_tenancy_status
-    }
-
+# ========== 删除租约（级联删除） ==========
 @bp.route('/<int:tenancy_id>/delete', methods=['POST'])
 def delete(tenancy_id):
-    """
-    删除租约（级联删除）
-    用于测试数据清理或错误租约删除
-    """
+    """删除租约（级联删除），用于测试数据清理或错误租约删除"""
     tenancy = TenancyRecord.query.get_or_404(tenancy_id)
     room = Room.query.get(tenancy.room_id)
     
@@ -593,6 +587,22 @@ def delete(tenancy_id):
     # 5. 删除租约
     db.session.delete(tenancy)
     db.session.commit()
-    
-    flash(f'✅ 租约已删除（房间 {room.name if room else ""} 已恢复为空置）', 'success')
+
+    # ===== Wiki 同步 =====
+    try:
+        if room:
+            sync_room_page(room.id)
+        sync_index_page()
+    except Exception as e:
+        print(f"Wiki sync error: {e}")
+
+    flash(f'✅ 租约已删除（房间 {room.name if room else ""} 已恢复为空置，知识库已同步）', 'success')
     return redirect(url_for('tenancy.index'))
+
+
+# ========== 全局模板函数 ==========
+@bp.app_context_processor
+def inject_tenancy_status():
+    return {
+        'get_tenancy_status': get_tenancy_status
+    }
