@@ -207,7 +207,7 @@ def view_page(page_path):
     # Markdown → HTML
     html_content = markdown.markdown(
         content,
-        extensions=['extra', 'nl2br', 'linkify']
+        extensions=['extra', 'nl2br']
     )
     
     # 提取标题
