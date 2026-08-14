@@ -259,7 +259,7 @@ def api_search():
     return jsonify(results)
 
 
-@bp.route('/api/refresh', methods=['POST'])
+@bp.route('/api/refresh', methods=['GET', 'POST'])
 def api_refresh():
     """触发 AI 重新生成知识库"""
     try:
