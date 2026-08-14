@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} - 知识库{% endblock %}
+
+{% block extra_head %}
+<style>
+    .wiki-page-content {
+        background: white;
+        border-radius: var(--radius-md);
+        padding: 32px 40px;
+        border: 1px solid var(--border-light);
+        line-height: 1.8;
+        font-size: 15px;
+    }
+    .wiki-page-content h1 { font-size: 28px; border-bottom: 2px solid var(--border-light); padding-bottom: 12px; }
+    .wiki-page-content h2 { font-size: 22px; margin-top: 24px; }
+    .wiki-page-content h3 { font-size: 18px; margin-top: 16px; }
+    .wiki-page-content table { width: 100%; border-collapse: collapse; margin: 16px 0; }
+    .wiki-page-content th, .wiki-page-content td { padding: 8px 12px; border: 1px solid var(--border-light); }
+    .wiki-page-content th { background: var(--color-gray-50); font-weight: 600; }
+    .wiki-page-content code { background: var(--color-gray-50); padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+    .wiki-page-content pre { background: var(--color-gray-50); padding: 16px; border-radius: var(--radius-sm); overflow-x: auto; }
+    .wiki-page-content blockquote { border-left: 4px solid var(--color-primary); padding-left: 16px; color: var(--text-secondary); }
+    .wiki-page-content a { color: var(--color-primary); text-decoration: none; }
+    .wiki-page-content a:hover { text-decoration: underline; }
+    .wiki-page-content .wiki-link { background: #eff6ff; padding: 0 4px; border-radius: 4px; }
+    .wiki-toolbar {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div>
+            <a href="{{ url_for('wiki.index') }}" style="font-size:14px;color:var(--text-tertiary);text-decoration:none;">← 返回知识库</a>
+            <h1 style="margin:4px 0 0 0;">{{ title }}</h1>
+        </div>
+        <div style="display:flex;gap:8px;">
+            <a href="{{ url_for('wiki.edit_page', page_path=page_path) }}" class="btn btn-secondary">✏️ 编辑</a>
+        </div>
+    </div>
+</div>
+
+<div class="wiki-toolbar">
+    <span style="font-size:12px;color:var(--text-tertiary);">📁 {{ page_path }}</span>
+</div>
+
+<div class="wiki-page-content">
+    {{ content|safe }}
+</div>
+{% endblock %}

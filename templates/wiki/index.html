@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+
+{% block title %}📚 知识库{% endblock %}
+
+{% block extra_head %}
+<style>
+    .wiki-grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+    .wiki-layout {
+        display: flex;
+        gap: 24px;
+        align-items: flex-start;
+    }
+    .wiki-sidebar {
+        width: 280px;
+        flex-shrink: 0;
+        background: white;
+        border-radius: var(--radius-md);
+        padding: 16px;
+        border: 1px solid var(--border-light);
+        max-height: 70vh;
+        overflow-y: auto;
+        position: sticky;
+        top: 80px;
+    }
+    .wiki-sidebar .tree-item {
+        padding: 4px 8px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        transition: background 0.15s;
+    }
+    .wiki-sidebar .tree-item:hover {
+        background: var(--color-gray-50);
+    }
+    .wiki-sidebar .tree-item.folder {
+        font-weight: 600;
+        color: var(--text-primary);
+    }
+    .wiki-sidebar .tree-item.file {
+        padding-left: 28px;
+        color: var(--text-secondary);
+    }
+    .wiki-sidebar .tree-item.file.active {
+        background: #eff6ff;
+        color: var(--color-primary);
+        font-weight: 500;
+    }
+    .wiki-main {
+        flex: 1;
+        min-width: 0;
+    }
+    .wiki-page-preview {
+        background: white;
+        border-radius: var(--radius-md);
+        padding: 20px 24px;
+        border: 1px solid var(--border-light);
+        margin-bottom: 16px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .wiki-page-preview:hover {
+        border-color: var(--color-primary);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+    }
+    .wiki-page-preview .page-title {
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--text-primary);
+    }
+    .wiki-page-preview .page-summary {
+        font-size: 13px;
+        color: var(--text-tertiary);
+        margin-top: 4px;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    .wiki-page-preview .page-meta {
+        font-size: 11px;
+        color: var(--text-tertiary);
+        margin-top: 8px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div>
+            <h1 style="margin:0;">📚 知识库</h1>
+            <p class="subtitle">房屋管理的结构化知识，持续由 AI 维护更新</p>
+        </div>
+        <div style="display:flex;gap:8px;">
+            <button class="btn btn-secondary" onclick="refreshWiki()">🔄 刷新知识库</button>
+            <a href="{{ url_for('wiki.edit_page', page_path='index') }}" class="btn btn-primary">✏️ 编辑首页</a>
+        </div>
+    </div>
+</div>
+
+<!-- 统计卡片 -->
+<div class="wiki-grid-4">
+    <div class="stat-card card-primary"><div class="card-title">🏠 总房间</div><div class="card-value">{{ stats.total_rooms }}</div></div>
+    <div class="stat-card card-success"><div class="card-title">📋 已出租</div><div class="card-value">{{ stats.rented }}</div></div>
+    <div class="stat-card card-warning"><div class="card-title">🏚️ 空置</div><div class="card-value">{{ stats.vacant }}</div></div>
+    <div class="stat-card card-info"><div class="card-title">💰 本月账单</div><div class="card-value">{{ stats.bills_this_month }}</div></div>
+</div>
+
+<!-- 主体布局 -->
+<div class="wiki-layout">
+    <!-- 侧边栏：目录树 -->
+    <div class="wiki-sidebar">
+        <div style="font-weight:600;font-size:13px;color:var(--text-secondary);padding-bottom:8px;border-bottom:1px solid var(--border-light);margin-bottom:8px;">
+            📂 目录
+        </div>
+        <div id="wikiTree">
+            {% for item in tree %}
+            <div class="tree-item folder" onclick="toggleFolder(this)">
+                📁 {{ item.name }}
+            </div>
+            {% for child in item.children %}
+            <div class="tree-item file" onclick="location.href='{{ url_for('wiki.view_page', page_path=child.path) }}'">
+                📄 {{ child.name }}
+            </div>
+            {% endfor %}
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- 主内容：最近页面 -->
+    <div class="wiki-main">
+        <h3 style="margin-top:0;">📄 最近更新的页面</h3>
+        {% for page in recent_pages %}
+        <div class="wiki-page-preview" onclick="location.href='{{ url_for('wiki.view_page', page_path=page.path) }}'">
+            <div class="page-title">{{ page.title }}</div>
+            <div class="page-summary">{{ page.summary }}</div>
+            <div class="page-meta">更新于 {{ page.updated_at }} · {{ page.category }}</div>
+        </div>
+        {% else %}
+        <div style="text-align:center;padding:40px 0;color:var(--text-tertiary);">
+            <p>📭 暂无页面，点击「刷新知识库」生成</p>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<script>
+function toggleFolder(el) {
+    // 展开/折叠文件夹
+    const next = el.nextElementSibling;
+    if (next && next.classList.contains('file')) {
+        // 简单切换：找所有同级文件节点
+        let sibling = el.nextElementSibling;
+        let visible = true;
+        while (sibling && sibling.classList.contains('file')) {
+            if (sibling.style.display === 'none') visible = false;
+            sibling = sibling.nextElementSibling;
+        }
+        sibling = el.nextElementSibling;
+        while (sibling && sibling.classList.contains('file')) {
+            sibling.style.display = visible ? 'none' : 'block';
+            sibling = sibling.nextElementSibling;
+        }
+        el.textContent = (visible ? '📂' : '📁') + el.textContent.slice(2);
+    }
+}
+
+function refreshWiki() {
+    if (!confirm('确认刷新知识库？AI 将重新生成所有页面')) return;
+    fetch('/wiki/api/refresh')
+        .then(r => r.json())
+        .then(data => {
+            alert('✅ 知识库刷新已启动，请稍后查看');
+            location.reload();
+        })
+        .catch(err => alert('请求失败：' + err.message));
+}
+</script>
+{% endblock %}
