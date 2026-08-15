@@ -1429,3 +1429,135 @@ def api_regenerate_room(room_id):
         'deleted': deleted_count,
         'generated': generated
     })
+
+# routes/billing.py - 在文件末尾添加
+
+@bp.route('/export_bills')
+def export_bills():
+    """导出账务概览数据（Excel）"""
+    from datetime import datetime
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    
+    period_type = request.args.get('period', 'month')
+    start_str = request.args.get('start')
+    end_str = request.args.get('end')
+    status_filter = request.args.get('status', 'all')
+    room_id_filter = request.args.get('room_id', type=int)
+    
+    start_date, end_date = get_period_range(period_type, start_str, end_str)
+    
+    # 获取账单数据
+    bills = RentBill.query.filter(
+        RentBill.period_end >= start_date,
+        RentBill.period_end <= end_date
+    ).all()
+    
+    if room_id_filter:
+        bills = [b for b in bills if b.room_id == room_id_filter]
+    
+    if status_filter == 'pending':
+        bills = [b for b in bills if b.status == 'pending']
+    elif status_filter == 'paid':
+        bills = [b for b in bills if b.status == 'paid']
+    elif status_filter == 'partial':
+        bills = [b for b in bills if b.status == 'partial']
+    elif status_filter == 'overdue':
+        bills = [b for b in bills if b.status in ['pending', 'partial'] and b.period_end < datetime.now().date()]
+    
+    # 创建 Excel
+    wb = Workbook()
+    ws = wb.active
+    ws.title = '账务概览'
+    
+    # 样式
+    header_font = Font(bold=True, color='FFFFFF')
+    header_fill = PatternFill(start_color='4A6CF7', end_color='4A6CF7', fill_type='solid')
+    header_alignment = Alignment(horizontal='center', vertical='center')
+    border = Border(
+        left=Side(style='thin'),
+        right=Side(style='thin'),
+        top=Side(style='thin'),
+        bottom=Side(style='thin')
+    )
+    
+    # 标题
+    ws.merge_cells('A1:K1')
+    ws['A1'] = f'账务概览 - {start_date} 至 {end_date}'
+    ws['A1'].font = Font(size=16, bold=True)
+    ws['A1'].alignment = Alignment(horizontal='center')
+    
+    # 表头
+    headers = ['房间', '租客', '账单周期', '房租', '电费', '冷水费', '热水费', '公共分摊', '合计', '已收', '余额', '状态']
+    col_letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L']
+    
+    for i, header in enumerate(headers):
+        cell = ws[f'{col_letters[i]}3']
+        cell.value = header
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = header_alignment
+        cell.border = border
+    
+    # 数据
+    row = 4
+    total_receivable = 0
+    total_paid = 0
+    total_balance = 0
+    
+    for bill in bills:
+        payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
+        paid = sum(p.amount for p in payments)
+        balance = bill.total_amount - paid
+        
+        total_receivable += bill.total_amount
+        total_paid += paid
+        total_balance += balance
+        
+        ws[f'A{row}'] = bill.room.name if bill.room else '-'
+        ws[f'B{row}'] = bill.tenancy.tenant_name if bill.tenancy else '-'
+        ws[f'C{row}'] = bill.bill_month
+        ws[f'D{row}'] = bill.rent_amount
+        ws[f'E{row}'] = bill.electricity_amount
+        ws[f'F{row}'] = bill.cold_water_amount
+        ws[f'G{row}'] = bill.hot_water_amount
+        ws[f'H{row}'] = bill.public_share_amount
+        ws[f'I{row}'] = bill.total_amount
+        ws[f'J{row}'] = paid
+        ws[f'K{row}'] = balance
+        ws[f'L{row}'] = bill.status
+        
+        for col in col_letters:
+            ws[f'{col}{row}'].border = border
+            ws[f'{col}{row}'].alignment = Alignment(horizontal='center' if col in ['A','B','C','L'] else 'right')
+        
+        row += 1
+    
+    # 合计行
+    ws[f'A{row}'] = '合计'
+    ws[f'A{row}'].font = Font(bold=True)
+    ws[f'I{row}'] = round(total_receivable, 2)
+    ws[f'J{row}'] = round(total_paid, 2)
+    ws[f'K{row}'] = round(total_balance, 2)
+    ws[f'I{row}'].font = Font(bold=True)
+    ws[f'J{row}'].font = Font(bold=True)
+    ws[f'K{row}'].font = Font(bold=True)
+    
+    # 列宽
+    col_widths = {'A': 12, 'B': 12, 'C': 18, 'D': 12, 'E': 12, 'F': 12, 'G': 12, 'H': 12, 'I': 12, 'J': 12, 'K': 12, 'L': 12}
+    for col, width in col_widths.items():
+        ws.column_dimensions[col].width = width
+    
+    # 保存
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+    
+    filename = f'账务概览_{start_date}_至_{end_date}.xlsx'
+    return send_file(
+        output,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=filename
+    )
