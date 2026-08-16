@@ -728,6 +728,7 @@ def expense_detail():
 def generate():
     """手动触发生成账单，支持时间范围批量生成"""
     from utils.billing import generate_bills_for_month
+    from utils.wiki_sync import sync_room_page, sync_index_page
     
     year = request.form.get('year', type=int)
     month = request.form.get('month', type=int)
@@ -735,13 +736,16 @@ def generate():
     end_str = request.form.get('end_date')
     period_type = request.form.get('period_type', 'month')
     
+    # ===== 初始化变量 =====
+    total_new = 0
+    total_updated = 0
+    success_message = ''
+    
     if start_str and end_str:
-        # 自定义时间范围：生成该范围内所有月份的账单
+        # 自定义时间范围
         start_date = datetime.strptime(start_str, '%Y-%m-%d').date()
         end_date = datetime.strptime(end_str, '%Y-%m-%d').date()
         
-        total_new = 0
-        total_updated = 0
         current = start_date.replace(day=1)
         end_month = end_date.replace(day=1)
         
@@ -757,40 +761,39 @@ def generate():
             else:
                 current = datetime(y, m + 1, 1).date()
         
-        flash(f'已生成 {total_new} 条新账单，更新 {total_updated} 条（{start_str} ~ {end_str}）', 'success')
-
-        for room in Room.query.all():
-            sync_room_page(room.id)
-            sync_index_page()
-            flash(f'已生成 {total_new} 条新账单，更新 {total_updated} 条，知识库已同步', 'success')
-            
-        return redirect(url_for('billing.overview', period=period_type, start=start_str, end=end_str))
+        success_message = f'已生成 {total_new} 条新账单，更新 {total_updated} 条（{start_str} ~ {end_str}）'
+        redirect_url = url_for('billing.overview', period=period_type, start=start_str, end=end_str)
     
     elif year and month:
         # 单月生成
         new_count, updated_count = generate_bills_for_month(year, month, force_update=True)
-        flash(f'账单已处理（{year}-{month:02d}）：新增 {new_count} 条，更新 {updated_count} 条', 'success')
-
-        for room in Room.query.all():
-            sync_room_page(room.id)
-            sync_index_page()
-            flash(f'已生成 {total_new} 条新账单，更新 {total_updated} 条，知识库已同步', 'success')
-                    
-        return redirect(url_for('billing.overview', period=period_type, year=year, month=month))
+        total_new = new_count
+        total_updated = updated_count
+        success_message = f'账单已处理（{year}-{month:02d}）：新增 {total_new} 条，更新 {total_updated} 条'
+        redirect_url = url_for('billing.overview', period=period_type, year=year, month=month)
     
     else:
         # 默认：生成当前月份
         today = datetime.now().date()
         new_count, updated_count = generate_bills_for_month(today.year, today.month, force_update=True)
-        flash(f'账单已处理（{today.year}-{today.month:02d}）：新增 {new_count} 条，更新 {updated_count} 条', 'success')
-        
-        for room in Room.query.all():
+        total_new = new_count
+        total_updated = updated_count
+        success_message = f'账单已处理（{today.year}-{today.month:02d}）：新增 {total_new} 条，更新 {total_updated} 条'
+        redirect_url = url_for('billing.overview', period='month')
+    
+    # ===== 同步 Wiki =====
+    try:
+        rooms = Room.query.all()
+        for room in rooms:
             sync_room_page(room.id)
-            sync_index_page()
-            flash(f'已生成 {total_new} 条新账单，更新 {total_updated} 条，知识库已同步', 'success')
-        
-        return redirect(url_for('billing.overview', period='month'))
-
+        sync_index_page()
+        success_message += '，知识库已同步'
+    except Exception as e:
+        print(f"Wiki sync error: {e}")
+        success_message += '，知识库同步失败'
+    
+    flash(success_message, 'success')
+    return redirect(redirect_url)
 
 # ========== API：账单详情 ==========
 
