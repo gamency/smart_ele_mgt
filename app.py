@@ -38,6 +38,7 @@ def create_app():
     from routes.setup import bp as setup_bp
     from routes.deposit import bp as deposit_bp
     from routes.wiki import bp as wiki_bp
+    from routes.assistant import bp as assistant_bp
 
 
 
@@ -61,6 +62,7 @@ def create_app():
     app.register_blueprint(setup_bp)
     app.register_blueprint(deposit_bp)
     app.register_blueprint(wiki_bp)
+    app.register_blueprint(assistant_bp)
 
 
     return app
