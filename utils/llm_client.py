@@ -248,7 +248,7 @@ def get_llm_config_from_db():
 def call_llm(messages, **kwargs):
     """
     通用 LLM 调用（用于 Wiki 生成、智能问答等）
-    自动适配方舟和 OpenAI 格式
+    使用方舟 responses API
     """
     config = get_llm_config_from_db()
     
@@ -261,6 +261,11 @@ def call_llm(messages, **kwargs):
     }
     
     provider = config.get('provider', '方舟')
+    
+    print(f"\n🔍 [call_llm] 提供商: {provider}")
+    print(f"🔍 [call_llm] 模型: {config['model']}")
+    print(f"🔍 [call_llm] API地址: {config['api_base']}")
+    print(f"🔍 [call_llm] 消息数量: {len(messages)}")
     
     if provider in ['方舟', 'ark', 'volc']:
         # 方舟格式：使用 input 字段
@@ -277,7 +282,7 @@ def call_llm(messages, **kwargs):
                         {"type": "input_text", "text": full_text}
                     ]
                 })
-                system_text = ""  # 只加一次
+                system_text = ""
             elif msg['role'] == 'assistant':
                 input_content.append({
                     "role": "assistant",
@@ -289,8 +294,9 @@ def call_llm(messages, **kwargs):
         payload = {
             "model": config['model'],
             "input": input_content,
-            "temperature": kwargs.get('temperature', config['temperature'])  # ← 直接顶层
+            "temperature": kwargs.get('temperature', config['temperature'])
         }
+        print(f"🔍 [call_llm] 请求体(方舟): {json.dumps(payload, ensure_ascii=False)[:500]}...")
     else:
         # OpenAI 兼容格式
         payload = {
@@ -298,6 +304,7 @@ def call_llm(messages, **kwargs):
             "messages": messages,
             "temperature": kwargs.get('temperature', config['temperature']),
         }
+        print(f"🔍 [call_llm] 请求体(OpenAI): {json.dumps(payload, ensure_ascii=False)[:500]}...")
     
     if 'max_tokens' in kwargs:
         payload['max_tokens'] = kwargs['max_tokens']
@@ -312,6 +319,7 @@ def call_llm(messages, **kwargs):
     session.mount("http://", HTTPAdapter(max_retries=retry_strategy))
     
     try:
+        print(f"⏳ [call_llm] 发送请求到: {config['api_base']}")
         resp = session.post(
             config['api_base'],
             headers=headers,
@@ -319,23 +327,50 @@ def call_llm(messages, **kwargs):
             timeout=(CONNECT_TIMEOUT, READ_TIMEOUT)
         )
         
+        print(f"📡 [call_llm] HTTP状态码: {resp.status_code}")
+        
         if resp.status_code != 200:
-            error_msg = f"HTTP {resp.status_code}: {resp.text}"
+            print(f"❌ [call_llm] 响应错误: {resp.text[:500]}")
+            error_msg = f"HTTP {resp.status_code}: {resp.text[:200]}"
             raise Exception(error_msg)
         
         result = resp.json()
+        print(f"✅ [call_llm] 响应结构 keys: {result.keys()}")
         
-        if provider in ['方舟', 'ark', 'volc']:
-            # 方舟响应
-            return result['output'][0]['content'][0]['text']
-        else:
-            # OpenAI 响应
-            return result['choices'][0]['message']['content']
+        # 方舟 responses API 响应格式
+        # 参考官方示例，响应中有 output 字段
+        if 'output' in result and len(result['output']) > 0:
+            output_item = result['output'][0]
+            print(f"   output[0] keys: {output_item.keys() if isinstance(output_item, dict) else 'not dict'}")
+            
+            # 尝试提取文本
+            if isinstance(output_item, dict):
+                # 路径1: output[0].content[0].text
+                if 'content' in output_item and len(output_item['content']) > 0:
+                    content_item = output_item['content'][0]
+                    if 'text' in content_item:
+                        return content_item['text']
+                    elif 'output_text' in content_item:
+                        return content_item['output_text']
+                # 路径2: output[0].text
+                elif 'text' in output_item:
+                    return output_item['text']
+        
+        # 兼容 OpenAI 格式
+        if 'choices' in result and len(result['choices']) > 0:
+            if 'message' in result['choices'][0]:
+                return result['choices'][0]['message']['content']
+        
+        # 如果都找不到，打印完整响应
+        print(f"❌ [call_llm] 无法从响应中提取文本")
+        print(f"📄 完整响应: {json.dumps(result, ensure_ascii=False, indent=2)}")
+        raise Exception(f"无法从响应中提取文本，响应结构: {result.keys()}")
         
     except requests.exceptions.Timeout:
         raise Exception("LLM 请求超时，请稍后重试")
     except Exception as e:
         raise Exception(f"LLM 调用失败: {str(e)}")
+
 
 def call_llm_with_image(image_path, prompt, **kwargs):
     """
