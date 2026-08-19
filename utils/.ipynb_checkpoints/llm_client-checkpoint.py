@@ -248,14 +248,7 @@ def get_llm_config_from_db():
 def call_llm(messages, **kwargs):
     """
     通用 LLM 调用（用于 Wiki 生成、智能问答等）
-    复用现有的方舟 API 配置，但支持从数据库读取
-    
-    参数：
-        messages: [{"role": "user", "content": "..."}]
-        **kwargs: 可覆盖 temperature, max_tokens 等
-    
-    返回：
-        str: LLM 响应内容
+    自动适配方舟和 OpenAI 格式
     """
     config = get_llm_config_from_db()
     
@@ -267,18 +260,48 @@ def call_llm(messages, **kwargs):
         "Content-Type": "application/json"
     }
     
-    # 构建请求
-    payload = {
-        "model": config['model'],
-        "messages": messages,
-        "temperature": kwargs.get('temperature', config['temperature']),
-    }
+    provider = config.get('provider', '方舟')
     
-    # 可选参数
+    if provider in ['方舟', 'ark', 'volc']:
+        # 方舟格式：使用 input 字段
+        input_content = []
+        system_text = ""
+        for msg in messages:
+            if msg['role'] == 'system':
+                system_text = msg['content'] + "\n\n"
+            elif msg['role'] == 'user':
+                full_text = system_text + msg['content']
+                input_content.append({
+                    "role": "user",
+                    "content": [
+                        {"type": "input_text", "text": full_text}
+                    ]
+                })
+                system_text = ""  # 只加一次
+            elif msg['role'] == 'assistant':
+                input_content.append({
+                    "role": "assistant",
+                    "content": [
+                        {"type": "input_text", "text": msg['content']}
+                    ]
+                })
+        
+        payload = {
+            "model": config['model'],
+            "input": input_content,
+            "temperature": kwargs.get('temperature', config['temperature'])  # ← 直接顶层
+        }
+    else:
+        # OpenAI 兼容格式
+        payload = {
+            "model": config['model'],
+            "messages": messages,
+            "temperature": kwargs.get('temperature', config['temperature']),
+        }
+    
     if 'max_tokens' in kwargs:
         payload['max_tokens'] = kwargs['max_tokens']
     
-    # 使用与 ark_meter_recognize 相同的 session 配置
     retry_strategy = Retry(
         total=MAX_RETRY,
         backoff_factor=2,
@@ -301,13 +324,18 @@ def call_llm(messages, **kwargs):
             raise Exception(error_msg)
         
         result = resp.json()
-        return result['choices'][0]['message']['content']
+        
+        if provider in ['方舟', 'ark', 'volc']:
+            # 方舟响应
+            return result['output'][0]['content'][0]['text']
+        else:
+            # OpenAI 响应
+            return result['choices'][0]['message']['content']
         
     except requests.exceptions.Timeout:
         raise Exception("LLM 请求超时，请稍后重试")
     except Exception as e:
         raise Exception(f"LLM 调用失败: {str(e)}")
-
 
 def call_llm_with_image(image_path, prompt, **kwargs):
     """
