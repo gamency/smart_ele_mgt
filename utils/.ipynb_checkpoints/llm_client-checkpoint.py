@@ -244,7 +244,6 @@ def get_llm_config_from_db():
         'temperature': 0.3,
     }
 
-
 def call_llm(messages, **kwargs):
     """
     通用 LLM 调用（用于 Wiki 生成、智能问答等）
@@ -268,7 +267,6 @@ def call_llm(messages, **kwargs):
     print(f"🔍 [call_llm] 消息数量: {len(messages)}")
     
     if provider in ['方舟', 'ark', 'volc']:
-        # 方舟格式：使用 input 字段
         input_content = []
         system_text = ""
         for msg in messages:
@@ -298,7 +296,6 @@ def call_llm(messages, **kwargs):
         }
         print(f"🔍 [call_llm] 请求体(方舟): {json.dumps(payload, ensure_ascii=False)[:500]}...")
     else:
-        # OpenAI 兼容格式
         payload = {
             "model": config['model'],
             "messages": messages,
@@ -338,23 +335,26 @@ def call_llm(messages, **kwargs):
         print(f"✅ [call_llm] 响应结构 keys: {result.keys()}")
         
         # 方舟 responses API 响应格式
-        # 参考官方示例，响应中有 output 字段
         if 'output' in result and len(result['output']) > 0:
-            output_item = result['output'][0]
-            print(f"   output[0] keys: {output_item.keys() if isinstance(output_item, dict) else 'not dict'}")
-            
-            # 尝试提取文本
-            if isinstance(output_item, dict):
-                # 路径1: output[0].content[0].text
-                if 'content' in output_item and len(output_item['content']) > 0:
-                    content_item = output_item['content'][0]
-                    if 'text' in content_item:
-                        return content_item['text']
-                    elif 'output_text' in content_item:
-                        return content_item['output_text']
-                # 路径2: output[0].text
-                elif 'text' in output_item:
-                    return output_item['text']
+            # 遍历 output，找到 type == 'message' 的元素
+            for output_item in result['output']:
+                if output_item.get('type') == 'message':
+                    print(f"   ✅ 找到 message 类型元素")
+                    if 'content' in output_item and len(output_item['content']) > 0:
+                        content_item = output_item['content'][0]
+                        if 'text' in content_item:
+                            return content_item['text']
+                        elif 'output_text' in content_item:
+                            return content_item['output_text']
+            # 如果没找到 message 类型，尝试取最后一个
+            last_output = result['output'][-1]
+            print(f"   ⚠️ 未找到 message 类型，尝试取最后一个元素")
+            if 'content' in last_output and len(last_output['content']) > 0:
+                content_item = last_output['content'][0]
+                if 'text' in content_item:
+                    return content_item['text']
+                elif 'output_text' in content_item:
+                    return content_item['output_text']
         
         # 兼容 OpenAI 格式
         if 'choices' in result and len(result['choices']) > 0:
@@ -370,7 +370,6 @@ def call_llm(messages, **kwargs):
         raise Exception("LLM 请求超时，请稍后重试")
     except Exception as e:
         raise Exception(f"LLM 调用失败: {str(e)}")
-
 
 def call_llm_with_image(image_path, prompt, **kwargs):
     """
