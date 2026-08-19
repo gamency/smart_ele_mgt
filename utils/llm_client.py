@@ -193,3 +193,182 @@ def ark_meter_recognize(img_path: str, model_id: str = None):
             'error': str(e),
             'raw_response': None
         }
+
+# utils/llm_client.py - 在文件末尾追加（不修改现有代码）
+
+# ============================================================
+# 新增：通用 LLM 调用（支持数据库配置 + 复用现有方舟配置）
+# ============================================================
+
+def get_llm_config_from_db():
+    """
+    从数据库读取 LLM 配置
+    如果数据库没有配置，回退到 config.py 的配置（保持兼容）
+    """
+    try:
+        from models import SystemConfig
+        from flask import current_app
+        
+        # 尝试从数据库读取
+        configs = SystemConfig.query.filter(
+            SystemConfig.config_key.in_([
+                'llm_provider',
+                'llm_api_base',
+                'llm_api_key',
+                'llm_model',
+                'llm_temperature',
+            ])
+        ).all()
+        
+        config_map = {c.config_key: c.config_value for c in configs}
+        
+        # 如果数据库有配置，使用数据库配置
+        if config_map.get('llm_api_key'):
+            return {
+                'provider': config_map.get('llm_provider', '方舟'),
+                'api_base': config_map.get('llm_api_base', ARK_API_ENDPOINT),
+                'api_key': config_map.get('llm_api_key', ARK_API_KEY),
+                'model': config_map.get('llm_model', DEFAULT_MODEL_ID),
+                'temperature': float(config_map.get('llm_temperature', '0.3')),
+            }
+    except Exception as e:
+        # 数据库读取失败，使用 config.py 配置
+        print(f"读取数据库 LLM 配置失败，使用 config.py: {e}")
+    
+    # 回退：使用 config.py 的配置
+    return {
+        'provider': '方舟',
+        'api_base': ARK_API_ENDPOINT,
+        'api_key': ARK_API_KEY,
+        'model': DEFAULT_MODEL_ID,
+        'temperature': 0.3,
+    }
+
+
+def call_llm(messages, **kwargs):
+    """
+    通用 LLM 调用（用于 Wiki 生成、智能问答等）
+    复用现有的方舟 API 配置，但支持从数据库读取
+    
+    参数：
+        messages: [{"role": "user", "content": "..."}]
+        **kwargs: 可覆盖 temperature, max_tokens 等
+    
+    返回：
+        str: LLM 响应内容
+    """
+    config = get_llm_config_from_db()
+    
+    if not config['api_key']:
+        raise ValueError("LLM API Key 未配置，请先在系统设置中配置")
+    
+    headers = {
+        "Authorization": f"Bearer {config['api_key']}",
+        "Content-Type": "application/json"
+    }
+    
+    # 构建请求
+    payload = {
+        "model": config['model'],
+        "messages": messages,
+        "temperature": kwargs.get('temperature', config['temperature']),
+    }
+    
+    # 可选参数
+    if 'max_tokens' in kwargs:
+        payload['max_tokens'] = kwargs['max_tokens']
+    
+    # 使用与 ark_meter_recognize 相同的 session 配置
+    retry_strategy = Retry(
+        total=MAX_RETRY,
+        backoff_factor=2,
+        status_forcelist=[429, 500, 502, 503, 504]
+    )
+    session = requests.Session()
+    session.mount("https://", HTTPAdapter(max_retries=retry_strategy))
+    session.mount("http://", HTTPAdapter(max_retries=retry_strategy))
+    
+    try:
+        resp = session.post(
+            config['api_base'],
+            headers=headers,
+            json=payload,
+            timeout=(CONNECT_TIMEOUT, READ_TIMEOUT)
+        )
+        
+        if resp.status_code != 200:
+            error_msg = f"HTTP {resp.status_code}: {resp.text}"
+            raise Exception(error_msg)
+        
+        result = resp.json()
+        return result['choices'][0]['message']['content']
+        
+    except requests.exceptions.Timeout:
+        raise Exception("LLM 请求超时，请稍后重试")
+    except Exception as e:
+        raise Exception(f"LLM 调用失败: {str(e)}")
+
+
+def call_llm_with_image(image_path, prompt, **kwargs):
+    """
+    带图片的 LLM 调用（复用现有的图片处理逻辑）
+    用于需要看图识别的场景（除了电表识别外，如识别设备等）
+    """
+    config = get_llm_config_from_db()
+    
+    if not config['api_key']:
+        raise ValueError("LLM API Key 未配置")
+    
+    # 使用现有的图片处理函数
+    if is_http_link(image_path):
+        img_uri = image_path
+    else:
+        try:
+            img_uri = local_file_to_data_uri(image_path)
+        except Exception as e:
+            raise Exception(f"图片处理失败：{str(e)}")
+    
+    headers = {
+        "Authorization": f"Bearer {config['api_key']}",
+        "Content-Type": "application/json"
+    }
+    
+    payload = {
+        "model": config['model'],
+        "input": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "input_image", "image_url": img_uri},
+                    {"type": "input_text", "text": prompt}
+                ]
+            }
+        ],
+        "temperature": kwargs.get('temperature', config['temperature']),
+    }
+    
+    retry_strategy = Retry(
+        total=MAX_RETRY,
+        backoff_factor=2,
+        status_forcelist=[429, 500, 502, 503, 504]
+    )
+    session = requests.Session()
+    session.mount("https://", HTTPAdapter(max_retries=retry_strategy))
+    session.mount("http://", HTTPAdapter(max_retries=retry_strategy))
+    
+    try:
+        resp = session.post(
+            config['api_base'],
+            headers=headers,
+            json=payload,
+            timeout=(CONNECT_TIMEOUT, READ_TIMEOUT)
+        )
+        
+        if resp.status_code != 200:
+            raise Exception(f"HTTP {resp.status_code}: {resp.text}")
+        
+        result = resp.json()
+        return result['output'][0]['content'][0]['text']
+        
+    except Exception as e:
+        raise Exception(f"LLM 调用失败: {str(e)}")

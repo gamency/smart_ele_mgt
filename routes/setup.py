@@ -49,23 +49,34 @@ def index():
     return redirect(url_for('setup.dashboard'))
 
 
+# routes/setup.py - 修改 dashboard 函数
+
 @bp.route('/dashboard')
 def dashboard():
-    """系统设置仪表盘"""
-    rooms = Room.query.order_by(Room.floor, Room.sort_order).all()
-    total_rooms = len(rooms)
+    """系统设置仪表板"""
+    from utils.llm_client import get_llm_config_from_db
+    from utils.config_utils import get_water_global_mode
+    
+    rooms = Room.query.filter_by(status='active').order_by(Room.floor, Room.sort_order).all()
     floors = sorted(set(r.floor for r in rooms))
     
-    config = SystemConfig.query.filter_by(config_key='meter_reading_model').first()
-    current_model = config.config_value if config else 'ocr'
-    model_label = '大模型' if current_model == 'llm' else 'OCR'
+    # 模型配置
+    model_config = SystemConfig.query.filter_by(config_key='meter_reading_model').first()
+    model_label = 'OCR' if (not model_config or model_config.config_value == 'ocr') else '大模型'
+    
+    # LLM 配置（新增）
+    llm_config = get_llm_config_from_db()
+    
+    # 水费全局模式
+    water_global_mode = get_water_global_mode()
     
     return render_template('setup/dashboard.html',
                          rooms=rooms,
-                         total_rooms=total_rooms,
                          floors=floors,
-                         current_model=current_model,
-                         model_label=model_label)
+                         total_rooms=len(rooms),
+                         model_label=model_label,
+                         llm_config=llm_config,  # ← 新增
+                         water_global_mode=water_global_mode)
 
 
 @bp.route('/step1', methods=['GET', 'POST'])

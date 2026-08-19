@@ -105,6 +105,91 @@
     .water-mode-option .mode-icon { font-size: 24px; }
     .water-mode-option .mode-name { font-weight: 600; margin-top: 4px; }
     .water-mode-option .mode-desc { font-size: 12px; color: var(--text-tertiary); }
+
+    /* ===== LLM 配置样式 ===== */
+    .llm-config-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+    }
+    @media (max-width: 768px) {
+        .llm-config-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+    .llm-config-full {
+        grid-column: 1 / -1;
+    }
+    .form-group label {
+        display: block;
+        font-weight: 600;
+        font-size: var(--text-sm);
+        color: var(--text-secondary);
+        margin-bottom: 4px;
+    }
+    .form-group .form-control {
+        width: 100%;
+        padding: 8px 12px;
+        border: 1px solid var(--border-medium);
+        border-radius: var(--radius-sm);
+        font-size: var(--text-sm);
+        font-family: inherit;
+        transition: all var(--transition-fast);
+        background: var(--bg-white);
+        color: var(--text-primary);
+        box-sizing: border-box;
+    }
+    .form-group .form-control:focus {
+        border-color: var(--border-focus);
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(26,95,63,0.08);
+    }
+    .form-group .hint-text {
+        font-size: 12px;
+        color: var(--text-tertiary);
+        margin-top: 4px;
+    }
+    .llm-status-badge {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 500;
+        margin-left: 8px;
+    }
+    .llm-status-badge.configured {
+        background: #dcfce7;
+        color: #166534;
+    }
+    .llm-status-badge.not-configured {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+    .llm-test-result {
+        margin-top: 8px;
+        padding: 10px 14px;
+        border-radius: var(--radius-sm);
+        font-size: 13px;
+        display: none;
+    }
+    .llm-test-result.success {
+        display: block;
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #86efac;
+    }
+    .llm-test-result.error {
+        display: block;
+        background: #fee2e2;
+        color: #991b1b;
+        border: 1px solid #fca5a5;
+    }
+    .llm-test-result.loading {
+        display: block;
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fcd34d;
+    }
 </style>
 {% endblock %}
 
@@ -152,7 +237,68 @@
     </a>
 </div>
 
-<!-- ===== 水费设置区域（新增） ===== -->
+<!-- ===== LLM 配置区域（新增） ===== -->
+<div class="card" style="margin-top:20px; border-left: 4px solid #8B5CF6;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <h3 style="margin:0;">🤖 大模型配置</h3>
+        <span class="llm-status-badge {% if llm_config.api_key %}configured{% else %}not-configured{% endif %}">
+            {% if llm_config.api_key %}✅ 已配置{% else %}⚠️ 未配置{% endif %}
+        </span>
+    </div>
+    <p style="font-size:13px; color:var(--text-tertiary); margin:8px 0 16px 0;">
+        配置用于「智能抄表识别」「Wiki 知识生成」「智能问答」的大模型。
+        当前配置会在保存后立即生效，不影响已生成的数据。
+    </p>
+    
+    <div class="llm-config-grid">
+        <div class="form-group">
+            <label>提供商</label>
+            <select id="llm_provider" class="form-control">
+                <option value="方舟" {% if llm_config.provider == '方舟' %}selected{% endif %}>方舟（火山引擎）</option>
+                <option value="openai" {% if llm_config.provider == 'openai' %}selected{% endif %}>OpenAI</option>
+                <option value="azure" {% if llm_config.provider == 'azure' %}selected{% endif %}>Azure OpenAI</option>
+                <option value="custom" {% if llm_config.provider == 'custom' %}selected{% endif %}>自定义</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>模型名称</label>
+            <input type="text" id="llm_model" class="form-control" 
+                   value="{{ llm_config.model }}" placeholder="如：gpt-4o-mini">
+            <div class="hint-text">💡 方舟模型格式：ep-2025xxxxxx-xxxxx</div>
+        </div>
+        <div class="form-group llm-config-full">
+            <label>API 地址</label>
+            <input type="text" id="llm_api_base" class="form-control" 
+                   value="{{ llm_config.api_base }}" placeholder="如：https://ark.cn-beijing.volces.com/api/v3/chat/completions">
+            <div class="hint-text">💡 方舟地址：https://ark.cn-beijing.volces.com/api/v3/chat/completions</div>
+        </div>
+        <div class="form-group llm-config-full">
+            <label>API Key</label>
+            <input type="password" id="llm_api_key" class="form-control" 
+                   value="{{ llm_config.api_key }}" placeholder="请输入 API Key">
+            <div class="hint-text">
+                💡 当前状态：<strong>{% if llm_config.api_key %}已设置{% else %}未设置{% endif %}</strong>
+                {% if llm_config.api_key_display %}
+                （{{ llm_config.api_key_display }}）
+                {% endif %}
+            </div>
+        </div>
+        <div class="form-group">
+            <label>温度（Temperature）</label>
+            <input type="number" id="llm_temperature" class="form-control" step="0.1" min="0" max="1" 
+                   value="{{ llm_config.temperature }}">
+            <div class="hint-text">0=精确稳定，1=创意发散，推荐 0.3</div>
+        </div>
+        <div class="form-group" style="display:flex; align-items:flex-end; gap:12px;">
+            <button class="btn btn-primary" onclick="saveLlmConfig()">💾 保存配置</button>
+            <button class="btn btn-secondary" onclick="testLlmConfig()">🔍 测试连接</button>
+        </div>
+    </div>
+    
+    <div id="llmTestResult" class="llm-test-result"></div>
+</div>
+
+<!-- ===== 水费设置区域 ===== -->
 <div class="card" style="margin-top:20px; border-left: 4px solid #22c55e;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <h3 style="margin:0;">💧 水费计费模式（全局默认）</h3>
@@ -251,7 +397,9 @@
 </div>
 
 <script>
-// ===== 行内编辑房间名称 =====
+// ============================================================
+// 1. 行内编辑房间名称
+// ============================================================
 function editRoomName(el) {
     const container = el.closest('.room-name-edit');
     const display = container.querySelector('.name-display');
@@ -321,12 +469,13 @@ function saveRoomName(el) {
     });
 }
 
-// ===== 保存水费模式 =====
+// ============================================================
+// 2. 保存水费模式
+// ============================================================
 function saveWaterMode(mode) {
     const statusEl = document.getElementById('waterModeStatus');
     statusEl.style.display = 'none';
     
-    // 更新选中样式
     document.getElementById('waterModeUnified').classList.toggle('selected', mode === 'unified');
     document.getElementById('waterModeSeparate').classList.toggle('selected', mode === 'separate');
     
@@ -345,7 +494,6 @@ function saveWaterMode(mode) {
             setTimeout(() => {
                 statusEl.style.display = 'none';
             }, 3000);
-            // 刷新统计卡片中的水费模式显示
             const cardValue = document.querySelector('.stat-card .card-value');
             if (cardValue) {
                 cardValue.textContent = mode === 'unified' ? '🔗 统一冷水价' : '🔀 冷热水分开';
@@ -359,7 +507,90 @@ function saveWaterMode(mode) {
     });
 }
 
-// ===== 按回车键保存 =====
+// ============================================================
+// 3. LLM 配置
+// ============================================================
+function saveLlmConfig() {
+    const data = {
+        provider: document.getElementById('llm_provider').value,
+        api_base: document.getElementById('llm_api_base').value.trim(),
+        api_key: document.getElementById('llm_api_key').value.trim(),
+        model: document.getElementById('llm_model').value.trim(),
+        temperature: parseFloat(document.getElementById('llm_temperature').value) || 0.3
+    };
+    
+    if (!data.api_key) {
+        alert('⚠️ 请填写 API Key');
+        return;
+    }
+    if (!data.api_base) {
+        alert('⚠️ 请填写 API 地址');
+        return;
+    }
+    if (!data.model) {
+        alert('⚠️ 请填写模型名称');
+        return;
+    }
+    
+    const btn = event.target;
+    btn.textContent = '⏳ 保存中...';
+    btn.disabled = true;
+    
+    fetch('/api/config/llm', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => response.json())
+    .then(data => {
+        btn.textContent = '💾 保存配置';
+        btn.disabled = false;
+        if (data.status === 'ok') {
+            alert('✅ LLM 配置已保存');
+            // 刷新状态徽章
+            const badge = document.querySelector('.llm-status-badge');
+            badge.className = 'llm-status-badge configured';
+            badge.textContent = '✅ 已配置';
+        } else {
+            alert('保存失败：' + data.error);
+        }
+    })
+    .catch(err => {
+        btn.textContent = '💾 保存配置';
+        btn.disabled = false;
+        alert('请求异常：' + err.message);
+    });
+}
+
+function testLlmConfig() {
+    const resultEl = document.getElementById('llmTestResult');
+    resultEl.className = 'llm-test-result loading';
+    resultEl.textContent = '⏳ 正在测试连接...';
+    
+    fetch('/api/config/llm/test', {
+        method: 'POST'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            resultEl.className = 'llm-test-result success';
+            resultEl.textContent = '✅ 连接成功！响应：' + data.response;
+        } else {
+            resultEl.className = 'llm-test-result error';
+            resultEl.textContent = '❌ 连接失败：' + data.error;
+        }
+    })
+    .catch(err => {
+        resultEl.className = 'llm-test-result error';
+        resultEl.textContent = '❌ 请求异常：' + err.message;
+    });
+}
+
+// ============================================================
+// 4. 键盘快捷键
+// ============================================================
 document.addEventListener('keydown', function(e) {
     if (e.key === 'Enter') {
         const input = document.activeElement;
@@ -379,7 +610,9 @@ document.addEventListener('keydown', function(e) {
     }
 });
 
-// ===== 显示提示消息 =====
+// ============================================================
+// 5. 提示消息
+// ============================================================
 function showFlash(message, type) {
     const flash = document.createElement('div');
     flash.className = 'alert alert-' + type;
