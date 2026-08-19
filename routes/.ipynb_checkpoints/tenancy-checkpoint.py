@@ -606,3 +606,119 @@ def inject_tenancy_status():
     return {
         'get_tenancy_status': get_tenancy_status
     }
+
+# routes/tenancy.py - 在文件末尾添加
+
+@bp.route('/export')
+def export_tenancies():
+    """导出租约列表（Excel）"""
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from datetime import datetime
+    
+    status_filter = request.args.get('status', 'all')
+    
+    # 获取租约数据
+    all_tenancies = TenancyRecord.query.all()
+    
+    if status_filter == 'active':
+        all_tenancies = [t for t in all_tenancies if t.status == 'active']
+    elif status_filter == 'ended':
+        all_tenancies = [t for t in all_tenancies if t.status == 'ended']
+    elif status_filter == 'pending':
+        all_tenancies = [t for t in all_tenancies if t.status == 'pending']
+    
+    # 按房间排序
+    all_tenancies = sorted(all_tenancies, key=lambda t: (t.room.floor, t.room.sort_order))
+    
+    # 创建 Excel
+    wb = Workbook()
+    ws = wb.active
+    ws.title = '租约列表'
+    
+    # 样式
+    header_font = Font(bold=True, color='FFFFFF')
+    header_fill = PatternFill(start_color='22C55E', end_color='22C55E', fill_type='solid')
+    header_alignment = Alignment(horizontal='center', vertical='center')
+    border = Border(
+        left=Side(style='thin'),
+        right=Side(style='thin'),
+        top=Side(style='thin'),
+        bottom=Side(style='thin')
+    )
+    
+    # 标题
+    ws.merge_cells('A1:L1')
+    ws['A1'] = f'租约列表 - {datetime.now().strftime("%Y-%m-%d %H:%M")}'
+    ws['A1'].font = Font(size=16, bold=True)
+    ws['A1'].alignment = Alignment(horizontal='center')
+    
+    # 表头
+    headers = ['房间', '楼层', '租客', '电话', '开始日期', '结束日期', '月租金', '押金', '出账模式', '交租日', '状态', '备注']
+    col_letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L']
+    
+    for i, header in enumerate(headers):
+        cell = ws[f'{col_letters[i]}3']
+        cell.value = header
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = header_alignment
+        cell.border = border
+    
+    # 数据
+    row = 4
+    total_monthly_rent = 0
+    total_deposit = 0
+    
+    for t in all_tenancies:
+        ws[f'A{row}'] = t.room.name if t.room else '-'
+        ws[f'B{row}'] = t.room.floor if t.room else 0
+        ws[f'C{row}'] = t.tenant_name or '-'
+        ws[f'D{row}'] = t.tenant_phone or '-'
+        ws[f'E{row}'] = t.start_date.strftime('%Y-%m-%d') if t.start_date else '-'
+        ws[f'F{row}'] = t.end_date.strftime('%Y-%m-%d') if t.end_date else '进行中'
+        ws[f'G{row}'] = t.monthly_rent
+        ws[f'H{row}'] = t.deposit or 0
+        ws[f'I{row}'] = '按租期' if t.billing_mode == 'term' else '自然月'
+        ws[f'J{row}'] = t.collection_day or '-'
+        
+        # 状态中文
+        status_map = {'active': '进行中', 'ended': '已结束', 'pending': '待生效'}
+        ws[f'K{row}'] = status_map.get(t.status, t.status)
+        ws[f'L{row}'] = t.note or '-'
+        
+        total_monthly_rent += t.monthly_rent
+        total_deposit += (t.deposit or 0)
+        
+        for col in col_letters:
+            ws[f'{col}{row}'].border = border
+            ws[f'{col}{row}'].alignment = Alignment(horizontal='center' if col in ['A','B','I','J','K'] else 'left')
+        
+        row += 1
+    
+    # 合计行
+    ws[f'A{row}'] = '合计'
+    ws[f'A{row}'].font = Font(bold=True)
+    ws[f'G{row}'] = round(total_monthly_rent, 2)
+    ws[f'H{row}'] = round(total_deposit, 2)
+    ws[f'G{row}'].font = Font(bold=True)
+    ws[f'H{row}'].font = Font(bold=True)
+    
+    # 列宽
+    col_widths = {'A': 12, 'B': 8, 'C': 12, 'D': 14, 'E': 14, 'F': 14, 'G': 12, 'H': 12, 'I': 12, 'J': 10, 'K': 10, 'L': 20}
+    for col, width in col_widths.items():
+        ws.column_dimensions[col].width = width
+    
+    # 保存
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+    
+    filename = f'租约列表_{datetime.now().strftime("%Y%m%d")}.xlsx'
+    return send_file(
+        output,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=filename
+    )
