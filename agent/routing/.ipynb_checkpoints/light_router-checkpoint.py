@@ -1,9 +1,4 @@
 # agent/routing/light_router.py
-"""
-第2层：轻量级意图识别（1次 LLM 分类 + 1次 LLM 格式化）
-支持 debug 模式返回步骤
-"""
-
 import json
 import re
 from datetime import datetime
@@ -16,18 +11,14 @@ from utils.wiki_sync import read_wiki_page
 class LightRouter:
     @staticmethod
     def route(question, context=None, history=None):
-        """
-        路由决策（含历史）
-        """
         if context is None:
             context = {}
         if history is None:
             history = []
         
-        # 构建包含历史的上下文描述
         history_summary = ""
         if history:
-            recent = history[-4:]  # 最近4条
+            recent = history[-4:]
             history_summary = "\n对话历史（最近几轮）：\n"
             for msg in recent:
                 role = "用户" if msg.get('role') == 'user' else "助手"
@@ -44,17 +35,17 @@ class LightRouter:
 请判断这个问题需要什么来处理：
 
 选项：
-1. wiki_only - 只需要读知识库（租金标准、租约条款、押金规则等静态知识）
-2. need_tool - 需要查询数据库（当月账单、最新用量、逾期状态等实时数据）
+1. wiki_only - 只需要读知识库
+2. need_tool - 需要查询数据库
 3. need_both - 两者都需要
-4. complex - 复杂问题，需要多步推理（如分析、建议、报告生成）
-5. unclear - 问题不清晰，需要用户补充信息
+4. complex - 复杂问题，需要多步推理
+5. unclear - 问题不清晰
 
 注意：
 - 如果用户指定了房间名，在参数中提取
 - 如果用户提到"这个月"，提取当前月份 {datetime.now().strftime('%Y-%m')}
 - 如果用户提到"8月"，提取 2026-08
-- 如果用户使用代词（它、这个房间），结合对话历史推断所指房间
+- 如果用户使用代词（它、这个房间），结合对话历史推断
 
 返回格式（必须是有效的 JSON）：
 {{"type": "wiki_only"}}
@@ -81,7 +72,6 @@ class LightRouter:
     
     @staticmethod
     def execute(decision, question, context=None, history=None, debug=False):
-        """执行工具（含步骤收集）"""
         if context is None:
             context = {}
         if history is None:
@@ -99,12 +89,12 @@ class LightRouter:
                 content = LightRouter._read_wiki(room_name)
                 if content:
                     steps.append({"type": "wiki_only", "content": f"✅ 找到 {room_name} 的 Wiki 页面"})
-                    result = LightRouter._format_answer(question, content, None, history, debug)
+                    result = LightRouter._format_answer(question, content, None, history)
                     if debug:
                         return {**result, "steps": steps}
                     return result
             steps.append({"type": "wiki_only", "content": "❌ 未找到相关知识"})
-            result = LightRouter._format_answer(question, None, {"error": "未找到相关知识"}, history, debug)
+            result = LightRouter._format_answer(question, None, {"error": "未找到相关知识"}, history)
             if debug:
                 return {**result, "steps": steps}
             return result
@@ -114,7 +104,6 @@ class LightRouter:
             params = decision.get('params', {})
             steps.append({"type": "tool_call", "content": f"🔧 调用工具: {tool_name}"})
             
-            # 补全参数
             if not params.get('room_name') and context.get('room_name'):
                 params['room_name'] = context['room_name']
             if not params.get('room_name'):
@@ -143,18 +132,19 @@ class LightRouter:
                 wiki_content = LightRouter._read_wiki(params['room_name'])
                 if wiki_content:
                     steps.append({"type": "wiki_read", "content": "✅ Wiki 读取成功"})
+                else:
+                    steps.append({"type": "wiki_read", "content": "❌ Wiki 未找到"})
             
-            result = LightRouter._format_answer(question, wiki_content, tool_result, history, debug)
+            result = LightRouter._format_answer(question, wiki_content, tool_result, history)
             if debug:
                 return {**result, "steps": steps}
             return result
         
         elif decision_type == 'complex':
             steps.append({"type": "complex", "content": "🧠 复杂问题，转交第3层"})
-            result = {"status": "defer", "reason": "complex"}
             if debug:
-                return {**result, "steps": steps}
-            return result
+                return {"status": "defer", "reason": "complex", "steps": steps}
+            return {"status": "defer", "reason": "complex"}
         
         else:
             steps.append({"type": "unclear", "content": "⚠️ 问题不清晰"})
@@ -165,7 +155,6 @@ class LightRouter:
     
     @staticmethod
     def _read_wiki(room_name):
-        """读取 Wiki 页面"""
         paths = [
             f"房屋结构/房间-{room_name}.md",
             f"租约/租约-{room_name}",
@@ -178,7 +167,6 @@ class LightRouter:
     
     @staticmethod
     def _extract_room_from_history(history):
-        """从对话历史中提取房间名"""
         if not history:
             return None
         import re
@@ -191,32 +179,26 @@ class LightRouter:
         return None
     
     @staticmethod
-    def _format_answer(question, wiki_content, tool_result, history=None, debug=False):
-        """格式化回答（含步骤收集）"""
+    def _format_answer(question, wiki_content, tool_result, history=None):
         parts = []
         parts.append("你是一个房屋管理助手，需要根据以下信息回答用户问题。")
         parts.append("")
-        
         if history:
             recent = history[-2:] if len(history) >= 2 else history
             history_text = "\n".join([f"{'用户' if m['role']=='user' else '助手'}: {m['content'][:200]}" for m in recent])
             parts.append("对话历史摘要：")
             parts.append(history_text)
             parts.append("")
-        
         parts.append(f"用户问题：{question}")
         parts.append("")
-        
         if wiki_content:
             parts.append("## 知识库内容")
             parts.append(wiki_content[:1500])
             parts.append("")
-        
         if tool_result:
             parts.append("## 实时数据")
             parts.append(json.dumps(tool_result, ensure_ascii=False, indent=2))
             parts.append("")
-        
         parts.append("请用友好、专业的房东视角回答。如果信息不足，告诉用户需要补充什么。")
         
         prompt = "\n".join(parts)

@@ -362,6 +362,16 @@
         }
         .chat-main { height: 60vh; }
     }
+
+        .chat-layout {
+        display: flex;
+        height: calc(100vh - 180px);
+        min-height: 500px;
+        background: white;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-light);
+        overflow: hidden;
+    }
 </style>
 {% endblock %}
 
@@ -409,31 +419,22 @@
     
     console.log('🚀 智能助手 JS 已启动');
     
-    // 获取 DOM 元素
     const sessionListEl = document.getElementById('sessionList');
     const messageAreaEl = document.getElementById('messageArea');
     const chatInput = document.getElementById('chatInput');
     const btnSend = document.getElementById('btnSend');
     const btnNewChat = document.getElementById('btnNewChat');
     
-    console.log('📦 DOM 元素:', { sessionListEl, messageAreaEl, chatInput, btnSend, btnNewChat });
-    
     if (!btnSend || !btnNewChat || !chatInput) {
         console.error('❌ 关键 DOM 元素未找到！');
         return;
     }
     
-    // ============================================================
-    // 状态
-    // ============================================================
     let currentSessionId = null;
     let isSending = false;
     let sessions = [];
     let sessionMessages = {};
     
-    // ============================================================
-    // 工具函数
-    // ============================================================
     function escapeHtml(text) {
         const div = document.createElement('div');
         div.textContent = text;
@@ -463,9 +464,6 @@
         return iso.slice(0, 16).replace('T', ' ');
     }
     
-    // ============================================================
-    // 思考过程折叠（全局函数，用于 onclick）
-    // ============================================================
     window.toggleThinking = function(el) {
         const content = el.parentElement.querySelector('.thinking-content');
         const arrow = el.querySelector('.arrow');
@@ -481,15 +479,11 @@
         }
     };
     
-    // ============================================================
-    // 渲染函数
-    // ============================================================
     function renderMessage(msg) {
         const isUser = msg.role === 'user';
         const content = isUser ? escapeHtml(msg.content) : renderMarkdown(msg.content);
         const time = getTimeStr(msg.created_at);
         
-        // 思考过程
         let stepsHtml = '';
         if (!isUser && msg.steps && msg.steps.length > 0) {
             let stepsItems = '';
@@ -557,7 +551,6 @@
         });
         sessionListEl.innerHTML = html;
         
-        // 绑定会话点击事件
         document.querySelectorAll('.chat-session-item').forEach(el => {
             el.addEventListener('click', function(e) {
                 if (e.target.closest('.session-delete')) return;
@@ -634,9 +627,6 @@
         if (el) el.remove();
     }
     
-    // ============================================================
-    // 数据操作
-    // ============================================================
     function loadSessions() {
         console.log('🔄 加载会话列表...');
         fetch('/chat/api/sessions')
@@ -704,7 +694,7 @@
     }
     
     // ============================================================
-    // 发送消息（增加 debug: true）
+    // ✅ 修复后的 sendMessage（自动刷新）
     // ============================================================
     function sendMessage() {
         const text = chatInput.value.trim();
@@ -729,7 +719,7 @@
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
                 message: text,
-                debug: true   // 请求返回思考步骤
+                debug: true
             })
         })
         .then(r => r.json())
@@ -738,11 +728,19 @@
             if (data.error) {
                 addMessageToUI({role: 'assistant', content: '❌ ' + data.error, created_at: new Date().toISOString()});
             } else {
-                // 更新当前会话的消息缓存并重新渲染
+                // 1. 直接追加到本地缓存
                 if (!sessionMessages[currentSessionId]) sessionMessages[currentSessionId] = [];
-                // 添加用户消息和助手回复到缓存（但用户消息可能已经添加，这里简化，直接重新加载）
-                // 更好的方式是重新拉取消息列表
-                selectSession(currentSessionId);
+                sessionMessages[currentSessionId].push({
+                    id: data.id,
+                    role: data.role,
+                    content: data.content,
+                    created_at: data.created_at,
+                    steps: data.steps || []
+                });
+                // 2. 重新渲染当前会话
+                renderMessages();
+                // 3. 更新会话列表（标题和时间）
+                loadSessions();
             }
             isSending = false;
             btnSend.disabled = false;
