@@ -21,17 +21,20 @@ def chat():
     if not question:
         return jsonify({'error': '请输入问题'}), 400
     
+    # 提取上下文（从历史中）
     context = {}
     if history:
         import re
-        for msg in history:
+        for msg in reversed(history):
             if msg.get('role') == 'assistant':
                 match = re.search(r'\b(10[0-9]|[1-9][0-9][0-9])\b', msg.get('content', ''))
                 if match and not context.get('room_name'):
                     context['room_name'] = match.group(1)
+                    break
     
     try:
-        answer = route_question(question, context)
+        # ===== 关键：传递 history =====
+        answer = route_question(question, context, history)
         return jsonify({
             'response': answer,
             'context': context
@@ -42,7 +45,6 @@ def chat():
         return jsonify({
             'response': f'抱歉，处理出错了：{str(e)}'
         }), 500
-
 
 @bp.route('/clear_cache', methods=['POST'])
 def clear_cache():

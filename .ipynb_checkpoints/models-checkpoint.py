@@ -380,3 +380,25 @@ class SmartSyncLog(db.Model):
     resource_type = db.Column(db.String(20), default='electric')  # 新增
 
     room = db.relationship('Room', backref='sync_logs')
+
+# models.py - 在文件末尾添加
+
+# ========== 智能助手会话表 ==========
+class ChatSession(db.Model):
+    __tablename__ = 'chat_sessions'
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(100), default='新对话')
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    updated_at = db.Column(db.DateTime, default=datetime.now, onupdate=datetime.now)
+    user_id = db.Column(db.String(50), default='default')  # 后续扩展多用户
+    
+    messages = db.relationship('ChatMessage', backref='session', lazy=True, cascade='all, delete-orphan')
+
+
+class ChatMessage(db.Model):
+    __tablename__ = 'chat_messages'
+    id = db.Column(db.Integer, primary_key=True)
+    session_id = db.Column(db.Integer, db.ForeignKey('chat_sessions.id'), nullable=False)
+    role = db.Column(db.String(20), nullable=False)  # user / assistant / system
+    content = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.now)

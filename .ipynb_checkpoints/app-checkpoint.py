@@ -40,7 +40,7 @@ def create_app():
     from routes.wiki import bp as wiki_bp
     # from routes.assistant import bp as assistant_bp
     from agent.api import bp as assistant_bp
-
+    from routes.chat import bp as chat_bp
 
 
 
@@ -66,6 +66,7 @@ def create_app():
     app.register_blueprint(wiki_bp)
     # app.register_blueprint(assistant_bp)
     app.register_blueprint(assistant_bp)
+    app.register_blueprint(chat_bp)
 
 
 
