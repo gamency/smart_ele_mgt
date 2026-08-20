@@ -49,19 +49,22 @@ Answer: [最终回答]
 """
         
         for i in range(max_iterations):
-            context_str = f"当前上下文：房间={context.get('room_name')}, 月份={context.get('month')}" if context else ""
-            prompt = f"""
-{system_prompt}
-
-{context_str}
-
-对话历史：
-{chr(10).join(memory[-5:])}
-
-用户问题：{question}
-
-请思考并决定下一步：
-"""
+            # 构建 prompt（不用 f-string，用拼接）
+            parts = []
+            parts.append(system_prompt)
+            parts.append("")
+            if context:
+                parts.append(f"当前上下文：房间={context.get('room_name')}, 月份={context.get('month')}")
+            parts.append("")
+            if memory:
+                parts.append("对话历史：")
+                parts.extend(memory[-5:])
+            parts.append("")
+            parts.append(f"用户问题：{question}")
+            parts.append("")
+            parts.append("请思考并决定下一步：")
+            
+            prompt = "\n".join(parts)
             
             try:
                 response = call_llm([

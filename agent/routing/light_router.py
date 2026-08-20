@@ -118,16 +118,25 @@ class LightRouter:
     @staticmethod
     def _format_answer(question, wiki_content, tool_result):
         """格式化回答"""
-        prompt = f"""
-你是一个房屋管理助手，需要根据以下信息回答用户问题。
-
-用户问题：{question}
-
-{f"## 知识库内容\n{wiki_content[:1500]}" if wiki_content else ""}
-{f"## 实时数据\n{json.dumps(tool_result, ensure_ascii=False, indent=2)}" if tool_result else ""}
-
-请用友好、专业的房东视角回答。如果信息不足，告诉用户需要补充什么。
-"""
+        parts = []
+        parts.append("你是一个房屋管理助手，需要根据以下信息回答用户问题。")
+        parts.append("")
+        parts.append(f"用户问题：{question}")
+        parts.append("")
+        
+        if wiki_content:
+            parts.append("## 知识库内容")
+            parts.append(wiki_content[:1500])
+            parts.append("")
+        
+        if tool_result:
+            parts.append("## 实时数据")
+            parts.append(json.dumps(tool_result, ensure_ascii=False, indent=2))
+            parts.append("")
+        
+        parts.append("请用友好、专业的房东视角回答。如果信息不足，告诉用户需要补充什么。")
+        
+        prompt = "\n".join(parts)
         
         try:
             answer = call_llm([
