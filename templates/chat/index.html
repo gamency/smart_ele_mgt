@@ -175,7 +175,6 @@
         color: rgba(255,255,255,0.7);
     }
     
-    /* Markdown 样式 */
     .message .bubble h1, .message .bubble h2, .message .bubble h3 {
         margin: 8px 0 4px 0;
     }
@@ -261,7 +260,6 @@
         cursor: not-allowed;
     }
     
-    /* 加载动画 */
     .typing-indicator {
         display: inline-flex;
         align-items: center;
@@ -287,7 +285,6 @@
         to { opacity: 1; transform: translateY(0); }
     }
     
-    /* 响应式 */
     @media (max-width: 768px) {
         .chat-sidebar {
             width: 200px;
@@ -311,6 +308,7 @@
 </style>
 {% endblock %}
 
+
 {% block content %}
 <div class="page-header">
     <h1>🤖 智能助手</h1>
@@ -321,15 +319,10 @@
     <!-- 左侧边栏 -->
     <div class="chat-sidebar">
         <div class="chat-sidebar-header">
-            <button class="btn-new-chat" onclick="newChat()">
-                <span>➕</span> 新建对话
-            </button>
+            <button class="btn-new-chat" id="btnNewChat">➕ 新建对话</button>
         </div>
         <div class="chat-session-list" id="sessionList">
-            <!-- 会话列表由 JS 渲染 -->
-            <div style="text-align:center;padding:20px;color:var(--text-tertiary);font-size:13px;">
-                加载中...
-            </div>
+            <div style="text-align:center;padding:20px;color:var(--text-tertiary);font-size:13px;">加载中...</div>
         </div>
     </div>
     
@@ -347,329 +340,343 @@
         </div>
         
         <div class="chat-input-area">
-            <textarea id="chatInput" rows="1" placeholder="输入问题... (Enter 发送，Shift+Enter 换行)" onkeydown="handleKeyDown(event)"></textarea>
-            <button class="btn-send" id="sendBtn" onclick="sendMessage()">发送</button>
+            <textarea id="chatInput" rows="1" placeholder="输入问题... (Enter 发送，Shift+Enter 换行)"></textarea>
+            <button class="btn-send" id="btnSend">发送</button>
         </div>
     </div>
 </div>
-{% endblock %}
 
-{% block extra_js %}
 <script>
-// ============================================================
-// 状态管理
-// ============================================================
-let currentSessionId = null;
-let isSending = false;
-let sessions = [];
-let sessionMessages = {};
-
-// ============================================================
-// 初始化
-// ============================================================
-document.addEventListener('DOMContentLoaded', function() {
-    loadSessions();
-});
-
-// ============================================================
-// 会话管理
-// ============================================================
-function loadSessions() {
-    fetch('/chat/api/sessions')
-        .then(r => r.json())
-        .then(data => {
-            sessions = data;
-            renderSessionList();
-            // 如果有会话，选中第一个
-            if (sessions.length > 0) {
-                selectSession(sessions[0].id);
-            } else {
-                // 没有会话，自动创建一个
-                newChat();
-            }
-        })
-        .catch(err => {
-            console.error('加载会话失败:', err);
-        });
-}
-
-function renderSessionList() {
-    const container = document.getElementById('sessionList');
-    if (sessions.length === 0) {
-        container.innerHTML = `
-            <div style="text-align:center;padding:20px;color:var(--text-tertiary);font-size:13px;">
-                📭 暂无对话
-            </div>
-        `;
+// 直接放在这里，确保在 DOM 加载后执行
+(function() {
+    'use strict';
+    
+    console.log('🚀 智能助手 JS 已启动');
+    
+    // 获取 DOM 元素
+    const sessionListEl = document.getElementById('sessionList');
+    const messageAreaEl = document.getElementById('messageArea');
+    const chatInput = document.getElementById('chatInput');
+    const btnSend = document.getElementById('btnSend');
+    const btnNewChat = document.getElementById('btnNewChat');
+    
+    console.log('📦 DOM 元素:', { sessionListEl, messageAreaEl, chatInput, btnSend, btnNewChat });
+    
+    if (!btnSend || !btnNewChat || !chatInput) {
+        console.error('❌ 关键 DOM 元素未找到！');
         return;
     }
     
-    let html = '';
-    sessions.forEach(s => {
-        const active = s.id === currentSessionId ? 'active' : '';
-        const time = s.updated_at || s.created_at;
-        html += `
-            <div class="chat-session-item ${active}" onclick="selectSession(${s.id})">
-                <div style="flex:1;min-width:0;">
-                    <div class="session-title">${escapeHtml(s.title)}</div>
-                    <div class="session-info">${s.message_count || 0} 条消息 · ${time}</div>
+    // ============================================================
+    // 状态
+    // ============================================================
+    let currentSessionId = null;
+    let isSending = false;
+    let sessions = [];
+    let sessionMessages = {};
+    
+    // ============================================================
+    // 工具函数
+    // ============================================================
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+    
+    function renderMarkdown(text) {
+        let html = text;
+        html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
+        html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+        html = html.replace(/\|(.+)\|/g, function(match) {
+            const cells = match.split('|').filter(c => c.trim());
+            if (cells.length === 0) return match;
+            const isHeader = cells.every(c => /^-+$/.test(c.trim()));
+            if (isHeader) return '';
+            const td = cells.map(c => `<td>${c.trim()}</td>`).join('');
+            return `<tr>${td}</tr>`;
+        });
+        html = html.replace(/\n/g, '<br>');
+        return html;
+    }
+    
+    function getTimeStr(iso) {
+        if (!iso) return '';
+        return iso.slice(0, 16).replace('T', ' ');
+    }
+    
+    // ============================================================
+    // 渲染函数
+    // ============================================================
+    function renderMessage(msg) {
+        const isUser = msg.role === 'user';
+        const content = isUser ? escapeHtml(msg.content) : renderMarkdown(msg.content);
+        const time = getTimeStr(msg.created_at);
+        return `
+            <div class="message ${isUser ? 'user' : 'assistant'}">
+                <div class="bubble">
+                    ${content}
+                    <div class="message-time">${time}</div>
                 </div>
-                <button class="session-delete" onclick="event.stopPropagation();deleteSession(${s.id})" title="删除对话">×</button>
             </div>
         `;
-    });
-    container.innerHTML = html;
-}
-
-function newChat() {
-    fetch('/chat/api/sessions', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'}
-    })
-    .then(r => r.json())
-    .then(data => {
-        sessions.unshift(data);
-        renderSessionList();
-        selectSession(data.id);
-    })
-    .catch(err => {
-        alert('创建会话失败：' + err.message);
-    });
-}
-
-function deleteSession(sessionId) {
-    if (!confirm('确认删除该对话？')) return;
+    }
     
-    fetch('/chat/api/sessions/' + sessionId, {
-        method: 'DELETE'
-    })
-    .then(r => r.json())
-    .then(() => {
-        sessions = sessions.filter(s => s.id !== sessionId);
-        delete sessionMessages[sessionId];
-        if (currentSessionId === sessionId) {
-            currentSessionId = null;
-            if (sessions.length > 0) {
-                selectSession(sessions[0].id);
-            } else {
+    function renderSessionList() {
+        if (sessions.length === 0) {
+            sessionListEl.innerHTML = `
+                <div style="text-align:center;padding:20px;color:var(--text-tertiary);font-size:13px;">
+                    📭 暂无对话
+                </div>
+            `;
+            return;
+        }
+        let html = '';
+        sessions.forEach(s => {
+            const active = s.id === currentSessionId ? 'active' : '';
+            const time = s.updated_at || s.created_at;
+            html += `
+                <div class="chat-session-item ${active}" data-session-id="${s.id}">
+                    <div style="flex:1;min-width:0;">
+                        <div class="session-title">${escapeHtml(s.title)}</div>
+                        <div class="session-info">${s.message_count || 0} 条消息 · ${time}</div>
+                    </div>
+                    <button class="session-delete" data-session-id="${s.id}" title="删除对话">×</button>
+                </div>
+            `;
+        });
+        sessionListEl.innerHTML = html;
+        
+        // 绑定会话点击事件
+        document.querySelectorAll('.chat-session-item').forEach(el => {
+            el.addEventListener('click', function(e) {
+                if (e.target.closest('.session-delete')) return;
+                const id = parseInt(this.dataset.sessionId);
+                console.log('📂 选择会话:', id);
+                selectSession(id);
+            });
+        });
+        document.querySelectorAll('.session-delete').forEach(el => {
+            el.addEventListener('click', function(e) {
+                e.stopPropagation();
+                const id = parseInt(this.dataset.sessionId);
+                console.log('🗑️ 删除会话:', id);
+                deleteSession(id);
+            });
+        });
+    }
+    
+    function renderMessages() {
+        const messages = sessionMessages[currentSessionId] || [];
+        if (messages.length === 0) {
+            showEmptyState();
+            return;
+        }
+        const empty = document.getElementById('emptyState');
+        if (empty) empty.style.display = 'none';
+        let html = '';
+        messages.forEach(m => {
+            html += renderMessage(m);
+        });
+        messageAreaEl.innerHTML = html;
+        messageAreaEl.scrollTop = messageAreaEl.scrollHeight;
+    }
+    
+    function showEmptyState() {
+        messageAreaEl.innerHTML = `
+            <div class="empty-state" id="emptyState">
+                <div class="icon">💬</div>
+                <div class="title">开始对话</div>
+                <div class="desc">
+                    在下方输入问题，智能助手会帮你查询和管理房屋信息。<br>
+                    例如：<strong>“205 这个月账单多少？”</strong>
+                </div>
+            </div>
+        `;
+    }
+    
+    function addMessageToUI(msg) {
+        const empty = document.getElementById('emptyState');
+        if (empty) empty.style.display = 'none';
+        removeTypingIndicator();
+        const html = renderMessage(msg);
+        messageAreaEl.insertAdjacentHTML('beforeend', html);
+        messageAreaEl.scrollTop = messageAreaEl.scrollHeight;
+    }
+    
+    function showTypingIndicator() {
+        removeTypingIndicator();
+        const html = `
+            <div class="message assistant" id="typingIndicator">
+                <div class="bubble">
+                    <div class="typing-indicator">
+                        <span></span><span></span><span></span>
+                    </div>
+                </div>
+            </div>
+        `;
+        messageAreaEl.insertAdjacentHTML('beforeend', html);
+        messageAreaEl.scrollTop = messageAreaEl.scrollHeight;
+    }
+    
+    function removeTypingIndicator() {
+        const el = document.getElementById('typingIndicator');
+        if (el) el.remove();
+    }
+    
+    // ============================================================
+    // 数据操作
+    // ============================================================
+    function loadSessions() {
+        console.log('🔄 加载会话列表...');
+        fetch('/chat/api/sessions')
+            .then(r => r.json())
+            .then(data => {
+                sessions = data;
                 renderSessionList();
-                showEmptyState();
-            }
-        }
+                if (sessions.length > 0) {
+                    selectSession(sessions[0].id);
+                } else {
+                    createNewSession();
+                }
+            })
+            .catch(err => console.error('加载会话失败:', err));
+    }
+    
+    function selectSession(sessionId) {
+        if (currentSessionId === sessionId) return;
+        currentSessionId = sessionId;
         renderSessionList();
-    })
-    .catch(err => {
-        alert('删除失败：' + err.message);
-    });
-}
-
-function selectSession(sessionId) {
-    currentSessionId = sessionId;
-    renderSessionList();
-    loadMessages(sessionId);
-}
-
-// ============================================================
-// 消息管理
-// ============================================================
-function loadMessages(sessionId) {
-    fetch('/chat/api/sessions/' + sessionId + '/messages')
+        console.log('📥 加载消息 for session:', sessionId);
+        fetch('/chat/api/sessions/' + sessionId + '/messages')
+            .then(r => r.json())
+            .then(data => {
+                sessionMessages[sessionId] = data;
+                renderMessages();
+            })
+            .catch(err => console.error('加载消息失败:', err));
+    }
+    
+    function createNewSession() {
+        console.log('📝 创建新会话...');
+        fetch('/chat/api/sessions', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'}
+        })
         .then(r => r.json())
         .then(data => {
-            sessionMessages[sessionId] = data;
-            renderMessages(sessionId);
+            sessions.unshift(data);
+            renderSessionList();
+            selectSession(data.id);
+        })
+        .catch(err => alert('创建会话失败：' + err.message));
+    }
+    
+    function deleteSession(sessionId) {
+        if (!confirm('确认删除该对话？')) return;
+        fetch('/chat/api/sessions/' + sessionId, { method: 'DELETE' })
+            .then(r => r.json())
+            .then(() => {
+                sessions = sessions.filter(s => s.id !== sessionId);
+                delete sessionMessages[sessionId];
+                if (currentSessionId === sessionId) {
+                    currentSessionId = null;
+                    if (sessions.length > 0) {
+                        selectSession(sessions[0].id);
+                    } else {
+                        renderSessionList();
+                        showEmptyState();
+                    }
+                }
+                renderSessionList();
+            })
+            .catch(err => alert('删除失败：' + err.message));
+    }
+    
+    // ============================================================
+    // 发送消息
+    // ============================================================
+    function sendMessage() {
+        const text = chatInput.value.trim();
+        console.log('📤 发送消息:', text);
+        if (!text || isSending || !currentSessionId) {
+            console.log('⛔ 无法发送:', { text, isSending, currentSessionId });
+            return;
+        }
+        
+        isSending = true;
+        btnSend.disabled = true;
+        chatInput.disabled = true;
+        chatInput.value = '';
+        chatInput.style.height = 'auto';
+        
+        const userMsg = {role: 'user', content: text, created_at: new Date().toISOString()};
+        addMessageToUI(userMsg);
+        showTypingIndicator();
+        
+        fetch('/chat/api/sessions/' + currentSessionId + '/messages', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({message: text})
+        })
+        .then(r => r.json())
+        .then(data => {
+            removeTypingIndicator();
+            if (data.error) {
+                addMessageToUI({role: 'assistant', content: '❌ ' + data.error, created_at: new Date().toISOString()});
+            } else {
+                loadSessions(); // 刷新会话列表
+                addMessageToUI(data);
+            }
+            isSending = false;
+            btnSend.disabled = false;
+            chatInput.disabled = false;
+            chatInput.focus();
         })
         .catch(err => {
-            console.error('加载消息失败:', err);
+            removeTypingIndicator();
+            addMessageToUI({role: 'assistant', content: '❌ 请求失败：' + err.message, created_at: new Date().toISOString()});
+            isSending = false;
+            btnSend.disabled = false;
+            chatInput.disabled = false;
+            chatInput.focus();
         });
-}
-
-function renderMessages(sessionId) {
-    const area = document.getElementById('messageArea');
-    const messages = sessionMessages[sessionId] || [];
-    
-    if (messages.length === 0) {
-        showEmptyState();
-        return;
     }
     
-    // 隐藏空状态
-    document.getElementById('emptyState').style.display = 'none';
-    
-    let html = '';
-    messages.forEach(m => {
-        html += renderMessage(m);
-    });
-    area.innerHTML = html;
-    area.scrollTop = area.scrollHeight;
-}
-
-function renderMessage(msg) {
-    const isUser = msg.role === 'user';
-    const content = isUser ? escapeHtml(msg.content) : renderMarkdown(msg.content);
-    const time = msg.created_at ? msg.created_at.slice(0, 16).replace('T', ' ') : '';
-    
-    return `
-        <div class="message ${isUser ? 'user' : 'assistant'}">
-            <div class="bubble">
-                ${content}
-                <div class="message-time">${time}</div>
-            </div>
-        </div>
-    `;
-}
-
-function showEmptyState() {
-    document.getElementById('emptyState').style.display = 'flex';
-    document.getElementById('messageArea').innerHTML = `
-        <div class="empty-state" id="emptyState">
-            <div class="icon">💬</div>
-            <div class="title">开始对话</div>
-            <div class="desc">
-                在下方输入问题，智能助手会帮你查询和管理房屋信息。<br>
-                例如：<strong>“205 这个月账单多少？”</strong>
-            </div>
-        </div>
-    `;
-}
-
-function addMessageToUI(msg) {
-    const area = document.getElementById('messageArea');
-    // 移除空状态
-    document.getElementById('emptyState').style.display = 'none';
-    // 移除旧的加载指示器
-    removeTypingIndicator();
-    
-    const html = renderMessage(msg);
-    area.insertAdjacentHTML('beforeend', html);
-    area.scrollTop = area.scrollHeight;
-}
-
-function showTypingIndicator() {
-    removeTypingIndicator();
-    const area = document.getElementById('messageArea');
-    const html = `
-        <div class="message assistant" id="typingIndicator">
-            <div class="bubble">
-                <div class="typing-indicator">
-                    <span></span><span></span><span></span>
-                </div>
-            </div>
-        </div>
-    `;
-    area.insertAdjacentHTML('beforeend', html);
-    area.scrollTop = area.scrollHeight;
-}
-
-function removeTypingIndicator() {
-    const el = document.getElementById('typingIndicator');
-    if (el) el.remove();
-}
-
-// ============================================================
-// 发送消息
-// ============================================================
-function sendMessage() {
-    const input = document.getElementById('chatInput');
-    const text = input.value.trim();
-    if (!text || isSending || !currentSessionId) return;
-    
-    isSending = true;
-    document.getElementById('sendBtn').disabled = true;
-    input.disabled = true;
-    input.value = '';
-    input.style.height = 'auto';
-    
-    // 临时显示用户消息
-    const userMsg = {role: 'user', content: text, created_at: new Date().toISOString()};
-    addMessageToUI(userMsg);
-    showTypingIndicator();
-    
-    fetch('/chat/api/sessions/' + currentSessionId + '/messages', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({message: text})
-    })
-    .then(r => r.json())
-    .then(data => {
-        removeTypingIndicator();
-        if (data.error) {
-            addMessageToUI({role: 'assistant', content: '❌ ' + data.error, created_at: new Date().toISOString()});
-        } else {
-            // 更新会话列表（更新时间）
-            loadSessions();
-            // 显示回复
-            addMessageToUI(data);
-        }
-        isSending = false;
-        document.getElementById('sendBtn').disabled = false;
-        input.disabled = false;
-        input.focus();
-    })
-    .catch(err => {
-        removeTypingIndicator();
-        addMessageToUI({role: 'assistant', content: '❌ 请求失败：' + err.message, created_at: new Date().toISOString()});
-        isSending = false;
-        document.getElementById('sendBtn').disabled = false;
-        input.disabled = false;
-        input.focus();
-    });
-}
-
-// ============================================================
-// 工具函数
-// ============================================================
-function handleKeyDown(event) {
-    if (event.key === 'Enter' && !event.shiftKey) {
-        event.preventDefault();
+    // ============================================================
+    // 事件绑定
+    // ============================================================
+    btnSend.addEventListener('click', function() {
+        console.log('🖱️ 发送按钮被点击');
         sendMessage();
-    }
-    // 自动调整高度
-    const el = event.target;
-    el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 150) + 'px';
-}
-
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
-
-function renderMarkdown(text) {
-    // 简单的 Markdown 渲染（不引入外部库）
-    let html = text;
-    // 代码块
-    html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
-    // 行内代码
-    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
-    // 粗体
-    html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    // 斜体
-    html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-    // 表格（简化）
-    html = html.replace(/\|(.+)\|/g, function(match) {
-        const cells = match.split('|').filter(c => c.trim());
-        if (cells.length === 0) return match;
-        const isHeader = cells.every(c => /^-+$/.test(c.trim()));
-        if (isHeader) return '';
-        const td = cells.map(c => `<td>${c.trim()}</td>`).join('');
-        return `<tr>${td}</tr>`;
     });
-    // 换行
-    html = html.replace(/\n/g, '<br>');
-    return html;
-}
-
-// ============================================================
-// 自动调整输入框高度
-// ============================================================
-document.addEventListener('DOMContentLoaded', function() {
-    const input = document.getElementById('chatInput');
-    input.addEventListener('input', function() {
+    
+    btnNewChat.addEventListener('click', function() {
+        console.log('🖱️ 新建会话按钮被点击');
+        createNewSession();
+    });
+    
+    chatInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            console.log('⌨️ Enter 键触发发送');
+            sendMessage();
+        }
+    });
+    
+    chatInput.addEventListener('input', function() {
         this.style.height = 'auto';
         this.style.height = Math.min(this.scrollHeight, 150) + 'px';
     });
-});
+    
+    // ============================================================
+    // 启动
+    // ============================================================
+    console.log('✅ 准备加载会话...');
+    loadSessions();
+    
+})();
 </script>
 {% endblock %}
