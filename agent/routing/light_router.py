@@ -1,6 +1,7 @@
 # agent/routing/light_router.py
 """
 第2层：轻量级意图识别（1次 LLM 分类 + 1次 LLM 格式化）
+支持 debug 模式返回步骤
 """
 
 import json
@@ -17,9 +18,6 @@ class LightRouter:
     def route(question, context=None, history=None):
         """
         路由决策（含历史）
-        :param question: 当前用户问题
-        :param context: 当前上下文（房间、月份等）
-        :param history: 对话历史列表 [{"role": "user", "content": "..."}, ...]
         """
         if context is None:
             context = {}
@@ -82,63 +80,88 @@ class LightRouter:
             return {"type": "unclear", "hint": "未能理解您的问题，请重新表述"}
     
     @staticmethod
-    def execute(decision, question, context=None, history=None):
-        """执行工具（含历史）"""
+    def execute(decision, question, context=None, history=None, debug=False):
+        """执行工具（含步骤收集）"""
         if context is None:
             context = {}
         if history is None:
             history = []
         
+        steps = []
         decision_type = decision.get('type')
         
         if decision_type == 'wiki_only':
+            steps.append({"type": "wiki_only", "content": "📄 读取知识库..."})
             room_name = decision.get('params', {}).get('room_name') or context.get('room_name')
             if not room_name:
-                # 尝试从历史中提取
                 room_name = LightRouter._extract_room_from_history(history)
             if room_name:
                 content = LightRouter._read_wiki(room_name)
                 if content:
-                    return LightRouter._format_answer(question, content, None, history)
-            return LightRouter._format_answer(question, None, {"error": "未找到相关知识"}, history)
+                    steps.append({"type": "wiki_only", "content": f"✅ 找到 {room_name} 的 Wiki 页面"})
+                    result = LightRouter._format_answer(question, content, None, history, debug)
+                    if debug:
+                        return {**result, "steps": steps}
+                    return result
+            steps.append({"type": "wiki_only", "content": "❌ 未找到相关知识"})
+            result = LightRouter._format_answer(question, None, {"error": "未找到相关知识"}, history, debug)
+            if debug:
+                return {**result, "steps": steps}
+            return result
         
         elif decision_type in ['need_tool', 'need_both']:
             tool_name = decision.get('tool')
             params = decision.get('params', {})
+            steps.append({"type": "tool_call", "content": f"🔧 调用工具: {tool_name}"})
             
-            # 补全房间名
+            # 补全参数
             if not params.get('room_name') and context.get('room_name'):
                 params['room_name'] = context['room_name']
             if not params.get('room_name'):
-                # 尝试从历史中提取
                 room_from_history = LightRouter._extract_room_from_history(history)
                 if room_from_history:
                     params['room_name'] = room_from_history
             if not params.get('month'):
                 params['month'] = datetime.now().strftime('%Y-%m')
             
-            # 处理月份范围：如果 params 中 month 是列表（如 ['2026-08', '2026-09']），只取第一个
-            if isinstance(params.get('month'), list) and params['month']:
-                params['month'] = params['month'][0]
+            steps.append({"type": "tool_params", "content": f"📋 参数: {json.dumps(params, ensure_ascii=False)}"})
             
             tool_result = None
             if tool_name and tool_name in TOOL_FUNCTIONS:
                 try:
                     tool_result = ToolExecutor.execute(tool_name, **params)
+                    steps.append({"type": "tool_result", "content": "✅ 工具执行成功"})
                 except Exception as e:
                     tool_result = {"error": str(e)}
+                    steps.append({"type": "tool_error", "content": f"❌ 工具执行失败: {e}"})
+            else:
+                steps.append({"type": "tool_error", "content": f"❌ 未知工具: {tool_name}"})
             
             wiki_content = None
             if decision_type == 'need_both' and params.get('room_name'):
+                steps.append({"type": "wiki_read", "content": f"📄 读取 {params['room_name']} 的 Wiki..."})
                 wiki_content = LightRouter._read_wiki(params['room_name'])
+                if wiki_content:
+                    steps.append({"type": "wiki_read", "content": "✅ Wiki 读取成功"})
             
-            return LightRouter._format_answer(question, wiki_content, tool_result, history)
+            result = LightRouter._format_answer(question, wiki_content, tool_result, history, debug)
+            if debug:
+                return {**result, "steps": steps}
+            return result
         
         elif decision_type == 'complex':
-            return {"status": "defer", "reason": "complex"}
+            steps.append({"type": "complex", "content": "🧠 复杂问题，转交第3层"})
+            result = {"status": "defer", "reason": "complex"}
+            if debug:
+                return {**result, "steps": steps}
+            return result
         
         else:
-            return {"status": "unclear", "hint": decision.get('hint', '请提供更多信息')}
+            steps.append({"type": "unclear", "content": "⚠️ 问题不清晰"})
+            result = {"status": "unclear", "hint": decision.get('hint', '请提供更多信息')}
+            if debug:
+                return {**result, "steps": steps}
+            return result
     
     @staticmethod
     def _read_wiki(room_name):
@@ -168,15 +191,13 @@ class LightRouter:
         return None
     
     @staticmethod
-    def _format_answer(question, wiki_content, tool_result, history=None):
-        """格式化回答（含历史）"""
+    def _format_answer(question, wiki_content, tool_result, history=None, debug=False):
+        """格式化回答（含步骤收集）"""
         parts = []
         parts.append("你是一个房屋管理助手，需要根据以下信息回答用户问题。")
         parts.append("")
         
-        # 如果历史中有上下文，加入提示
         if history:
-            # 提取最近2轮
             recent = history[-2:] if len(history) >= 2 else history
             history_text = "\n".join([f"{'用户' if m['role']=='user' else '助手'}: {m['content'][:200]}" for m in recent])
             parts.append("对话历史摘要：")

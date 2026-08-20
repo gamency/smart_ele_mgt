@@ -72,63 +72,60 @@ def get_messages(session_id):
         return jsonify({'error': str(e)}), 500
 
 
+# routes/chat.py - send_message 函数
+
 @bp.route('/api/sessions/<int:session_id>/messages', methods=['POST'])
 def send_message(session_id):
-    """发送消息并获取智能体回复"""
+    data = request.get_json()
+    user_message = data.get('message', '').strip()
+    debug = data.get('debug', False)  # ← 新增
+    if not user_message:
+        return jsonify({'error': '消息不能为空'}), 400
+
+    session = ChatSession.query.get_or_404(session_id)
+
+    # 保存用户消息
+    user_msg = ChatMessage(session_id=session_id, role='user', content=user_message)
+    db.session.add(user_msg)
+
+    # 获取历史
+    history = ChatMessage.query.filter_by(session_id=session_id).order_by(
+        ChatMessage.created_at.asc()
+    ).all()
+    history_list = [{'role': m.role, 'content': m.content} for m in history[:-1]]
+
+    # 调用智能体（debug 模式）
     try:
-        data = request.get_json()
-        user_message = data.get('message', '').strip()
-        
-        if not user_message:
-            return jsonify({'error': '消息不能为空'}), 400
-        
-        session = ChatSession.query.get_or_404(session_id)
-        
-        # 1. 保存用户消息
-        user_msg = ChatMessage(
-            session_id=session_id,
-            role='user',
-            content=user_message
-        )
-        db.session.add(user_msg)
-        
-        # 2. 获取历史消息
-        history = ChatMessage.query.filter_by(session_id=session_id).order_by(
-            ChatMessage.created_at.asc()
-        ).all()
-        history_list = [{'role': m.role, 'content': m.content} for m in history[:-1]]  # 不包括刚添加的用户消息
-        
-        # 3. 调用智能体
-        try:
-            context = {}
-            answer = route_question(user_message, context, history_list)
-        except Exception as e:
-            answer = f"⚠️ 智能体处理出错：{str(e)}"
-        
-        # 4. 保存助手回复
-        assistant_msg = ChatMessage(
-            session_id=session_id,
-            role='assistant',
-            content=answer
-        )
-        db.session.add(assistant_msg)
-        
-        # 5. 更新会话标题
-        if len(session.messages) <= 2:
-            title = user_message[:20] + ('...' if len(user_message) > 20 else '')
-            session.title = title
-        
-        session.updated_at = datetime.now()
-        db.session.commit()
-        
-        return jsonify({
-            'id': assistant_msg.id,
-            'role': assistant_msg.role,
-            'content': assistant_msg.content,
-            'created_at': assistant_msg.created_at.strftime('%Y-%m-%d %H:%M:%S') if assistant_msg.created_at else ''
-        })
+        if debug:
+            answer, steps = route_question(user_message, {}, history_list, debug=True)
+        else:
+            answer = route_question(user_message, {}, history_list, debug=False)
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        answer = f"⚠️ 智能体处理出错：{str(e)}"
+        steps = [{"type": "error", "content": str(e)}]
+
+    # 保存助手回复
+    assistant_msg = ChatMessage(session_id=session_id, role='assistant', content=answer)
+    db.session.add(assistant_msg)
+
+    # 更新标题
+    if len(session.messages) <= 2:
+        title = user_message[:20] + ('...' if len(user_message) > 20 else '')
+        session.title = title
+
+    session.updated_at = datetime.now()
+    db.session.commit()
+
+    response_data = {
+        'id': assistant_msg.id,
+        'role': assistant_msg.role,
+        'content': assistant_msg.content,
+        'created_at': assistant_msg.created_at.strftime('%Y-%m-%d %H:%M:%S') if assistant_msg.created_at else ''
+    }
+    if debug and steps:
+        response_data['steps'] = steps
+
+    return jsonify(response_data)
 
 
 @bp.route('/api/sessions/<int:session_id>/title', methods=['PUT'])
