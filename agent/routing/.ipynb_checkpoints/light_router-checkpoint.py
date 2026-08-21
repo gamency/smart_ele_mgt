@@ -37,11 +37,24 @@ class LightRouter:
 请判断这个问题需要什么来处理：
 
 选项：
-1. wiki_only - 只需要读知识库
-2. need_tool - 需要查询数据库
-3. need_both - 两者都需要
-4. complex - 复杂问题，需要多步推理
-5. unclear - 问题不清晰
+1. wiki_only - 只需要读知识库（问租金、押金、租约条款等）
+2. need_tool - 需要查询数据库，但只是简单查询（"XX房间这个月账单多少"）
+3. need_both - 需要知识库 + 数据库
+4. complex - 复杂问题，需要多步推理和分析
+5. unclear - 问题不清晰，需要用户补充信息
+
+【重要判断规则】
+- 如果用户使用了以下关键词，应优先判断为 complex：
+  - "分析"、"分析一下"、"帮我分析"、"评估"
+  - "异常"、"正常吗"、"有没有问题"、"是否正常"
+  - "趋势"、"变化"、"对比"、"比较"、"环比"
+  - "为什么"、"怎么回事"、"原因"、"解释"
+  - "建议"、"怎么办"、"如何"、"怎么处理"
+  - "总结"、"汇报"、"报告"
+  - "公共用电"、"公共区域"、"整栋"、"整体"
+
+- 如果用户没有指定房间名，但问题是分析类/趋势类/异常类，应判断为 complex
+- 只有用户明确问"XX房间的账单是多少"这类简单查询，且没有分析意图时，才使用 need_tool
 
 注意：
 - 如果用户指定了房间名，在参数中提取
@@ -200,7 +213,14 @@ class LightRouter:
             steps.append(tool_step)
             
             # 第4.5层：读取 Wiki（如果 need_both）
-            wiki_step = None
+            wiki_step = {
+                "layer": 5,
+                "name": "读取 Wiki",
+                "icon": "📄",
+                "input": "本次查询未触发 Wiki 读取",
+                "output": "⏭️ 跳过（仅需工具调用，无需读取知识库）",
+                "status": "skipped"
+            }
             wiki_content = None
             if decision_type == 'need_both':
                 wiki_step = {
@@ -220,7 +240,7 @@ class LightRouter:
                     wiki_step["input"] = f"查找房间: {room_to_read}"
                     wiki_content = LightRouter._read_wiki(room_to_read)
                     if wiki_content:
-                        wiki_step["output"] = f"✅ 找到 {room_to_read} 的 Wiki 页面\n{wiki_content[:300]}{'...' if len(wiki_content) > 300 else ''}"
+                        wiki_step["output"] = f"✅ 找到 {room_to_read} 的 Wiki 页面\n{wiki_content[:]}{'...' if len(wiki_content) > 300 else ''}"
                         wiki_step["status"] = "success"
                     else:
                         wiki_step["output"] = f"❌ 未找到 {room_to_read} 的 Wiki 页面"

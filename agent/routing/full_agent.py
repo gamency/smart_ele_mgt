@@ -14,12 +14,15 @@ from agent.routing.light_router import LightRouter
 
 class FullAgent:
     @staticmethod
-    def run(question, context=None, max_iterations=5):
-        """运行完整 Agent"""
+    def run(question, context=None, history=None, debug=False, max_iterations=5):
+        """运行完整 Agent（支持 debug 模式）"""
         if context is None:
             context = {}
+        if history is None:
+            history = []
         
         memory = []
+        steps = []
         
         system_prompt = """
 你是一个房屋管理助手智能体。你需要通过推理和使用工具来回答用户的问题。
@@ -48,8 +51,18 @@ Thought: [分析结论]
 Answer: [最终回答]
 """
         
+        if debug:
+            steps.append({
+                "layer": 7,
+                "name": "Full Agent 启动",
+                "icon": "🤖",
+                "input": f"问题: {question}",
+                "output": "开始多步推理",
+                "status": "processing"
+            })
+        
         for i in range(max_iterations):
-            # 构建 prompt（不用 f-string，用拼接）
+            # 构建 prompt
             parts = []
             parts.append(system_prompt)
             parts.append("")
@@ -71,10 +84,41 @@ Answer: [最终回答]
                     {"role": "user", "content": prompt}
                 ], temperature=0.2)
             except Exception as e:
-                return f"Agent 思考失败：{str(e)}"
+                error_msg = f"Agent 思考失败：{str(e)}"
+                if debug:
+                    steps.append({
+                        "layer": 7,
+                        "name": f"Full Agent 步骤 {i+1}",
+                        "icon": "💭",
+                        "input": prompt[:200] + "...",
+                        "output": f"❌ 失败: {error_msg}",
+                        "status": "error"
+                    })
+                    return f"❌ {error_msg}", steps
+                return f"❌ {error_msg}"
+            
+            if debug:
+                steps.append({
+                    "layer": 7,
+                    "name": f"Full Agent 步骤 {i+1}",
+                    "icon": "💭",
+                    "input": prompt[:200] + ("..." if len(prompt) > 200 else ""),
+                    "output": response[:300] + ("..." if len(response) > 300 else ""),
+                    "status": "success"
+                })
             
             if 'Answer:' in response:
                 answer = response.split('Answer:')[-1].strip()
+                if debug:
+                    steps.append({
+                        "layer": 7,
+                        "name": "Full Agent 完成",
+                        "icon": "✅",
+                        "input": None,
+                        "output": f"回答: {answer[:200]}{'...' if len(answer) > 200 else ''}",
+                        "status": "success"
+                    })
+                    return answer, steps
                 return answer
             
             if 'Action:' in response and 'Action Input:' in response:
@@ -87,10 +131,31 @@ Answer: [最终回答]
                     
                     result = FullAgent._call_tool(tool_name, tool_input)
                     memory.append(f"调用 {tool_name}: {result}")
+                    
+                    if debug:
+                        steps.append({
+                            "layer": 7,
+                            "name": f"Full Agent 工具调用",
+                            "icon": "🔧",
+                            "input": f"工具: {tool_name}, 参数: {tool_input}",
+                            "output": str(result)[:300] + ("..." if len(str(result)) > 300 else ""),
+                            "status": "success"
+                        })
             else:
                 memory.append(response)
         
-        return "抱歉，处理超时，请尝试简化您的问题。"
+        error_msg = "抱歉，处理超时，请尝试简化您的问题。"
+        if debug:
+            steps.append({
+                "layer": 7,
+                "name": "Full Agent 超时",
+                "icon": "⏰",
+                "input": None,
+                "output": error_msg,
+                "status": "error"
+            })
+            return error_msg, steps
+        return error_msg
     
     @staticmethod
     def _call_tool(tool_name, tool_input):
@@ -132,6 +197,11 @@ Answer: [最终回答]
         elif tool_name in ['query_public', 'get_public_usage']:
             month = params.get('month', datetime.now().strftime('%Y-%m'))
             result = ToolExecutor.execute('get_public_usage', month=month)
+            return json.dumps(result, ensure_ascii=False, indent=2)
+        
+        elif tool_name in ['search_repair', 'get_repair_records']:
+            device = params.get('device', params.get('device_type', ''))
+            result = ToolExecutor.execute('get_repair_records', device_type=device)
             return json.dumps(result, ensure_ascii=False, indent=2)
         
         else:
