@@ -29,8 +29,8 @@ LOG_FILE = "meter_rec_log.jsonl"
 
 # ===== LLM 调用参数 =====
 LLM_MAX_RETRY = 3
-LLM_RETRY_BACKOFF = 5  # 重试基础等待时间（秒）
-LLM_RATE_LIMIT_INTERVAL = 3  # 两次调用之间最小间隔（秒）
+LLM_RETRY_BACKOFF = 50  # 重试基础等待时间（秒）
+LLM_RATE_LIMIT_INTERVAL = 10  # 两次调用之间最小间隔（秒）
 LLM_REQUEST_TIMEOUT = 300  # 单个请求超时（秒）
 
 # ===== Agent 参数 =====

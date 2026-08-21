@@ -74,16 +74,15 @@ Answer: [最终回答]
                 "icon": "🤖",
                 "input": f"问题: {question}",
                 "output": f"当前时间: {current_date_str}",
-                "status": "processing"
+                "status": "success"
             })
         
         for i in range(max_iterations):
-            # ===== Agent 步骤间隔（避免限流） =====
+            # Agent 步骤间隔
             if i > 0:
-                wait_time = 3 + (i * 10)  # 3s, 4s, 5s, ...
+                wait_time = 3 + (i * 5)
                 print(f"⏳ Agent 步骤间隔 {wait_time} 秒...")
                 time.sleep(wait_time)
-                # 额外调用限流等待
                 rate_limit_wait()
             
             # 构建 prompt
@@ -102,7 +101,6 @@ Answer: [最终回答]
             prompt = "\n".join(parts)
             
             try:
-                # ===== 使用带重试的 LLM 调用 =====
                 response = call_llm_with_retry([
                     {"role": "user", "content": prompt}
                 ], temperature=0.2)
@@ -113,13 +111,15 @@ Answer: [最终回答]
                         "layer": 7,
                         "name": "Full Agent 错误",
                         "icon": "❌",
-                        "input": None,
+                        "input": f"第 {i+1} 步思考",
                         "output": error_msg,
                         "status": "error"
                     })
-                    steps = [s for s in steps if s is not None]
-                    return error_msg, steps
-                return error_msg
+                # 返回错误信息
+                if debug:
+                    steps = [s for s in steps if s is not None and isinstance(s, dict)]
+                    return f"❌ {error_msg}", steps
+                return f"❌ {error_msg}"
             
             # 检查是否有 Answer
             if 'Answer:' in response:
@@ -133,9 +133,8 @@ Answer: [最终回答]
                         "output": answer[:300] + ("..." if len(answer) > 300 else ""),
                         "status": "success"
                     })
-                    steps = [s for s in steps if s is not None]
-                    return answer, steps
-                return answer
+                steps = [s for s in steps if s is not None and isinstance(s, dict)]
+                return answer, steps
             
             # 执行工具
             if 'Action:' in response and 'Action Input:' in response:
@@ -190,9 +189,8 @@ Answer: [最终回答]
                 "output": error_msg,
                 "status": "error"
             })
-            steps = [s for s in steps if s is not None]
-            return error_msg, steps
-        return error_msg
+        steps = [s for s in steps if s is not None and isinstance(s, dict)]
+        return error_msg, steps
     
     @staticmethod
     def _call_tool(tool_name, params):

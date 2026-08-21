@@ -440,10 +440,10 @@ def call_llm_with_image(image_path, prompt, **kwargs):
 
 
 # ===== 限流控制参数 =====
-RATE_LIMIT_INTERVAL = 3  # 每次调用之间最小间隔（秒）
+RATE_LIMIT_INTERVAL = 10  # 每次调用之间最小间隔（秒）
 MAX_RETRY = 3
-RETRY_BACKOFF = 5  # 重试基础等待时间（秒）
-REQUEST_TIMEOUT = 120  # 请求超时时间（秒）
+RETRY_BACKOFF = 50  # 重试基础等待时间（秒）
+REQUEST_TIMEOUT = 300  # 请求超时时间（秒）
 
 # ===== 全局调用锁（防止并发调用） =====
 _last_call_time = 0
