@@ -27,6 +27,16 @@ MAX_IMG_KB = 4096
 # 审计日志文件路径
 LOG_FILE = "meter_rec_log.jsonl"
 
+# ===== LLM 调用参数 =====
+LLM_MAX_RETRY = 3
+LLM_RETRY_BACKOFF = 5  # 重试基础等待时间（秒）
+LLM_RATE_LIMIT_INTERVAL = 3  # 两次调用之间最小间隔（秒）
+LLM_REQUEST_TIMEOUT = 300  # 单个请求超时（秒）
+
+# ===== Agent 参数 =====
+AGENT_MAX_ITERATIONS = 5
+AGENT_STEP_INTERVAL = 2  # Agent 步骤之间间隔（秒）
+
 
 class Config:
     SQLALCHEMY_DATABASE_URI = f'sqlite:///{DB_PATH}'

@@ -6,6 +6,8 @@ from utils.llm_client import call_llm
 from agent.tools.registry import TOOL_FUNCTIONS
 from agent.core.executor import ToolExecutor
 from utils.wiki_sync import read_wiki_page
+from utils.llm_client import call_llm_with_retry, rate_limit_wait
+
 
 
 class LightRouter:
@@ -88,7 +90,7 @@ class LightRouter:
         }
         
         try:
-            response = call_llm([
+            response = call_llm_with_retry([
                 {"role": "user", "content": prompt}
             ], temperature=0.1)
             decision = json.loads(response)
@@ -365,9 +367,8 @@ class LightRouter:
         prompt = "\n".join(parts)
         
         try:
-            response = call_llm([
-                {"role": "user", "content": prompt}
-            ], temperature=0.3)
+            response = call_llm_with_retry([
+                {"role": "user", "content": prompt}], temperature=0.3)
             
             if debug:
                 thinking = ""

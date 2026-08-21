@@ -8,6 +8,8 @@ import requests
 from requests.adapters import HTTPAdapter, Retry
 from PIL import Image
 import io
+import time
+from functools import wraps
 
 try:
     from config import (
@@ -435,3 +437,70 @@ def call_llm_with_image(image_path, prompt, **kwargs):
         
     except Exception as e:
         raise Exception(f"LLM 调用失败: {str(e)}")
+
+
+# ===== 限流控制参数 =====
+RATE_LIMIT_INTERVAL = 3  # 每次调用之间最小间隔（秒）
+MAX_RETRY = 3
+RETRY_BACKOFF = 5  # 重试基础等待时间（秒）
+REQUEST_TIMEOUT = 120  # 请求超时时间（秒）
+
+# ===== 全局调用锁（防止并发调用） =====
+_last_call_time = 0
+_call_lock = None  # 可用 threading.Lock
+
+def rate_limit_wait():
+    """限流等待：确保两次调用之间至少间隔 RATE_LIMIT_INTERVAL 秒"""
+    global _last_call_time
+    current_time = time.time()
+    elapsed = current_time - _last_call_time
+    if elapsed < RATE_LIMIT_INTERVAL and _last_call_time > 0:
+        wait_time = RATE_LIMIT_INTERVAL - elapsed
+        print(f"⏳ 限流等待 {wait_time:.1f} 秒...")
+        time.sleep(wait_time)
+    _last_call_time = time.time()
+
+
+def call_llm_with_retry(messages, **kwargs):
+    """
+    带重试和限流的 LLM 调用
+    """
+    max_retries = kwargs.pop('max_retries', MAX_RETRY)
+    retry_delay = kwargs.pop('retry_delay', RETRY_BACKOFF)
+    
+    # ===== 限流等待 =====
+    rate_limit_wait()
+    
+    last_error = None
+    for attempt in range(max_retries):
+        try:
+            print(f"📡 LLM 调用尝试 {attempt + 1}/{max_retries}...")
+            result = call_llm(messages, **kwargs)
+            if attempt > 0:
+                print(f"✅ LLM 调用成功（尝试 {attempt + 1} 次）")
+            return result
+        except Exception as e:
+            last_error = e
+            error_str = str(e)
+            
+            # 判断是否可重试的错误
+            is_rate_limit = any(kw in error_str.lower() for kw in ['rate limit', 'too many', '429', 'throttle'])
+            is_timeout = any(kw in error_str.lower() for kw in ['timeout', 'timed out', '504'])
+            is_server_error = any(kw in error_str.lower() for kw in ['500', '502', '503', 'internal server'])
+            
+            if is_rate_limit or is_timeout or is_server_error:
+                if attempt < max_retries - 1:
+                    # 指数退避：等待时间随尝试次数增加
+                    wait_time = retry_delay * (2 ** attempt) + (attempt * 2)
+                    print(f"⚠️ LLM 调用失败: {error_str[:100]}")
+                    print(f"⏳ 等待 {wait_time} 秒后重试...")
+                    time.sleep(wait_time)
+                    continue
+                else:
+                    print(f"❌ LLM 调用失败，已达最大重试次数: {error_str}")
+                    raise Exception(f"LLM 调用失败（已重试 {max_retries} 次）: {error_str}")
+            else:
+                # 非可重试错误，直接抛出
+                raise
+    
+    raise last_error or Exception("LLM 调用失败，未知错误")
