@@ -28,8 +28,9 @@ class FullAgent:
         last_month = (today.replace(day=1) - timedelta(days=1))
         last_month_str = last_month.strftime('%Y-%m')
         
-        memory = []
-        steps = []
+        # ===== 分离存储 =====
+        memory = []              # 给 LLM 的摘要（短）
+        display_steps = []       # 给前端的完整展示（不截断）
         
         system_prompt = f"""
 你是一个房屋管理助手智能体。你需要通过推理和使用工具来回答用户的问题。
@@ -68,7 +69,7 @@ Answer: [最终回答]
 """
         
         if debug:
-            steps.append({
+            display_steps.append({
                 "layer": 7,
                 "name": "Full Agent 启动",
                 "icon": "🤖",
@@ -80,7 +81,7 @@ Answer: [最终回答]
         for i in range(max_iterations):
             # Agent 步骤间隔
             if i > 0:
-                wait_time = 3 + (i * 5)
+                wait_time = 3 + (i * 1)
                 print(f"⏳ Agent 步骤间隔 {wait_time} 秒...")
                 time.sleep(wait_time)
                 rate_limit_wait()
@@ -106,8 +107,24 @@ Answer: [最终回答]
                 ], temperature=0.2)
             except Exception as e:
                 error_msg = f"Agent 思考失败：{str(e)}"
+                
+                if memory:
+                    partial_answer = f"⚠️ 分析过程中断，但已获取部分数据：\n\n" + "\n".join(memory[:3])
+                    if debug:
+                        display_steps.append({
+                            "layer": 7,
+                            "name": "Full Agent 部分完成",
+                            "icon": "⚠️",
+                            "input": f"第 {i+1} 步",
+                            "output": partial_answer[:500] + ("..." if len(partial_answer) > 500 else ""),
+                            "status": "error"
+                        })
+                        display_steps = FullAgent._normalize_steps(display_steps)
+                        return partial_answer, display_steps
+                    return partial_answer
+                
                 if debug:
-                    steps.append({
+                    display_steps.append({
                         "layer": 7,
                         "name": "Full Agent 错误",
                         "icon": "❌",
@@ -115,73 +132,139 @@ Answer: [最终回答]
                         "output": error_msg,
                         "status": "error"
                     })
-                # 返回错误信息
-                if debug:
-                    steps = [s for s in steps if s is not None and isinstance(s, dict)]
-                    return f"❌ {error_msg}", steps
+                    display_steps = FullAgent._normalize_steps(display_steps)
+                    return f"❌ {error_msg}", display_steps
                 return f"❌ {error_msg}"
             
-            # 检查是否有 Answer
-            if 'Answer:' in response:
+            # ===== 检查是否有 Thought 和 Action =====
+            has_thought = 'Thought:' in response
+            has_action = 'Action:' in response and 'Action Input:' in response
+            has_answer = 'Answer:' in response
+            
+            # ===== 提取 Thought 内容 =====
+            thought_content = None
+            if has_thought:
+                try:
+                    thought_parts = response.split('Thought:', 1)[1]
+                    if has_action:
+                        thought_content = thought_parts.split('Action:', 1)[0].strip()
+                    elif has_answer:
+                        thought_content = thought_parts.split('Answer:', 1)[0].strip()
+                    else:
+                        thought_content = thought_parts.strip()
+                except:
+                    thought_content = response[:200]
+            
+            # ===== 提取 Action 内容 =====
+            action_content = None
+            action_input_content = None
+            if has_action:
+                try:
+                    action_match = re.search(r'Action:\s*(.+)', response)
+                    if action_match:
+                        action_content = action_match.group(1).strip()
+                except:
+                    pass
+                try:
+                    input_match = re.search(r'Action Input:\s*(.+)', response)
+                    if input_match:
+                        action_input_content = input_match.group(1).strip()
+                except:
+                    pass
+            
+            # ===== 如果有 Answer，直接返回 =====
+            if has_answer:
                 answer = response.split('Answer:')[-1].strip()
                 if debug:
-                    steps.append({
+                    # 把完整的 Thought + Action + Answer 作为一个步骤
+                    step_output = ""
+                    if thought_content:
+                        step_output += f"💭 Thought:\n{thought_content}\n\n"
+                    if action_content:
+                        step_output += f"🔧 Action: {action_content}\n"
+                    if action_input_content:
+                        step_output += f"📥 Action Input: {action_input_content}\n\n"
+                    step_output += f"✅ Answer:\n{answer}"
+                    
+                    display_steps.append({
                         "layer": 7,
                         "name": "Full Agent 完成",
                         "icon": "✅",
-                        "input": None,
-                        "output": answer[:300] + ("..." if len(answer) > 300 else ""),
+                        "input": f"第 {i+1} 步",
+                        "output": step_output,
                         "status": "success"
                     })
-                steps = [s for s in steps if s is not None and isinstance(s, dict)]
-                return answer, steps
+                display_steps = FullAgent._normalize_steps(display_steps)
+                return answer, display_steps
             
-            # 执行工具
-            if 'Action:' in response and 'Action Input:' in response:
-                action_match = re.search(r'Action:\s*(.+)', response)
-                input_match = re.search(r'Action Input:\s*(.+)', response)
+            # ===== 执行工具 =====
+            if has_action and action_match and input_match:
+                tool_name = action_match.group(1).strip()
+                tool_input = input_match.group(1).strip()
                 
-                if action_match and input_match:
-                    tool_name = action_match.group(1).strip()
-                    tool_input = input_match.group(1).strip()
-                    
-                    # 解析参数
-                    try:
-                        import ast
-                        params = ast.literal_eval(tool_input)
-                        if not isinstance(params, dict):
-                            params = {}
-                    except:
+                # 解析参数
+                try:
+                    import ast
+                    params = ast.literal_eval(tool_input)
+                    if not isinstance(params, dict):
                         params = {}
-                        if '=' in tool_input:
-                            parts = tool_input.split(',')
-                            for p in parts:
-                                if '=' in p:
-                                    key, val = p.split('=', 1)
-                                    params[key.strip()] = val.strip().strip('"\'')
+                except:
+                    params = {}
+                    if '=' in tool_input:
+                        parts = tool_input.split(',')
+                        for p in parts:
+                            if '=' in p:
+                                key, val = p.split('=', 1)
+                                params[key.strip()] = val.strip().strip('"\'')
+                
+                # 调用工具
+                result = FullAgent._call_tool(tool_name, params)
+                
+                # ===== 给 LLM 的 Memory：摘要 =====
+                summary = FullAgent._summarize_tool_result(tool_name, result)
+                memory.append(f"调用 {tool_name}({params}) 返回: {summary}")
+                
+                # ===== 给前端的展示：完整 ReAct 步骤 =====
+                if debug:
+                    step_output = ""
+                    if thought_content:
+                        step_output += f"💭 Thought:\n{thought_content}\n\n"
+                    step_output += f"🔧 Action: {tool_name}\n"
+                    step_output += f"📥 Action Input: {tool_input}\n\n"
+                    step_output += f"📤 Observation:\n{FullAgent._format_full_output(result)}"
                     
-                    # 调用工具
-                    result = FullAgent._call_tool(tool_name, params)
-                    memory.append(f"调用 {tool_name}({params}) 返回: {str(result)[:200]}...")
-                    
-                    if debug:
-                        steps.append({
-                            "layer": 7,
-                            "name": f"Full Agent 工具调用",
-                            "icon": "🔧",
-                            "input": f"工具: {tool_name}, 参数: {params}",
-                            "output": str(result)[:300] + ("..." if len(str(result)) > 300 else ""),
-                            "status": "success"
-                        })
-                    continue
+                    display_steps.append({
+                        "layer": 7,
+                        "name": f"Full Agent 步骤 {i+1}",
+                        "icon": "🔄",
+                        "input": None,
+                        "output": step_output,
+                        "status": "success"
+                    })
+                continue
             
-            # 没有 Action 也没有 Answer
+            # ===== 没有 Action 也没有 Answer =====
             memory.append(f"思考: {response[:100]}...")
         
-        # 超时
+        # ===== 超时处理 =====
         error_msg = "抱歉，处理超时，请尝试简化您的问题。"
+        if memory:
+            partial_answer = f"⚠️ 处理超时，但已获取部分数据：\n\n" + "\n".join(memory[:3])
+            if debug:
+                display_steps.append({
+                    "layer": 7,
+                    "name": "Full Agent 部分完成",
+                    "icon": "⚠️",
+                    "input": None,
+                    "output": partial_answer[:500] + ("..." if len(partial_answer) > 500 else ""),
+                    "status": "error"
+                })
+                display_steps = FullAgent._normalize_steps(display_steps)
+                return partial_answer, display_steps
+            return partial_answer
+        
         if debug:
-            steps.append({
+            display_steps.append({
                 "layer": 7,
                 "name": "Full Agent 超时",
                 "icon": "⏰",
@@ -189,8 +272,99 @@ Answer: [最终回答]
                 "output": error_msg,
                 "status": "error"
             })
-        steps = [s for s in steps if s is not None and isinstance(s, dict)]
-        return error_msg, steps
+            display_steps = FullAgent._normalize_steps(display_steps)
+            return error_msg, display_steps
+        return error_msg
+    
+    # ================================================================
+    # 步骤规范化
+    # ================================================================
+    
+    @staticmethod
+    def _normalize_steps(steps):
+        """过滤并规范化所有步骤，确保前端不显示 undefined"""
+        valid_steps = []
+        for s in steps:
+            if s is None or not isinstance(s, dict):
+                continue
+            if 'layer' not in s:
+                s['layer'] = 7
+            if 'name' not in s:
+                s['name'] = '未知步骤'
+            if 'icon' not in s:
+                s['icon'] = '📌'
+            if 'input' not in s:
+                s['input'] = ''
+            if 'output' not in s:
+                s['output'] = ''
+            if 'status' not in s:
+                s['status'] = 'success'
+            if 'children' in s and isinstance(s['children'], list):
+                s['children'] = [c for c in s['children'] if c and isinstance(c, dict)]
+            valid_steps.append(s)
+        return valid_steps
+    
+    # ================================================================
+    # 摘要和格式化
+    # ================================================================
+    
+    @staticmethod
+    def _summarize_tool_result(tool_name, result):
+        """智能摘要（给 LLM 的 Memory，短）"""
+        if result is None:
+            return "无数据"
+        
+        if isinstance(result, str):
+            return result[:300] + ("..." if len(result) > 300 else "")
+        
+        if isinstance(result, dict):
+            if tool_name in ['query_public', 'get_public_usage']:
+                total = result.get('total_usage', 0)
+                cost = result.get('total_cost', 0)
+                rooms = result.get('rooms', [])
+                active = [r for r in rooms if r.get('usage', 0) > 5]
+                if active:
+                    room_str = ", ".join([f"{r.get('room')}:{r.get('usage',0)}度" for r in active[:3]])
+                    return f"总用量{total}度，费用{cost}元，主要: {room_str}"
+                return f"总用量{total}度，费用{cost}元"
+            
+            elif tool_name in ['query_bills', 'get_room_bills']:
+                s = result.get('summary', {})
+                return f"应收{s.get('total_amount',0)}元，已收{s.get('total_paid',0)}元，余额{s.get('total_balance',0)}元"
+            
+            elif tool_name in ['query_overview', 'get_overview_stats']:
+                return f"应收{result.get('total_receivable',0)}元，实收{result.get('total_paid',0)}元，逾期{result.get('overdue_count',0)}笔"
+            
+            elif tool_name in ['query_overdue', 'get_overdue_rooms']:
+                rooms = result.get('rooms', {})
+                if rooms:
+                    return f"{len(rooms)}个房间逾期，欠费{result.get('total_overdue_amount',0)}元"
+                return "无逾期"
+            
+            return str(result)[:300] + ("..." if len(str(result)) > 300 else "")
+        
+        if isinstance(result, list):
+            return f"[{len(result)}项] " + str(result[:2])
+        
+        return str(result)[:300] + ("..." if len(str(result)) > 300 else "")
+    
+    @staticmethod
+    def _format_full_output(result):
+        """完整格式化（给前端展示，不截断）"""
+        if result is None:
+            return "无数据"
+        
+        if isinstance(result, dict):
+            return json.dumps(result, ensure_ascii=False, indent=2)
+        
+        if isinstance(result, list):
+            return json.dumps(result, ensure_ascii=False, indent=2)
+        
+        return str(result)
+    
+    # ================================================================
+    # 工具调用
+    # ================================================================
     
     @staticmethod
     def _call_tool(tool_name, params):
@@ -203,33 +377,27 @@ Answer: [最终回答]
         elif tool_name in ['query_bills', 'get_room_bills']:
             room = params.get('room_name', params.get('room', ''))
             month = params.get('month', datetime.now().strftime('%Y-%m'))
-            result = ToolExecutor.execute('get_room_bills', room_name=room, month=month)
-            return json.dumps(result, ensure_ascii=False, indent=2)
+            return ToolExecutor.execute('get_room_bills', room_name=room, month=month)
         
         elif tool_name in ['query_usage', 'get_room_usage']:
             room = params.get('room_name', params.get('room', ''))
             month = params.get('month', datetime.now().strftime('%Y-%m'))
-            result = ToolExecutor.execute('get_room_usage', room_name=room, month=month)
-            return json.dumps(result, ensure_ascii=False, indent=2)
+            return ToolExecutor.execute('get_room_usage', room_name=room, month=month)
         
         elif tool_name in ['query_overdue', 'get_overdue_rooms']:
-            result = ToolExecutor.execute('get_overdue_rooms')
-            return json.dumps(result, ensure_ascii=False, indent=2)
+            return ToolExecutor.execute('get_overdue_rooms')
         
         elif tool_name in ['query_overview', 'get_overview_stats']:
             month = params.get('month', datetime.now().strftime('%Y-%m'))
-            result = ToolExecutor.execute('get_overview_stats', month=month)
-            return json.dumps(result, ensure_ascii=False, indent=2)
+            return ToolExecutor.execute('get_overview_stats', month=month)
         
         elif tool_name in ['query_public', 'get_public_usage']:
             month = params.get('month', datetime.now().strftime('%Y-%m'))
-            result = ToolExecutor.execute('get_public_usage', month=month)
-            return json.dumps(result, ensure_ascii=False, indent=2)
+            return ToolExecutor.execute('get_public_usage', month=month)
         
         elif tool_name in ['search_repair', 'get_repair_records']:
             device = params.get('device', params.get('device_type', ''))
-            result = ToolExecutor.execute('get_repair_records', device_type=device)
-            return json.dumps(result, ensure_ascii=False, indent=2)
+            return ToolExecutor.execute('get_repair_records', device_type=device)
         
         else:
             return f"未知工具：{tool_name}"

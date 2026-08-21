@@ -104,37 +104,38 @@ def route_question(question, context=None, history=None, debug=False):
     # 处理执行结果
     if isinstance(result, dict) and result.get('status') == 'defer':
         # 复杂问题 -> 第3层（完整 Agent）
-        layer_defer = {
-            "layer": 7,
-            "name": "完整 Agent（复杂问题）",
-            "icon": "🤖",
-            "input": "问题复杂度判断为复杂，需要多步推理",
-            "output": "转交完整 Agent 处理",
-            "status": "processing"
-        }
-        steps.append(layer_defer)
-        
+        # ===== 修改：不把 agent_steps 放在 children，而是直接合并到 steps =====
         if debug:
             answer, agent_steps = FullAgent.run(question, context, history, debug=True)
-            # 将 Agent 步骤作为子步骤
-            layer_defer["output"] = "Agent 执行完成"
-            layer_defer["status"] = "success"
-            layer_defer["children"] = agent_steps
+            
+            # 把 agent_steps 直接合并到 steps（不放在 children 里）
+            if agent_steps:
+                # 为每个 agent_step 添加 layer 标记（如果缺失）
+                for agent_step in agent_steps:
+                    if 'layer' not in agent_step:
+                        agent_step['layer'] = 7
+                    steps.append(agent_step)
+            
+            # 添加一个完成标记
+            steps.append({
+                "layer": 7,
+                "name": "完整 Agent 完成",
+                "icon": "✅",
+                "input": None,
+                "output": "Agent 执行完成",
+                "status": "success"
+            })
+            
             cache.set(question, answer, context)
             return answer, steps
         else:
             answer = FullAgent.run(question, context, history, debug=False)
-            layer_defer["output"] = "Agent 执行完成"
-            layer_defer["status"] = "success"
             cache.set(question, answer, context)
             return answer
     
     # 正常返回
     if isinstance(result, dict) and result.get('status') == 'ok':
         answer = result.get('answer')
-        if result.get('tool_step'):
-            # 已经在上面添加了
-            pass
         cache.set(question, answer, context)
         if debug:
             return answer, steps

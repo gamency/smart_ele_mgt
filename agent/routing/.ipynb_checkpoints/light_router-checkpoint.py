@@ -2,12 +2,10 @@
 import json
 import re
 from datetime import datetime
-from utils.llm_client import call_llm
+from utils.llm_client import call_llm_with_retry
 from agent.tools.registry import TOOL_FUNCTIONS
 from agent.core.executor import ToolExecutor
 from utils.wiki_sync import read_wiki_page
-from utils.llm_client import call_llm_with_retry, rate_limit_wait
-
 
 
 class LightRouter:
@@ -114,11 +112,8 @@ class LightRouter:
         decision_type = decision.get('type')
         steps = []
         
-        # ============================================================
         # 第4层：工具调用 / Wiki读取
-        # ============================================================
         if decision_type == 'wiki_only':
-            # 第4层：读取 Wiki
             wiki_step = {
                 "layer": 4,
                 "name": "读取 Wiki",
@@ -134,10 +129,12 @@ class LightRouter:
             
             wiki_step["input"] = f"查找房间: {room_name}"
             
+            wiki_content = None
             if room_name:
                 content = LightRouter._read_wiki(room_name)
                 if content:
-                    wiki_step["output"] = f"✅ 找到 {room_name} 的 Wiki 页面\n{content[:300]}{'...' if len(content) > 300 else ''}"
+                    wiki_content = content
+                    wiki_step["output"] = f"✅ 找到 {room_name} 的 Wiki 页面\n{content[:500]}{'...' if len(content) > 500 else ''}"
                     wiki_step["status"] = "success"
                 else:
                     wiki_step["output"] = f"❌ 未找到 {room_name} 的 Wiki 页面"
@@ -155,7 +152,7 @@ class LightRouter:
                 steps.append(answer_step)
             
             if debug:
-                return {**result, "wiki_step": wiki_step, "answer_step": answer_step}
+                return {**result, "steps": steps}
             return result
         
         elif decision_type in ['need_tool', 'need_both']:
@@ -214,7 +211,7 @@ class LightRouter:
             
             steps.append(tool_step)
             
-            # 第4.5层：读取 Wiki（如果 need_both）
+            # 第5层：Wiki读取（始终存在）
             wiki_step = {
                 "layer": 5,
                 "name": "读取 Wiki",
@@ -223,17 +220,9 @@ class LightRouter:
                 "output": "⏭️ 跳过（仅需工具调用，无需读取知识库）",
                 "status": "skipped"
             }
+            
             wiki_content = None
             if decision_type == 'need_both':
-                wiki_step = {
-                    "layer": 5,
-                    "name": "读取 Wiki",
-                    "icon": "📄",
-                    "input": None,
-                    "output": None,
-                    "status": "processing"
-                }
-                
                 room_to_read = params.get('room_name')
                 if not room_to_read and params.get('room_names'):
                     room_to_read = params['room_names'][0] if params['room_names'] else None
@@ -242,7 +231,7 @@ class LightRouter:
                     wiki_step["input"] = f"查找房间: {room_to_read}"
                     wiki_content = LightRouter._read_wiki(room_to_read)
                     if wiki_content:
-                        wiki_step["output"] = f"✅ 找到 {room_to_read} 的 Wiki 页面\n{wiki_content[:]}{'...' if len(wiki_content) > 300 else ''}"
+                        wiki_step["output"] = f"✅ 找到 {room_to_read} 的 Wiki 页面\n{wiki_content[:500]}{'...' if len(wiki_content) > 500 else ''}"
                         wiki_step["status"] = "success"
                     else:
                         wiki_step["output"] = f"❌ 未找到 {room_to_read} 的 Wiki 页面"
@@ -251,8 +240,8 @@ class LightRouter:
                     wiki_step["input"] = "未指定房间名"
                     wiki_step["output"] = "⏭️ 跳过（未指定房间）"
                     wiki_step["status"] = "skipped"
-                
-                steps.append(wiki_step)
+            
+            steps.append(wiki_step)
             
             # 第6层：生成回答
             result = LightRouter._format_answer(question, wiki_content, tool_result, history, debug)
@@ -261,14 +250,7 @@ class LightRouter:
                 steps.append(answer_step)
             
             if debug:
-                return {
-                    "status": "ok",
-                    "answer": result.get("answer"),
-                    "tool_step": tool_step,
-                    "wiki_step": wiki_step,
-                    "answer_step": answer_step,
-                    "thinking_steps": result.get("thinking_steps", [])
-                }
+                return {**result, "steps": steps}
             return result
         
         elif decision_type == 'complex':
@@ -287,25 +269,16 @@ class LightRouter:
             return None
         
         answer = result.get("answer", "")
-        thinking = result.get("thinking_steps", [])
         
         step = {
             "layer": 6,
             "name": "生成回答（LLM）",
             "icon": "🤖",
             "input": None,
-            "output": answer[:500] + ("..." if len(answer) > 500 else ""),
+            "output": answer,
             "status": "success",
             "children": []
         }
-        
-        # 如果有思考内容，作为子步骤
-        if thinking:
-            for t in thinking:
-                step["children"].append({
-                    "label": "💭 推理",
-                    "content": t.get("content", "")
-                })
         
         return step
     
@@ -368,7 +341,8 @@ class LightRouter:
         
         try:
             response = call_llm_with_retry([
-                {"role": "user", "content": prompt}], temperature=0.3)
+                {"role": "user", "content": prompt}
+            ], temperature=0.3)
             
             if debug:
                 thinking = ""

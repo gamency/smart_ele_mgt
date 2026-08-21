@@ -599,7 +599,7 @@
             'skipped': '⏭️ 跳过',
             'processing': '⏳ 处理中'
         };
-        var statusText = statusMap[step.status] || step.status;
+        var statusText = statusMap[step.status] || step.status || '⏳ 处理中';
 
         var detailHtml = '';
         if (step.input || step.output) {
@@ -634,8 +634,8 @@
             <div class="thinking-layer">
                 <div class="layer-header" onclick="toggleLayer(this)">
                     <span class="layer-icon">${step.icon || '📌'}</span>
-                    <span class="layer-name">第${step.layer}层：${step.name}</span>
-                    <span class="layer-status status-${step.status}">${statusText}</span>
+                    <span class="layer-name">第${step.layer || '?'}层：${step.name || '未知步骤'}</span>
+                    <span class="layer-status status-${step.status || 'success'}">${statusText}</span>
                 </div>
                 ${detailHtml}
             </div>
@@ -649,13 +649,55 @@
             var c = children[i];
             html += `
                 <div class="child-item">
-                    <span class="child-label">${escapeHtml(c.label)}</span>
-                    <pre class="child-content">${escapeHtml(String(c.content))}</pre>
+                    <span class="child-label">${escapeHtml(c.label || '')}</span>
+                    <pre class="child-content">${escapeHtml(String(c.content || ''))}</pre>
                 </div>
             `;
         }
         html += '</div>';
         return html;
+    }
+
+    // ============================================================
+    // 渲染消息（包含思考过程）
+    // ============================================================
+    function renderMessage(msg) {
+        var isUser = (msg.role === 'user');
+        var content = isUser ? escapeHtml(msg.content) : renderMarkdown(msg.content);
+        var time = getTimeStr(msg.created_at);
+
+        var stepsHtml = '';
+        if (!isUser && msg.steps && msg.steps.length > 0) {
+            var stepsItems = '';
+            for (var i = 0; i < msg.steps.length; i++) {
+                var s = msg.steps[i];
+                // 确保 s 是有效对象
+                if (!s || typeof s !== 'object') continue;
+                stepsItems += renderThinkingLayer(s, i);
+            }
+            if (stepsItems) {
+                stepsHtml = `
+                    <div class="thinking-process">
+                        <div class="thinking-toggle" onclick="toggleThinking(this)">
+                            💡 思考过程 <span class="arrow">▶</span>
+                        </div>
+                        <div class="thinking-content">
+                            ${stepsItems}
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        return `
+            <div class="message ${isUser ? 'user' : 'assistant'}">
+                <div class="bubble">
+                    ${content}
+                    ${stepsHtml}
+                    <div class="message-time">${time}</div>
+                </div>
+            </div>
+        `;
     }
 
     // ============================================================
