@@ -43,6 +43,7 @@ class LightRouter:
 
 注意：
 - 如果用户指定了房间名，在参数中提取
+- 如果用户指定了多个房间名（如"202、204、305、406"），提取为数组 ["202", "204", "305", "406"]
 - 如果用户提到"这个月"，提取当前月份 {datetime.now().strftime('%Y-%m')}
 - 如果用户提到"8月"，提取 2026-08
 - 如果用户使用代词（它、这个房间），结合对话历史推断
@@ -51,6 +52,8 @@ class LightRouter:
 {{"type": "wiki_only"}}
 或
 {{"type": "need_tool", "tool": "get_room_bills", "params": {{"room_name": "205", "month": "2026-08"}}}}
+或
+{{"type": "need_tool", "tool": "get_room_bills", "params": {{"room_names": ["202", "204", "305", "406"], "month": "2026-08"}}}}
 或
 {{"type": "need_both", "tool": "get_room_bills", "params": {{"room_name": "205", "month": "2026-08"}}}}
 或
@@ -89,14 +92,14 @@ class LightRouter:
                 content = LightRouter._read_wiki(room_name)
                 if content:
                     steps.append({"type": "wiki_only", "content": f"✅ 找到 {room_name} 的 Wiki 页面"})
-                    result = LightRouter._format_answer(question, content, None, history)
+                    result = LightRouter._format_answer(question, content, None, history, debug)
                     if debug:
-                        return {**result, "steps": steps}
+                        return {**result, "steps": steps + result.get('thinking_steps', [])}
                     return result
             steps.append({"type": "wiki_only", "content": "❌ 未找到相关知识"})
-            result = LightRouter._format_answer(question, None, {"error": "未找到相关知识"}, history)
+            result = LightRouter._format_answer(question, None, {"error": "未找到相关知识"}, history, debug)
             if debug:
-                return {**result, "steps": steps}
+                return {**result, "steps": steps + result.get('thinking_steps', [])}
             return result
         
         elif decision_type in ['need_tool', 'need_both']:
@@ -104,17 +107,44 @@ class LightRouter:
             params = decision.get('params', {})
             steps.append({"type": "tool_call", "content": f"🔧 调用工具: {tool_name}"})
             
-            if not params.get('room_name') and context.get('room_name'):
-                params['room_name'] = context['room_name']
-            if not params.get('room_name'):
-                room_from_history = LightRouter._extract_room_from_history(history)
-                if room_from_history:
-                    params['room_name'] = room_from_history
+            # ===== 多房间参数处理 =====
+            # 检测 room_names 或 room_name 中包含逗号，自动切换到批量工具
+            batch_params = None
+            if 'room_names' in params and isinstance(params['room_names'], list):
+                # 已有列表，直接使用批量工具
+                tool_name = 'get_room_bills_batch'
+                batch_params = {'room_names': params['room_names'], 'month': params.get('month')}
+            elif 'room_name' in params and ',' in str(params['room_name']):
+                # 单个字符串包含逗号，分割为列表
+                names = [n.strip() for n in params['room_name'].split(',')]
+                tool_name = 'get_room_bills_batch'
+                batch_params = {'room_names': names, 'month': params.get('month')}
+            # 注意：如果 params 中同时有 room_name 和 room_names，以 room_names 为准（优先列表）
+            elif 'room_name' in params and 'room_names' not in params:
+                # 单房间，保持原样
+                pass
+            # 如果切换了工具，更新 params
+            if batch_params:
+                params = batch_params
+                steps.append({"type": "tool_switch", "content": f"🔄 自动切换为批量工具: {tool_name}"})
+            
+            # 补全参数：房间名（单房间）或房间列表（多房间）从上下文/历史中提取
+            if not params.get('room_name') and not params.get('room_names'):
+                # 尝试从上下文获取
+                if context.get('room_name'):
+                    params['room_name'] = context['room_name']
+                else:
+                    # 从历史提取
+                    room_from_history = LightRouter._extract_room_from_history(history)
+                    if room_from_history:
+                        params['room_name'] = room_from_history
+            # 补全月份
             if not params.get('month'):
                 params['month'] = datetime.now().strftime('%Y-%m')
             
             steps.append({"type": "tool_params", "content": f"📋 参数: {json.dumps(params, ensure_ascii=False)}"})
             
+            # 执行工具
             tool_result = None
             if tool_name and tool_name in TOOL_FUNCTIONS:
                 try:
@@ -126,18 +156,25 @@ class LightRouter:
             else:
                 steps.append({"type": "tool_error", "content": f"❌ 未知工具: {tool_name}"})
             
+            # 读取 Wiki（如果 need_both）
             wiki_content = None
-            if decision_type == 'need_both' and params.get('room_name'):
-                steps.append({"type": "wiki_read", "content": f"📄 读取 {params['room_name']} 的 Wiki..."})
-                wiki_content = LightRouter._read_wiki(params['room_name'])
-                if wiki_content:
-                    steps.append({"type": "wiki_read", "content": "✅ Wiki 读取成功"})
-                else:
-                    steps.append({"type": "wiki_read", "content": "❌ Wiki 未找到"})
+            if decision_type == 'need_both':
+                room_to_read = None
+                if params.get('room_name'):
+                    room_to_read = params['room_name']
+                elif params.get('room_names') and isinstance(params['room_names'], list) and len(params['room_names']) > 0:
+                    room_to_read = params['room_names'][0]  # 只读第一个房间的Wiki
+                if room_to_read:
+                    steps.append({"type": "wiki_read", "content": f"📄 读取 {room_to_read} 的 Wiki..."})
+                    wiki_content = LightRouter._read_wiki(room_to_read)
+                    if wiki_content:
+                        steps.append({"type": "wiki_read", "content": "✅ Wiki 读取成功"})
+                    else:
+                        steps.append({"type": "wiki_read", "content": "❌ Wiki 未找到"})
             
-            result = LightRouter._format_answer(question, wiki_content, tool_result, history)
+            result = LightRouter._format_answer(question, wiki_content, tool_result, history, debug)
             if debug:
-                return {**result, "steps": steps}
+                return {**result, "steps": steps + result.get('thinking_steps', [])}
             return result
         
         elif decision_type == 'complex':
@@ -179,9 +216,14 @@ class LightRouter:
         return None
     
     @staticmethod
-    def _format_answer(question, wiki_content, tool_result, history=None):
+    def _format_answer(question, wiki_content, tool_result, history=None, debug=False):
+        """生成最终回答，debug 模式下输出思考过程"""
         parts = []
-        parts.append("你是一个房屋管理助手，需要根据以下信息回答用户问题。")
+        if debug:
+            parts.append("你是一个房屋管理助手。请先输出你的详细思考过程（以'Thinking:'开头），然后输出最终答案（以'Answer:'开头）。")
+            parts.append("思考过程中要分析用户问题、涉及的数据、如何得出结论。")
+        else:
+            parts.append("你是一个房屋管理助手，需要根据以下信息回答用户问题。")
         parts.append("")
         if history:
             recent = history[-2:] if len(history) >= 2 else history
@@ -199,14 +241,45 @@ class LightRouter:
             parts.append("## 实时数据")
             parts.append(json.dumps(tool_result, ensure_ascii=False, indent=2))
             parts.append("")
-        parts.append("请用友好、专业的房东视角回答。如果信息不足，告诉用户需要补充什么。")
+        parts.append("请回答用户的问题。")
         
         prompt = "\n".join(parts)
         
         try:
-            answer = call_llm([
+            response = call_llm([
                 {"role": "user", "content": prompt}
             ], temperature=0.3)
-            return {"status": "ok", "answer": answer}
+            
+            if debug:
+                # 解析 Thinking 和 Answer
+                thinking = ""
+                answer = response
+                if "Thinking:" in response:
+                    parts_split = response.split("Thinking:", 1)
+                    if len(parts_split) > 1:
+                        rest = parts_split[1]
+                        if "Answer:" in rest:
+                            thinking = rest.split("Answer:", 1)[0].strip()
+                            answer = rest.split("Answer:", 1)[1].strip()
+                        else:
+                            thinking = rest.strip()
+                            answer = "（未找到Answer部分）"
+                # 将思考内容作为步骤
+                thinking_steps = []
+                if thinking:
+                    lines = thinking.split('\n')
+                    for line in lines:
+                        if line.strip():
+                            thinking_steps.append({
+                                "type": "thinking",
+                                "content": line.strip()
+                            })
+                return {
+                    "status": "ok",
+                    "answer": answer,
+                    "thinking_steps": thinking_steps
+                }
+            else:
+                return {"status": "ok", "answer": response}
         except Exception as e:
             return {"status": "ok", "answer": f"抱歉，生成回答失败：{str(e)}"}

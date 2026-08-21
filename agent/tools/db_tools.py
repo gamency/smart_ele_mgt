@@ -306,3 +306,55 @@ def get_repair_records(device_type=None):
         "count": len(result),
         "records": result
     }
+
+# agent/tools/db_tools.py - 新增函数
+
+def get_room_bills_batch(room_names, month=None):
+    """
+    批量查询多个房间的账单
+    :param room_names: 房间名列表，如 ["202", "204", "305", "406"]
+    :param month: 月份，格式 YYYY-MM
+    """
+    if not month:
+        month = datetime.now().strftime('%Y-%m')
+    
+    if isinstance(room_names, str):
+        # 如果是字符串，尝试解析为列表
+        if ',' in room_names:
+            room_names = [r.strip() for r in room_names.split(',')]
+        else:
+            room_names = [room_names]
+    
+    results = {}
+    errors = []
+    
+    for name in room_names:
+        result = get_room_bills(name, month)
+        if 'error' in result:
+            errors.append(result)
+        else:
+            results[name] = result
+    
+    # 汇总统计
+    total_amount = 0
+    total_paid = 0
+    total_balance = 0
+    
+    for name, data in results.items():
+        if data.get('summary'):
+            total_amount += data['summary']['total_amount']
+            total_paid += data['summary']['total_paid']
+            total_balance += data['summary']['total_balance']
+    
+    return {
+        "type": "batch",
+        "month": month,
+        "rooms": results,
+        "errors": errors,
+        "summary": {
+            "room_count": len(results),
+            "total_amount": round(total_amount, 2),
+            "total_paid": round(total_paid, 2),
+            "total_balance": round(total_balance, 2)
+        }
+    }

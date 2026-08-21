@@ -395,10 +395,14 @@ class ChatSession(db.Model):
     messages = db.relationship('ChatMessage', backref='session', lazy=True, cascade='all, delete-orphan')
 
 
+# models.py - ChatMessage 类增加字段
+
 class ChatMessage(db.Model):
     __tablename__ = 'chat_messages'
     id = db.Column(db.Integer, primary_key=True)
     session_id = db.Column(db.Integer, db.ForeignKey('chat_sessions.id'), nullable=False)
-    role = db.Column(db.String(20), nullable=False)  # user / assistant / system
+    role = db.Column(db.String(20), nullable=False)
     content = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.now)
+    # ===== 新增：存储思考步骤（JSON 字符串） =====
+    steps = db.Column(db.Text, nullable=True)  # 存储 JSON 数组

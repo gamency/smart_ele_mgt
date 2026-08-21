@@ -343,6 +343,7 @@ def call_llm(messages, **kwargs):
                     if 'content' in output_item and len(output_item['content']) > 0:
                         content_item = output_item['content'][0]
                         if 'text' in content_item:
+                            print(f"   ✅ content text: {content_item['text']}")
                             return content_item['text']
                         elif 'output_text' in content_item:
                             return content_item['output_text']

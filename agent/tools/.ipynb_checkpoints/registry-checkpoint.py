@@ -11,6 +11,7 @@ from agent.tools.db_tools import (
     get_overview_stats,
     get_public_usage,
     get_repair_records,
+    get_room_bills_batch,
 )
 
 # 工具描述（用于意图识别）
@@ -50,6 +51,11 @@ TOOLS = [
         "description": "查询设备维修记录",
         "parameters": ["device_type"]
     },
+    {
+        "name": "get_room_bills_batch",
+        "description": "批量查询多个房间的账单，返回汇总数据。当用户询问多个房间的账单汇总时使用。",
+        "parameters": ["room_names", "month"]
+    },
 ]
 
 # 工具函数映射
@@ -61,4 +67,5 @@ TOOL_FUNCTIONS = {
     "get_overview_stats": get_overview_stats,
     "get_public_usage": get_public_usage,
     "get_repair_records": get_repair_records,
+    "get_room_bills_batch": get_room_bills_batch,
 }
