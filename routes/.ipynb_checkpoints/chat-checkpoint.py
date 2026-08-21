@@ -1,4 +1,5 @@
 # routes/chat.py
+import json
 from flask import Blueprint, render_template, request, jsonify
 from models import db, ChatSession, ChatMessage
 from datetime import datetime
@@ -41,6 +42,7 @@ def delete_session(session_id):
 
 @bp.route('/api/sessions/<int:session_id>/messages', methods=['GET'])
 def get_messages(session_id):
+    """获取会话消息，包含 steps"""
     messages = ChatMessage.query.filter_by(session_id=session_id).order_by(
         ChatMessage.created_at.asc()
     ).all()
@@ -48,7 +50,8 @@ def get_messages(session_id):
         'id': m.id,
         'role': m.role,
         'content': m.content,
-        'created_at': m.created_at.strftime('%Y-%m-%d %H:%M:%S') if m.created_at else ''
+        'created_at': m.created_at.strftime('%Y-%m-%d %H:%M:%S') if m.created_at else '',
+        'steps': json.loads(m.steps) if m.steps else []   # ← 返回 steps
     } for m in messages])
 
 
@@ -63,9 +66,11 @@ def send_message(session_id):
 
     session = ChatSession.query.get_or_404(session_id)
 
+    # 保存用户消息
     user_msg = ChatMessage(session_id=session_id, role='user', content=user_message)
     db.session.add(user_msg)
 
+    # 获取历史
     history = ChatMessage.query.filter_by(session_id=session_id).order_by(
         ChatMessage.created_at.asc()
     ).all()
@@ -78,12 +83,21 @@ def send_message(session_id):
         else:
             answer = route_question(user_message, {}, history_list, debug=False)
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         answer = f"⚠️ 智能体处理出错：{str(e)}"
         steps = [{"type": "error", "content": str(e)}]
 
-    assistant_msg = ChatMessage(session_id=session_id, role='assistant', content=answer)
+    # 保存助手消息（包含 steps JSON）
+    assistant_msg = ChatMessage(
+        session_id=session_id,
+        role='assistant',
+        content=answer,
+        steps=json.dumps(steps, ensure_ascii=False) if steps else None  # ← 保存 steps
+    )
     db.session.add(assistant_msg)
 
+    # 更新会话标题
     if len(session.messages) <= 2:
         title = user_message[:20] + ('...' if len(user_message) > 20 else '')
         session.title = title
@@ -95,11 +109,9 @@ def send_message(session_id):
         'id': assistant_msg.id,
         'role': assistant_msg.role,
         'content': assistant_msg.content,
-        'created_at': assistant_msg.created_at.strftime('%Y-%m-%d %H:%M:%S') if assistant_msg.created_at else ''
+        'created_at': assistant_msg.created_at.strftime('%Y-%m-%d %H:%M:%S') if assistant_msg.created_at else '',
+        'steps': steps if debug else []   # ← 返回 steps
     }
-
-    if debug and steps:
-        response_data['steps'] = steps
 
     return jsonify(response_data)
 

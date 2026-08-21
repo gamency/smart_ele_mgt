@@ -294,14 +294,14 @@ def call_llm(messages, **kwargs):
             "input": input_content,
             "temperature": kwargs.get('temperature', config['temperature'])
         }
-        print(f"🔍 [call_llm] 请求体(方舟): {json.dumps(payload, ensure_ascii=False)[:500]}...")
+        print(f"🔍 [call_llm] 请求体(方舟): {json.dumps(payload, ensure_ascii=False)[:]}...")
     else:
         payload = {
             "model": config['model'],
             "messages": messages,
             "temperature": kwargs.get('temperature', config['temperature']),
         }
-        print(f"🔍 [call_llm] 请求体(OpenAI): {json.dumps(payload, ensure_ascii=False)[:500]}...")
+        print(f"🔍 [call_llm] 请求体(OpenAI): {json.dumps(payload, ensure_ascii=False)[:]}...")
     
     if 'max_tokens' in kwargs:
         payload['max_tokens'] = kwargs['max_tokens']
