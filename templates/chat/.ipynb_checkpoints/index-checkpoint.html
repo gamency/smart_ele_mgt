@@ -855,56 +855,66 @@
     // ============================================================
     // 发送消息
     // ============================================================
-    function sendMessage() {
-        var text = chatInput.value.trim();
-        if (!text || isSending || !currentSessionId) return;
+    // 修改后的 sendMessage 函数
 
-        isSending = true;
-        btnSend.disabled = true;
-        chatInput.disabled = true;
-        chatInput.value = '';
-        chatInput.style.height = 'auto';
+function sendMessage() {
+    var text = chatInput.value.trim();
+    if (!text || isSending || !currentSessionId) return;
 
-        var userMsg = { role: 'user', content: text, created_at: new Date().toISOString() };
-        addMessageToUI(userMsg);
-        showTypingIndicator();
+    // ===== 锁定目标会话 =====
+    var targetSessionId = currentSessionId;
 
-        fetch('/chat/api/sessions/' + currentSessionId + '/messages', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: text, debug: true })
-        })
-        .then(function(r) { return r.json(); })
-        .then(function(data) {
-            removeTypingIndicator();
-            if (data.error) {
-                addMessageToUI({ role: 'assistant', content: '❌ ' + data.error, created_at: new Date().toISOString() });
-            } else {
-                if (!sessionMessages[currentSessionId]) sessionMessages[currentSessionId] = [];
-                sessionMessages[currentSessionId].push({
-                    id: data.id,
-                    role: data.role,
-                    content: data.content,
-                    created_at: data.created_at,
-                    steps: data.steps || []
-                });
+    isSending = true;
+    btnSend.disabled = true;
+    chatInput.disabled = true;
+    chatInput.value = '';
+    chatInput.style.height = 'auto';
+
+    var userMsg = { role: 'user', content: text, created_at: new Date().toISOString() };
+    addMessageToUI(userMsg);
+    showTypingIndicator();
+
+    fetch('/chat/api/sessions/' + targetSessionId + '/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, debug: true })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        removeTypingIndicator();
+        if (data.error) {
+            addMessageToUI({ role: 'assistant', content: '❌ ' + data.error, created_at: new Date().toISOString() });
+        } else {
+            // ===== 追加到目标会话的缓存（而非当前选中的） =====
+            if (!sessionMessages[targetSessionId]) sessionMessages[targetSessionId] = [];
+            sessionMessages[targetSessionId].push({
+                id: data.id,
+                role: data.role,
+                content: data.content,
+                created_at: data.created_at,
+                steps: data.steps || []
+            });
+            
+            // ===== 如果当前选中的正好是目标会话，则刷新 UI =====
+            if (currentSessionId === targetSessionId) {
                 renderMessages();
-                loadSessions();
             }
-            isSending = false;
-            btnSend.disabled = false;
-            chatInput.disabled = false;
-            chatInput.focus();
-        })
-        .catch(function(err) {
-            removeTypingIndicator();
-            addMessageToUI({ role: 'assistant', content: '❌ 请求失败：' + err.message, created_at: new Date().toISOString() });
-            isSending = false;
-            btnSend.disabled = false;
-            chatInput.disabled = false;
-            chatInput.focus();
-        });
-    }
+            loadSessions(); // 更新会话列表（标题和时间）
+        }
+        isSending = false;
+        btnSend.disabled = false;
+        chatInput.disabled = false;
+        chatInput.focus();
+    })
+    .catch(function(err) {
+        removeTypingIndicator();
+        addMessageToUI({ role: 'assistant', content: '❌ 请求失败：' + err.message, created_at: new Date().toISOString() });
+        isSending = false;
+        btnSend.disabled = false;
+        chatInput.disabled = false;
+        chatInput.focus();
+    });
+}
 
     // ============================================================
     // 事件绑定
