@@ -13,8 +13,6 @@
         border: 1px solid var(--border-light);
         overflow: hidden;
     }
-    
-    /* ===== 左侧边栏 ===== */
     .chat-sidebar {
         width: 260px;
         min-width: 260px;
@@ -96,8 +94,7 @@
         color: var(--text-tertiary);
         margin-top: 2px;
     }
-    
-    /* ===== 右侧对话区 ===== */
+
     .chat-main {
         flex: 1;
         display: flex;
@@ -133,7 +130,7 @@
         max-width: 400px;
         line-height: 1.6;
     }
-    
+
     /* 消息气泡 */
     .message {
         display: flex;
@@ -174,7 +171,7 @@
     .message.user .bubble .message-time {
         color: rgba(255,255,255,0.7);
     }
-    
+
     .message .bubble h1, .message .bubble h2, .message .bubble h3 {
         margin: 8px 0 4px 0;
     }
@@ -212,64 +209,7 @@
         background: var(--color-gray-50);
         font-weight: 600;
     }
-    
-    /* ===== 思考过程样式 ===== */
-    .thinking-process {
-        margin-top: 10px;
-        padding: 8px 12px;
-        background: rgba(139, 92, 246, 0.06);
-        border-radius: 8px;
-        border-left: 3px solid #8B5CF6;
-        font-size: 13px;
-    }
-    .thinking-toggle {
-        cursor: pointer;
-        color: var(--text-secondary);
-        font-weight: 500;
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        user-select: none;
-        font-size: 13px;
-    }
-    .thinking-toggle:hover {
-        color: var(--text-primary);
-    }
-    .thinking-toggle .arrow {
-        font-size: 11px;
-        transition: transform 0.25s ease;
-        display: inline-block;
-    }
-    .thinking-toggle .arrow.open {
-        transform: rotate(90deg);
-    }
-    .thinking-content {
-        margin-top: 6px;
-        padding-top: 6px;
-        border-top: 1px dashed rgba(139, 92, 246, 0.2);
-        display: none;
-    }
-    .thinking-content.visible {
-        display: block;
-    }
-    .thinking-step {
-        padding: 3px 0;
-        font-size: 13px;
-        color: var(--text-secondary);
-        display: flex;
-        gap: 6px;
-        align-items: baseline;
-        line-height: 1.5;
-    }
-    .thinking-step .step-icon {
-        font-size: 13px;
-        min-width: 20px;
-        text-align: center;
-    }
-    .thinking-step .step-content {
-        word-break: break-word;
-    }
-    
+
     /* 输入区 */
     .chat-input-area {
         padding: 16px 24px;
@@ -316,7 +256,7 @@
         opacity: 0.5;
         cursor: not-allowed;
     }
-    
+
     .typing-indicator {
         display: inline-flex;
         align-items: center;
@@ -341,15 +281,168 @@
         from { opacity: 0; transform: translateY(8px); }
         to { opacity: 1; transform: translateY(0); }
     }
-    
+
+    /* ===== 思考过程 - 层级化展示 ===== */
+    .thinking-process {
+        margin-top: 12px;
+        padding: 12px 16px;
+        background: rgba(139, 92, 246, 0.04);
+        border-radius: 12px;
+        border: 1px solid rgba(139, 92, 246, 0.12);
+    }
+    .thinking-toggle {
+        cursor: pointer;
+        font-weight: 600;
+        color: var(--text-secondary);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        user-select: none;
+        font-size: 14px;
+        padding: 4px 0;
+    }
+    .thinking-toggle:hover { color: var(--text-primary); }
+    .thinking-toggle .arrow {
+        transition: transform 0.25s ease;
+        font-size: 12px;
+        display: inline-block;
+    }
+    .thinking-toggle .arrow.open { transform: rotate(90deg); }
+
+    .thinking-content {
+        margin-top: 8px;
+        display: none;
+    }
+    .thinking-content.visible { display: block; }
+
+    /* 层级卡片 */
+    .thinking-layer {
+        margin-bottom: 8px;
+        border: 1px solid var(--border-light);
+        border-radius: 8px;
+        background: white;
+        overflow: hidden;
+    }
+    .thinking-layer:last-child { margin-bottom: 0; }
+
+    .layer-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 14px;
+        background: var(--color-gray-50);
+        cursor: pointer;
+        user-select: none;
+    }
+    .layer-header:hover { background: var(--color-gray-100); }
+
+    .layer-icon { font-size: 18px; }
+    .layer-name { font-weight: 600; font-size: 14px; flex: 1; }
+    .layer-status {
+        font-size: 12px;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+    }
+    .status-hit { background: #dcfce7; color: #166534; }
+    .status-miss { background: #fef3c7; color: #92400e; }
+    .status-success { background: #dbeafe; color: #1e40af; }
+    .status-error { background: #fee2e2; color: #991b1b; }
+    .status-skipped { background: #f3f4f6; color: #6b7280; }
+    .status-processing { background: #fef3c7; color: #92400e; }
+    .status-hit { background: #dcfce7; color: #166534; }
+
+    .layer-details {
+        padding: 8px 14px 12px 14px;
+        border-top: 1px solid var(--border-light);
+    }
+    .detail-item { margin-bottom: 6px; }
+    .detail-item:last-child { margin-bottom: 0; }
+
+    .detail-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-tertiary);
+        display: block;
+        margin-bottom: 2px;
+    }
+    .detail-content {
+        font-size: 12px;
+        font-family: 'Courier New', monospace;
+        background: rgba(0,0,0,0.03);
+        padding: 6px 10px;
+        border-radius: 4px;
+        max-height: 150px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+        margin: 0;
+        border: 1px solid rgba(0,0,0,0.04);
+        line-height: 1.5;
+    }
+    .detail-content.collapsed {
+        max-height: 60px;
+        position: relative;
+    }
+    .detail-content.collapsed::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 20px;
+        background: linear-gradient(transparent, white);
+    }
+
+    .layer-children {
+        margin-top: 6px;
+        padding-left: 12px;
+        border-left: 2px solid var(--border-light);
+    }
+    .child-item {
+        margin-bottom: 4px;
+        font-size: 13px;
+    }
+    .child-label {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        display: block;
+        margin-bottom: 2px;
+    }
+    .child-content {
+        font-size: 12px;
+        font-family: 'Courier New', monospace;
+        background: rgba(0,0,0,0.02);
+        padding: 4px 8px;
+        border-radius: 4px;
+        max-height: 80px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+        margin: 2px 0 0 0;
+        border: 1px solid rgba(0,0,0,0.03);
+        line-height: 1.4;
+    }
+
+    .layer-toggle-detail {
+        font-size: 12px;
+        color: var(--color-primary);
+        cursor: pointer;
+        margin-top: 4px;
+        display: inline-block;
+    }
+    .layer-toggle-detail:hover {
+        text-decoration: underline;
+    }
+
     @media (max-width: 768px) {
-        .chat-sidebar {
-            width: 200px;
-            min-width: 200px;
-        }
+        .chat-sidebar { width: 200px; min-width: 200px; }
         .chat-messages { padding: 16px; }
         .chat-input-area { padding: 12px 16px; }
         .message .bubble { max-width: 90%; }
+        .thinking-layer { font-size: 13px; }
     }
     @media (max-width: 600px) {
         .chat-layout { flex-direction: column; height: auto; }
@@ -362,16 +455,6 @@
         }
         .chat-main { height: 60vh; }
     }
-
-        .chat-layout {
-        display: flex;
-        height: calc(100vh - 180px);
-        min-height: 500px;
-        background: white;
-        border-radius: var(--radius-md);
-        border: 1px solid var(--border-light);
-        overflow: hidden;
-    }
 </style>
 {% endblock %}
 
@@ -383,7 +466,6 @@
 </div>
 
 <div class="chat-layout">
-    <!-- 左侧边栏 -->
     <div class="chat-sidebar">
         <div class="chat-sidebar-header">
             <button class="btn-new-chat" id="btnNewChat">➕ 新建对话</button>
@@ -392,8 +474,7 @@
             <div style="text-align:center;padding:20px;color:var(--text-tertiary);font-size:13px;">加载中...</div>
         </div>
     </div>
-    
-    <!-- 右侧对话区 -->
+
     <div class="chat-main">
         <div class="chat-messages" id="messageArea">
             <div class="empty-state" id="emptyState">
@@ -405,7 +486,7 @@
                 </div>
             </div>
         </div>
-        
+
         <div class="chat-input-area">
             <textarea id="chatInput" rows="1" placeholder="输入问题... (Enter 发送，Shift+Enter 换行)"></textarea>
             <button class="btn-send" id="btnSend">发送</button>
@@ -416,93 +497,76 @@
 <script>
 (function() {
     'use strict';
-    
+
     console.log('🚀 智能助手 JS 已启动');
-    
-    const sessionListEl = document.getElementById('sessionList');
-    const messageAreaEl = document.getElementById('messageArea');
-    const chatInput = document.getElementById('chatInput');
-    const btnSend = document.getElementById('btnSend');
-    const btnNewChat = document.getElementById('btnNewChat');
-    
+
+    // DOM 元素
+    var sessionListEl = document.getElementById('sessionList');
+    var messageAreaEl = document.getElementById('messageArea');
+    var chatInput = document.getElementById('chatInput');
+    var btnSend = document.getElementById('btnSend');
+    var btnNewChat = document.getElementById('btnNewChat');
+
     if (!btnSend || !btnNewChat || !chatInput) {
         console.error('❌ 关键 DOM 元素未找到！');
         return;
     }
-    
-    let currentSessionId = null;
-    let isSending = false;
-    let sessions = [];
-    let sessionMessages = {};
-    
+
+    // 状态
+    var currentSessionId = null;
+    var isSending = false;
+    var sessions = [];
+    var sessionMessages = {};
+
+    // ============================================================
+    // 工具函数
+    // ============================================================
     function escapeHtml(text) {
-        const div = document.createElement('div');
+        if (!text) return '';
+        var div = document.createElement('div');
         div.textContent = text;
         return div.innerHTML;
     }
-    
+
     function renderMarkdown(text) {
-        let html = text;
+        if (!text) return '';
+        var html = text;
         html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
         html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
         html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
         html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
         html = html.replace(/\|(.+)\|/g, function(match) {
-            const cells = match.split('|').filter(c => c.trim());
+            var cells = match.split('|').filter(function(c) { return c.trim(); });
             if (cells.length === 0) return match;
-            const isHeader = cells.every(c => /^-+$/.test(c.trim()));
+            var isHeader = cells.every(function(c) { return /^-+$/.test(c.trim()); });
             if (isHeader) return '';
-            const td = cells.map(c => `<td>${c.trim()}</td>`).join('');
-            return `<tr>${td}</tr>`;
+            var td = cells.map(function(c) { return '<td>' + c.trim() + '</td>'; }).join('');
+            return '<tr>' + td + '</tr>';
         });
         html = html.replace(/\n/g, '<br>');
         return html;
     }
-    
+
     function getTimeStr(iso) {
         if (!iso) return '';
         return iso.slice(0, 16).replace('T', ' ');
     }
-    
-    window.toggleThinking = function(el) {
-        const content = el.parentElement.querySelector('.thinking-content');
-        const arrow = el.querySelector('.arrow');
-        if (!content) return;
-        if (content.classList.contains('visible')) {
-            content.classList.remove('visible');
-            arrow.classList.remove('open');
-            arrow.textContent = '▶';
-        } else {
-            content.classList.add('visible');
-            arrow.classList.add('open');
-            arrow.textContent = '▼';
-        }
-    };
-    
+
+    // ============================================================
+    // 渲染消息（含层级化思考过程）
+    // ============================================================
     function renderMessage(msg) {
-        const isUser = msg.role === 'user';
-        const content = isUser ? escapeHtml(msg.content) : renderMarkdown(msg.content);
-        const time = getTimeStr(msg.created_at);
-        
-        let stepsHtml = '';
+        var isUser = (msg.role === 'user');
+        var content = isUser ? escapeHtml(msg.content) : renderMarkdown(msg.content);
+        var time = getTimeStr(msg.created_at);
+
+        var stepsHtml = '';
         if (!isUser && msg.steps && msg.steps.length > 0) {
-            let stepsItems = '';
-            msg.steps.forEach(s => {
-                let icon = '📌';
-                if (s.type === 'cache') icon = '💾';
-                else if (s.type === 'quick_match') icon = '⚡';
-                else if (s.type === 'light_router') icon = '🧠';
-                else if (s.type === 'tool_call') icon = '🔧';
-                else if (s.type === 'tool_result') icon = '✅';
-                else if (s.type === 'tool_error') icon = '❌';
-                else if (s.type === 'full_agent') icon = '🤖';
-                else if (s.type === 'wiki_only') icon = '📄';
-                else if (s.type === 'wiki_read') icon = '📖';
-                else if (s.type === 'complex') icon = '🧠';
-                else if (s.type === 'unclear') icon = '⚠️';
-                else if (s.type === 'error') icon = '🚨';
-                stepsItems += `<div class="thinking-step"><span class="step-icon">${icon}</span><span class="step-content">${escapeHtml(s.content)}</span></div>`;
-            });
+            var stepsItems = '';
+            for (var i = 0; i < msg.steps.length; i++) {
+                var s = msg.steps[i];
+                stepsItems += renderThinkingLayer(s, i);
+            }
             stepsHtml = `
                 <div class="thinking-process">
                     <div class="thinking-toggle" onclick="toggleThinking(this)">
@@ -514,7 +578,7 @@
                 </div>
             `;
         }
-        
+
         return `
             <div class="message ${isUser ? 'user' : 'assistant'}">
                 <div class="bubble">
@@ -525,20 +589,118 @@
             </div>
         `;
     }
-    
-    function renderSessionList() {
-        if (sessions.length === 0) {
-            sessionListEl.innerHTML = `
-                <div style="text-align:center;padding:20px;color:var(--text-tertiary);font-size:13px;">
-                    📭 暂无对话
+
+    function renderThinkingLayer(step, index) {
+        var statusMap = {
+            'hit': '✅ 命中',
+            'miss': '❌ 未命中',
+            'success': '✅ 成功',
+            'error': '❌ 失败',
+            'skipped': '⏭️ 跳过',
+            'processing': '⏳ 处理中'
+        };
+        var statusText = statusMap[step.status] || step.status;
+
+        var detailHtml = '';
+        if (step.input || step.output) {
+            var inputHtml = step.input ? `
+                <div class="detail-item">
+                    <span class="detail-label">📥 输入</span>
+                    <pre class="detail-content">${escapeHtml(String(step.input))}</pre>
+                </div>
+            ` : '';
+            var outputHtml = step.output ? `
+                <div class="detail-item">
+                    <span class="detail-label">📤 输出</span>
+                    <pre class="detail-content">${escapeHtml(String(step.output))}</pre>
+                </div>
+            ` : '';
+            detailHtml = `
+                <div class="layer-details">
+                    ${inputHtml}
+                    ${outputHtml}
+                    ${renderChildren(step.children)}
                 </div>
             `;
+        } else if (step.children && step.children.length > 0) {
+            detailHtml = `
+                <div class="layer-details">
+                    ${renderChildren(step.children)}
+                </div>
+            `;
+        }
+
+        return `
+            <div class="thinking-layer">
+                <div class="layer-header" onclick="toggleLayer(this)">
+                    <span class="layer-icon">${step.icon || '📌'}</span>
+                    <span class="layer-name">第${step.layer}层：${step.name}</span>
+                    <span class="layer-status status-${step.status}">${statusText}</span>
+                </div>
+                ${detailHtml}
+            </div>
+        `;
+    }
+
+    function renderChildren(children) {
+        if (!children || children.length === 0) return '';
+        var html = '<div class="layer-children">';
+        for (var i = 0; i < children.length; i++) {
+            var c = children[i];
+            html += `
+                <div class="child-item">
+                    <span class="child-label">${escapeHtml(c.label)}</span>
+                    <pre class="child-content">${escapeHtml(String(c.content))}</pre>
+                </div>
+            `;
+        }
+        html += '</div>';
+        return html;
+    }
+
+    // ============================================================
+    // 折叠控制
+    // ============================================================
+    window.toggleThinking = function(el) {
+        var content = el.parentElement.querySelector('.thinking-content');
+        var arrow = el.querySelector('.arrow');
+        if (!content) return;
+        if (content.classList.contains('visible')) {
+            content.classList.remove('visible');
+            arrow.classList.remove('open');
+            arrow.textContent = '▶';
+        } else {
+            content.classList.add('visible');
+            arrow.classList.add('open');
+            arrow.textContent = '▼';
+        }
+    };
+
+    window.toggleLayer = function(el) {
+        var details = el.nextElementSibling;
+        if (details && details.classList.contains('layer-details')) {
+            if (details.style.display === 'none') {
+                details.style.display = 'block';
+            } else {
+                details.style.display = 'none';
+            }
+        }
+    };
+
+    // ============================================================
+    // 会话管理
+    // ============================================================
+    function renderSessionList() {
+        if (sessions.length === 0) {
+            sessionListEl.innerHTML =
+                '<div style="text-align:center;padding:20px;color:var(--text-tertiary);font-size:13px;">📭 暂无对话</div>';
             return;
         }
-        let html = '';
-        sessions.forEach(s => {
-            const active = s.id === currentSessionId ? 'active' : '';
-            const time = s.updated_at || s.created_at;
+        var html = '';
+        for (var i = 0; i < sessions.length; i++) {
+            var s = sessions[i];
+            var active = (s.id === currentSessionId) ? 'active' : '';
+            var time = s.updated_at || s.created_at;
             html += `
                 <div class="chat-session-item ${active}" data-session-id="${s.id}">
                     <div style="flex:1;min-width:0;">
@@ -548,43 +710,41 @@
                     <button class="session-delete" data-session-id="${s.id}" title="删除对话">×</button>
                 </div>
             `;
-        });
+        }
         sessionListEl.innerHTML = html;
-        
-        document.querySelectorAll('.chat-session-item').forEach(el => {
+
+        document.querySelectorAll('.chat-session-item').forEach(function(el) {
             el.addEventListener('click', function(e) {
                 if (e.target.closest('.session-delete')) return;
-                const id = parseInt(this.dataset.sessionId);
-                console.log('📂 选择会话:', id);
-                selectSession(id);
+                var id = parseInt(this.dataset.sessionId);
+                if (!isNaN(id)) selectSession(id);
             });
         });
-        document.querySelectorAll('.session-delete').forEach(el => {
+        document.querySelectorAll('.session-delete').forEach(function(el) {
             el.addEventListener('click', function(e) {
                 e.stopPropagation();
-                const id = parseInt(this.dataset.sessionId);
-                console.log('🗑️ 删除会话:', id);
-                deleteSession(id);
+                var id = parseInt(this.dataset.sessionId);
+                if (!isNaN(id)) deleteSession(id);
             });
         });
     }
-    
+
     function renderMessages() {
-        const messages = sessionMessages[currentSessionId] || [];
+        var messages = sessionMessages[currentSessionId] || [];
         if (messages.length === 0) {
             showEmptyState();
             return;
         }
-        const empty = document.getElementById('emptyState');
+        var empty = document.getElementById('emptyState');
         if (empty) empty.style.display = 'none';
-        let html = '';
-        messages.forEach(m => {
-            html += renderMessage(m);
-        });
+        var html = '';
+        for (var i = 0; i < messages.length; i++) {
+            html += renderMessage(messages[i]);
+        }
         messageAreaEl.innerHTML = html;
         messageAreaEl.scrollTop = messageAreaEl.scrollHeight;
     }
-    
+
     function showEmptyState() {
         messageAreaEl.innerHTML = `
             <div class="empty-state" id="emptyState">
@@ -597,19 +757,19 @@
             </div>
         `;
     }
-    
+
     function addMessageToUI(msg) {
-        const empty = document.getElementById('emptyState');
+        var empty = document.getElementById('emptyState');
         if (empty) empty.style.display = 'none';
         removeTypingIndicator();
-        const html = renderMessage(msg);
+        var html = renderMessage(msg);
         messageAreaEl.insertAdjacentHTML('beforeend', html);
         messageAreaEl.scrollTop = messageAreaEl.scrollHeight;
     }
-    
+
     function showTypingIndicator() {
         removeTypingIndicator();
-        const html = `
+        var html = `
             <div class="message assistant" id="typingIndicator">
                 <div class="bubble">
                     <div class="typing-indicator">
@@ -621,17 +781,17 @@
         messageAreaEl.insertAdjacentHTML('beforeend', html);
         messageAreaEl.scrollTop = messageAreaEl.scrollHeight;
     }
-    
+
     function removeTypingIndicator() {
-        const el = document.getElementById('typingIndicator');
+        var el = document.getElementById('typingIndicator');
         if (el) el.remove();
     }
-    
+
     function loadSessions() {
         console.log('🔄 加载会话列表...');
         fetch('/chat/api/sessions')
-            .then(r => r.json())
-            .then(data => {
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
                 sessions = data;
                 renderSessionList();
                 if (sessions.length > 0) {
@@ -640,44 +800,43 @@
                     createNewSession();
                 }
             })
-            .catch(err => console.error('加载会话失败:', err));
+            .catch(function(err) { console.error('加载会话失败:', err); });
     }
-    
+
     function selectSession(sessionId) {
         if (currentSessionId === sessionId) return;
         currentSessionId = sessionId;
         renderSessionList();
-        console.log('📥 加载消息 for session:', sessionId);
         fetch('/chat/api/sessions/' + sessionId + '/messages')
-            .then(r => r.json())
-            .then(data => {
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
                 sessionMessages[sessionId] = data;
                 renderMessages();
             })
-            .catch(err => console.error('加载消息失败:', err));
+            .catch(function(err) { console.error('加载消息失败:', err); });
     }
-    
+
     function createNewSession() {
         console.log('📝 创建新会话...');
         fetch('/chat/api/sessions', {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'}
+            headers: { 'Content-Type': 'application/json' }
         })
-        .then(r => r.json())
-        .then(data => {
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
             sessions.unshift(data);
             renderSessionList();
             selectSession(data.id);
         })
-        .catch(err => alert('创建会话失败：' + err.message));
+        .catch(function(err) { alert('创建会话失败：' + err.message); });
     }
-    
+
     function deleteSession(sessionId) {
         if (!confirm('确认删除该对话？')) return;
         fetch('/chat/api/sessions/' + sessionId, { method: 'DELETE' })
-            .then(r => r.json())
-            .then(() => {
-                sessions = sessions.filter(s => s.id !== sessionId);
+            .then(function(r) { return r.json(); })
+            .then(function() {
+                sessions = sessions.filter(function(s) { return s.id !== sessionId; });
                 delete sessionMessages[sessionId];
                 if (currentSessionId === sessionId) {
                     currentSessionId = null;
@@ -690,45 +849,37 @@
                 }
                 renderSessionList();
             })
-            .catch(err => alert('删除失败：' + err.message));
+            .catch(function(err) { alert('删除失败：' + err.message); });
     }
-    
+
     // ============================================================
-    // ✅ 修复后的 sendMessage（自动刷新）
+    // 发送消息
     // ============================================================
     function sendMessage() {
-        const text = chatInput.value.trim();
-        console.log('📤 发送消息:', text);
-        if (!text || isSending || !currentSessionId) {
-            console.log('⛔ 无法发送:', { text, isSending, currentSessionId });
-            return;
-        }
-        
+        var text = chatInput.value.trim();
+        if (!text || isSending || !currentSessionId) return;
+
         isSending = true;
         btnSend.disabled = true;
         chatInput.disabled = true;
         chatInput.value = '';
         chatInput.style.height = 'auto';
-        
-        const userMsg = {role: 'user', content: text, created_at: new Date().toISOString()};
+
+        var userMsg = { role: 'user', content: text, created_at: new Date().toISOString() };
         addMessageToUI(userMsg);
         showTypingIndicator();
-        
+
         fetch('/chat/api/sessions/' + currentSessionId + '/messages', {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-                message: text,
-                debug: true
-            })
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: text, debug: true })
         })
-        .then(r => r.json())
-        .then(data => {
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
             removeTypingIndicator();
             if (data.error) {
-                addMessageToUI({role: 'assistant', content: '❌ ' + data.error, created_at: new Date().toISOString()});
+                addMessageToUI({ role: 'assistant', content: '❌ ' + data.error, created_at: new Date().toISOString() });
             } else {
-                // 1. 直接追加到本地缓存
                 if (!sessionMessages[currentSessionId]) sessionMessages[currentSessionId] = [];
                 sessionMessages[currentSessionId].push({
                     id: data.id,
@@ -737,9 +888,7 @@
                     created_at: data.created_at,
                     steps: data.steps || []
                 });
-                // 2. 重新渲染当前会话
                 renderMessages();
-                // 3. 更新会话列表（标题和时间）
                 loadSessions();
             }
             isSending = false;
@@ -747,48 +896,39 @@
             chatInput.disabled = false;
             chatInput.focus();
         })
-        .catch(err => {
+        .catch(function(err) {
             removeTypingIndicator();
-            addMessageToUI({role: 'assistant', content: '❌ 请求失败：' + err.message, created_at: new Date().toISOString()});
+            addMessageToUI({ role: 'assistant', content: '❌ 请求失败：' + err.message, created_at: new Date().toISOString() });
             isSending = false;
             btnSend.disabled = false;
             chatInput.disabled = false;
             chatInput.focus();
         });
     }
-    
+
     // ============================================================
     // 事件绑定
     // ============================================================
-    btnSend.addEventListener('click', function() {
-        console.log('🖱️ 发送按钮被点击');
-        sendMessage();
-    });
-    
-    btnNewChat.addEventListener('click', function() {
-        console.log('🖱️ 新建会话按钮被点击');
-        createNewSession();
-    });
-    
+    btnSend.addEventListener('click', sendMessage);
+    btnNewChat.addEventListener('click', createNewSession);
+
     chatInput.addEventListener('keydown', function(e) {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
-            console.log('⌨️ Enter 键触发发送');
             sendMessage();
         }
     });
-    
+
     chatInput.addEventListener('input', function() {
         this.style.height = 'auto';
         this.style.height = Math.min(this.scrollHeight, 150) + 'px';
     });
-    
+
     // ============================================================
     // 启动
     // ============================================================
-    console.log('✅ 准备加载会话...');
     loadSessions();
-    
+
 })();
 </script>
 {% endblock %}

@@ -1,4 +1,8 @@
 # agent/routing/router.py
+"""
+分层路由主入口（支持 debug 模式 + 详细步骤收集）
+"""
+
 from agent.cache.cache import AgentCache
 from agent.routing.quick_matcher import QuickMatcher
 from agent.routing.light_router import LightRouter
@@ -8,6 +12,14 @@ cache = AgentCache()
 
 
 def route_question(question, context=None, history=None, debug=False):
+    """
+    分层路由主入口
+    :param question: 当前用户问题
+    :param context: 当前上下文（房间、月份等）
+    :param history: 对话历史列表
+    :param debug: 是否返回详细步骤
+    :return: 如果 debug=True，返回 (answer, steps)；否则只返回 answer
+    """
     if context is None:
         context = {}
     if history is None:
@@ -18,51 +30,111 @@ def route_question(question, context=None, history=None, debug=False):
     # 从历史中提取上下文
     context = _extract_context_from_history(history, context)
     
-    # 1. 检查缓存
+    # ============================================================
+    # 第1层：缓存检查
+    # ============================================================
+    layer1 = {
+        "layer": 1,
+        "name": "缓存检查",
+        "icon": "💾",
+        "input": f"问题: {question[:80]}{'...' if len(question) > 80 else ''}",
+        "output": None,
+        "status": "processing"
+    }
+    
     cached = cache.get(question, context)
     if cached:
-        steps.append({"type": "cache", "content": "💾 命中缓存"})
+        layer1["output"] = "✅ 命中缓存，直接返回"
+        layer1["status"] = "hit"
+        steps.append(layer1)
         if debug:
             return cached, steps
         return cached
+    else:
+        layer1["output"] = "❌ 未命中"
+        layer1["status"] = "miss"
+        steps.append(layer1)
     
-    # 2. 快速匹配
-    steps.append({"type": "quick_match", "content": "🔍 尝试快速关键词匹配..."})
+    # ============================================================
+    # 第2层：快速关键词匹配
+    # ============================================================
+    layer2 = {
+        "layer": 2,
+        "name": "快速关键词匹配",
+        "icon": "⚡",
+        "input": f"问题: {question}",
+        "output": None,
+        "status": "processing"
+    }
+    
     quick_result = QuickMatcher.match(question)
     if quick_result:
-        steps.append({"type": "quick_match", "content": "⚡ 快速命中"})
+        layer2["output"] = f"✅ 命中关键词，直接回答: {quick_result[:80]}{'...' if len(quick_result) > 80 else ''}"
+        layer2["status"] = "hit"
+        steps.append(layer2)
         cache.set(question, quick_result, context)
         if debug:
             return quick_result, steps
         return quick_result
     else:
-        steps.append({"type": "quick_match", "content": "❌ 未命中"})
+        layer2["output"] = "❌ 未命中任何关键词"
+        layer2["status"] = "miss"
+        steps.append(layer2)
     
-    # 3. 第2层
-    steps.append({"type": "light_router", "content": "🔍 进入第2层（意图识别）..."})
-    decision = LightRouter.route(question, context, history)
-    steps.append({"type": "light_router", "content": f"📝 意图识别结果: {decision.get('type')}"})
+    # ============================================================
+    # 第3层：意图识别
+    # ============================================================
+    decision, intent_step = LightRouter.route(question, context, history)
+    steps.append(intent_step)
     
+    # ============================================================
+    # 第4-6层：执行工具 / 读取Wiki / 生成回答
+    # ============================================================
     result = LightRouter.execute(decision, question, context, history, debug=True)
     
+    # 如果 execute 返回了工具调用步骤和回答步骤，追加
+    if isinstance(result, dict):
+        if result.get('tool_step'):
+            steps.append(result['tool_step'])
+        if result.get('wiki_step'):
+            steps.append(result['wiki_step'])
+        if result.get('answer_step'):
+            steps.append(result['answer_step'])
+    
+    # 处理执行结果
     if isinstance(result, dict) and result.get('status') == 'defer':
-        steps.append({"type": "full_agent", "content": "🧠 进入第3层（完整 Agent）..."})
+        # 复杂问题 -> 第3层（完整 Agent）
+        layer_defer = {
+            "layer": 7,
+            "name": "完整 Agent（复杂问题）",
+            "icon": "🤖",
+            "input": "问题复杂度判断为复杂，需要多步推理",
+            "output": "转交完整 Agent 处理",
+            "status": "processing"
+        }
+        steps.append(layer_defer)
+        
         if debug:
             answer, agent_steps = FullAgent.run(question, context, history, debug=True)
-            steps.extend(agent_steps)
+            # 将 Agent 步骤作为子步骤
+            layer_defer["output"] = "Agent 执行完成"
+            layer_defer["status"] = "success"
+            layer_defer["children"] = agent_steps
+            cache.set(question, answer, context)
+            return answer, steps
         else:
             answer = FullAgent.run(question, context, history, debug=False)
-        steps.append({"type": "full_agent", "content": "✅ Agent 执行完成"})
-        cache.set(question, answer, context)
-        if debug:
-            return answer, steps
-        return answer
+            layer_defer["output"] = "Agent 执行完成"
+            layer_defer["status"] = "success"
+            cache.set(question, answer, context)
+            return answer
     
+    # 正常返回
     if isinstance(result, dict) and result.get('status') == 'ok':
         answer = result.get('answer')
-        if result.get('steps'):
-            steps.extend(result['steps'])
-        steps.append({"type": "light_router", "content": "✅ 第2层完成"})
+        if result.get('tool_step'):
+            # 已经在上面添加了
+            pass
         cache.set(question, answer, context)
         if debug:
             return answer, steps
@@ -70,11 +142,11 @@ def route_question(question, context=None, history=None, debug=False):
     
     if isinstance(result, dict) and result.get('status') == 'unclear':
         answer = result.get('hint', '请补充更多信息')
-        steps.append({"type": "light_router", "content": f"⚠️ 需要用户补充信息"})
         if debug:
             return answer, steps
         return answer
     
+    # 兜底
     answer = str(result)
     if debug:
         return answer, steps
@@ -82,6 +154,7 @@ def route_question(question, context=None, history=None, debug=False):
 
 
 def _extract_context_from_history(history, context):
+    """从对话历史中提取上下文"""
     if not history:
         return context
     import re
