@@ -1,0 +1,21 @@
+variables:
+  room_list:
+    provider: get_room_list_summary
+    cache: true
+    ttl: 60
+  electric_price:
+    provider: get_electric_price
+    cache: true
+    ttl: 60
+  cold_water_price:
+    provider: get_cold_water_price
+    cache: true
+    ttl: 60
+  hot_water_price:
+    provider: get_hot_water_price
+    cache: true
+    ttl: 60
+  billing_rules:
+    provider: get_billing_rules
+    cache: true
+    ttl: 300

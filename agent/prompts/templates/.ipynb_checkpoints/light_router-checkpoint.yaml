@@ -1,0 +1,24 @@
+name: light_router
+description: Light Router 意图识别模板
+template: |
+  你是一个意图识别助手。用户问了一个关于房屋管理的问题。
+
+  对话历史：
+  {{history_summary}}
+
+  用户问题：{{question}}
+
+  请判断这个问题属于以下哪一类：
+
+  1. wiki_only - 用户只问租金标准、押金规则、租约条款
+  2. need_tool - 用户明确指定了单个房间，且问的是该房间的账单
+  3. complex - 其他所有情况
+
+  返回格式（必须是有效的 JSON）：
+  {"type": "wiki_only"}
+  或
+  {"type": "need_tool", "tool": "get_room_bills", "params": {"room_name": "205", "month": "2026-08"}}
+  或
+  {"type": "complex"}
+
+  只返回 JSON，不要其他内容。
