@@ -41,6 +41,7 @@ def create_app():
     # from routes.assistant import bp as assistant_bp
     from agent.api import bp as assistant_bp
     from routes.chat import bp as chat_bp
+    from routes.prompts import bp as prompts_bp
 
 
 
@@ -67,6 +68,7 @@ def create_app():
     # app.register_blueprint(assistant_bp)
     app.register_blueprint(assistant_bp)
     app.register_blueprint(chat_bp)
+    app.register_blueprint(prompts_bp)
 
 
 

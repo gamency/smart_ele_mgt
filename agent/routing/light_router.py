@@ -2,12 +2,20 @@
 import json
 import re
 from datetime import datetime
-from utils.llm_client import call_llm
+from utils.llm_client import call_llm_with_retry, rate_limit_wait
 from agent.tools.registry import TOOL_FUNCTIONS
 from agent.core.executor import ToolExecutor
 from utils.wiki_sync import read_wiki_page
-from utils.llm_client import call_llm_with_retry, rate_limit_wait
+from agent.prompt_manager import PromptManager
 
+# ===== Prompt Manager 单例 =====
+_prompt_manager = None
+
+def get_prompt_manager():
+    global _prompt_manager
+    if _prompt_manager is None:
+        _prompt_manager = PromptManager()
+    return _prompt_manager
 
 
 class LightRouter:
@@ -29,7 +37,16 @@ class LightRouter:
                 content = msg.get('content', '')[:100]
                 history_summary += f"- {role}: {content}...\n"
         
-        prompt = f"""
+        # ===== 使用 PromptManager 渲染模板 =====
+        pm = get_prompt_manager()
+        prompt = pm.render_template('light_router', {
+            'question': question,
+            'history_summary': history_summary
+        })
+        
+        # 如果渲染失败，降级使用硬编码 Prompt
+        if not prompt:
+            prompt = f"""
 你是一个意图识别助手。用户问了一个关于房屋管理的问题。
 
 {history_summary}
@@ -84,7 +101,7 @@ class LightRouter:
             "layer": 3,
             "name": "意图识别（LLM）",
             "icon": "🧠",
-            "input": prompt,
+            "input": prompt[:500] + ("..." if len(prompt) > 500 else ""),
             "output": None,
             "status": "processing"
         }
@@ -101,7 +118,7 @@ class LightRouter:
             print(f"⚠️ 意图识别失败: {e}")
             step_detail["output"] = f"错误: {str(e)}"
             step_detail["status"] = "error"
-            return {"type": "unclear", "hint": "未能理解您的问题，请重新表述"}, step_detail
+            return {"type": "complex", "hint": "需要进行分解问题"}, step_detail
     
     @staticmethod
     def execute(decision, question, context=None, history=None, debug=False):

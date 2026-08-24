@@ -1,0 +1,474 @@
+{% extends "base.html" %}
+
+{% block title %}📝 Prompt 管理{% endblock %}
+
+{% block extra_head %}
+<style>
+    .prompt-layout {
+        display: flex;
+        height: calc(100vh - 200px);
+        min-height: 500px;
+        background: white;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-light);
+        overflow: hidden;
+    }
+    .prompt-sidebar {
+        width: 260px;
+        min-width: 260px;
+        background: var(--color-gray-50);
+        border-right: 1px solid var(--border-light);
+        display: flex;
+        flex-direction: column;
+        flex-shrink: 0;
+    }
+    .prompt-sidebar-header {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-light);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .prompt-sidebar-header h3 {
+        margin: 0;
+        font-size: var(--text-base);
+    }
+    .prompt-sidebar-header .badge {
+        font-size: 11px;
+        color: var(--text-tertiary);
+        background: var(--color-gray-200);
+        padding: 2px 10px;
+        border-radius: 12px;
+    }
+    .prompt-file-list {
+        flex: 1;
+        overflow-y: auto;
+        padding: 8px 0;
+    }
+    .prompt-file-item {
+        padding: 8px 16px;
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        transition: background 0.15s;
+        border-left: 3px solid transparent;
+    }
+    .prompt-file-item:hover {
+        background: var(--color-gray-100);
+    }
+    .prompt-file-item.active {
+        background: var(--color-gray-200);
+        border-left-color: var(--color-primary);
+    }
+    .prompt-file-item .file-name {
+        font-size: 14px;
+        font-weight: 500;
+    }
+    .prompt-file-item .file-meta {
+        font-size: 11px;
+        color: var(--text-tertiary);
+    }
+    
+    .prompt-main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+    .prompt-toolbar {
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--border-light);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        background: white;
+    }
+    .prompt-toolbar .tabs {
+        display: flex;
+        gap: 4px;
+    }
+    .prompt-toolbar .tab {
+        padding: 6px 16px;
+        border-radius: var(--radius-sm);
+        cursor: pointer;
+        font-size: var(--text-sm);
+        background: transparent;
+        color: var(--text-secondary);
+        border: 1px solid transparent;
+        transition: all 0.2s;
+    }
+    .prompt-toolbar .tab:hover {
+        background: var(--color-gray-50);
+    }
+    .prompt-toolbar .tab.active {
+        background: var(--color-primary);
+        color: white;
+        border-color: var(--color-primary);
+    }
+    .prompt-toolbar .actions {
+        display: flex;
+        gap: 8px;
+    }
+    
+    .prompt-editor {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+    .prompt-editor .editor-header {
+        padding: 8px 20px;
+        border-bottom: 1px solid var(--border-light);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: var(--color-gray-50);
+        font-size: var(--text-sm);
+        color: var(--text-secondary);
+        flex-shrink: 0;
+    }
+    .prompt-editor textarea {
+        flex: 1;
+        padding: 16px 20px;
+        border: none;
+        font-family: 'Courier New', monospace;
+        font-size: 13px;
+        line-height: 1.8;
+        resize: none;
+        outline: none;
+        background: white;
+        color: var(--text-primary);
+    }
+    .prompt-editor textarea:focus {
+        background: #fafbfc;
+    }
+    .prompt-editor .editor-status {
+        padding: 6px 20px;
+        border-top: 1px solid var(--border-light);
+        font-size: 12px;
+        color: var(--text-tertiary);
+        background: var(--color-gray-50);
+        flex-shrink: 0;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .prompt-editor .editor-status .save-status {
+        color: #16a34a;
+    }
+    
+    .empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        color: var(--text-tertiary);
+        padding: 40px;
+    }
+    .empty-state .icon {
+        font-size: 48px;
+        margin-bottom: 16px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div>
+            <h1 style="margin:0;">📝 Prompt 管理</h1>
+            <p class="subtitle">管理智能体的提示词模板（Personas / Sections / Templates）</p>
+        </div>
+        <a href="{{ url_for('setup.dashboard') }}" class="btn btn-secondary">← 返回系统设置</a>
+    </div>
+</div>
+
+<div class="prompt-layout">
+    <!-- 左侧文件列表 -->
+    <div class="prompt-sidebar">
+        <div class="prompt-sidebar-header">
+            <h3 id="sidebarTitle">Personas</h3>
+            <span class="badge" id="fileCount">0</span>
+        </div>
+        <div class="prompt-file-list" id="fileList">
+            <div style="text-align:center;padding:20px;color:var(--text-tertiary);">加载中...</div>
+        </div>
+    </div>
+    
+    <!-- 右侧内容区域 -->
+    <div class="prompt-main">
+        <!-- 工具栏 -->
+        <div class="prompt-toolbar">
+            <div class="tabs" id="categoryTabs">
+                <span class="tab active" data-category="personas" onclick="switchCategory('personas')">🧑 Personas</span>
+                <span class="tab" data-category="sections" onclick="switchCategory('sections')">📄 Sections</span>
+                <span class="tab" data-category="templates" onclick="switchCategory('templates')">📋 Templates</span>
+            </div>
+            <div class="actions">
+                <button class="btn btn-secondary" onclick="reloadPrompts()">🔄 重载</button>
+                <button class="btn btn-primary" onclick="saveContent()" id="saveBtn">💾 保存</button>
+            </div>
+        </div>
+        
+        <!-- 编辑器 -->
+        <div class="prompt-editor" id="editorContainer">
+            <div class="editor-header">
+                <span id="editorFileName">选择文件</span>
+                <span id="editorPath" style="font-size:11px;color:var(--text-tertiary);"></span>
+            </div>
+            <textarea id="editorContent" placeholder="选择一个文件开始编辑..." style="display:none;"></textarea>
+            <div class="empty-state" id="emptyState">
+                <div class="icon">📄</div>
+                <div>选择一个文件查看和编辑内容</div>
+            </div>
+            <div class="editor-status">
+                <span id="editorStatus">就绪</span>
+                <span id="saveStatus" class="save-status"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ============================================================
+// 状态
+// ============================================================
+let currentCategory = 'personas';
+let currentFile = null;
+let currentContent = null;
+let isDirty = false;
+let fileItems = [];
+
+// ============================================================
+// 分类切换
+// ============================================================
+function switchCategory(category) {
+    currentCategory = category;
+    // 更新标签样式
+    document.querySelectorAll('.tab').forEach(el => {
+        el.classList.toggle('active', el.dataset.category === category);
+    });
+    // 更新侧边栏标题
+    const titles = {
+        'personas': '🧑 Personas',
+        'sections': '📄 Sections',
+        'templates': '📋 Templates'
+    };
+    document.getElementById('sidebarTitle').textContent = titles[category] || category;
+    // 加载列表
+    loadFileList(category);
+    // 清空编辑器
+    clearEditor();
+}
+
+// ============================================================
+// 加载文件列表
+// ============================================================
+function loadFileList(category) {
+    const listEl = document.getElementById('fileList');
+    listEl.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-tertiary);">加载中...</div>';
+    
+    fetch('/setup/prompts/api/list?category=' + category)
+        .then(r => r.json())
+        .then(data => {
+            fileItems = data.items || [];
+            document.getElementById('fileCount').textContent = fileItems.length;
+            renderFileList(fileItems);
+            // 如果有文件且没有选中，选中第一个
+            if (fileItems.length > 0 && !currentFile) {
+                selectFile(fileItems[0].name);
+            } else if (fileItems.length === 0) {
+                clearEditor();
+                document.getElementById('editorStatus').textContent = '该分类暂无文件';
+            }
+        })
+        .catch(err => {
+            listEl.innerHTML = '<div style="text-align:center;padding:20px;color:red;">加载失败: ' + err.message + '</div>';
+        });
+}
+
+function renderFileList(items) {
+    const listEl = document.getElementById('fileList');
+    if (items.length === 0) {
+        listEl.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-tertiary);">📭 暂无文件</div>';
+        return;
+    }
+    let html = '';
+    items.forEach(item => {
+        const active = item.name === currentFile ? 'active' : '';
+        const meta = item.description || item.version || '';
+        html += `
+            <div class="prompt-file-item ${active}" onclick="selectFile('${item.name}')">
+                <span class="file-name">${item.name}</span>
+                <span class="file-meta">${meta}</span>
+            </div>
+        `;
+    });
+    listEl.innerHTML = html;
+}
+
+// ============================================================
+// 选择文件
+// ============================================================
+function selectFile(name) {
+    if (isDirty) {
+        if (!confirm('当前内容未保存，切换将丢失修改。确定继续？')) {
+            return;
+        }
+        isDirty = false;
+        document.getElementById('saveStatus').textContent = '';
+    }
+    currentFile = name;
+    // 更新列表高亮
+    document.querySelectorAll('.prompt-file-item').forEach(el => {
+        el.classList.toggle('active', el.textContent.trim() === name);
+    });
+    // 加载内容
+    loadFileContent(name);
+}
+
+function loadFileContent(name) {
+    const editor = document.getElementById('editorContent');
+    const emptyState = document.getElementById('emptyState');
+    const status = document.getElementById('editorStatus');
+    const fileName = document.getElementById('editorFileName');
+    const path = document.getElementById('editorPath');
+    
+    status.textContent = '加载中...';
+    fileName.textContent = name;
+    
+    fetch('/setup/prompts/api/content?category=' + currentCategory + '&name=' + name)
+        .then(r => r.json())
+        .then(data => {
+            if (data.error) {
+                status.textContent = '❌ ' + data.error;
+                return;
+            }
+            currentContent = data.content;
+            editor.value = data.content;
+            editor.style.display = 'block';
+            emptyState.style.display = 'none';
+            path.textContent = data.path || '';
+            status.textContent = '已加载';
+            isDirty = false;
+            document.getElementById('saveStatus').textContent = '';
+            // 自动调整高度
+            editor.style.height = 'auto';
+            editor.style.height = editor.scrollHeight + 'px';
+        })
+        .catch(err => {
+            status.textContent = '❌ 加载失败: ' + err.message;
+        });
+}
+
+function clearEditor() {
+    document.getElementById('editorContent').style.display = 'none';
+    document.getElementById('emptyState').style.display = 'flex';
+    document.getElementById('editorFileName').textContent = '选择文件';
+    document.getElementById('editorPath').textContent = '';
+    document.getElementById('editorStatus').textContent = '就绪';
+    currentFile = null;
+    currentContent = null;
+    isDirty = false;
+    document.getElementById('saveStatus').textContent = '';
+}
+
+// ============================================================
+// 保存内容
+// ============================================================
+function saveContent() {
+    if (!currentFile) {
+        alert('请先选择一个文件');
+        return;
+    }
+    const content = document.getElementById('editorContent').value;
+    if (content === currentContent) {
+        document.getElementById('saveStatus').textContent = '✅ 无变化';
+        return;
+    }
+    document.getElementById('saveStatus').textContent = '⏳ 保存中...';
+    
+    fetch('/setup/prompts/api/content', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            category: currentCategory,
+            name: currentFile,
+            content: content
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            document.getElementById('saveStatus').textContent = '✅ ' + data.message;
+            isDirty = false;
+            currentContent = content;
+            // 刷新列表（可能有变更）
+            loadFileList(currentCategory);
+        } else {
+            document.getElementById('saveStatus').textContent = '❌ ' + data.error;
+        }
+    })
+    .catch(err => {
+        document.getElementById('saveStatus').textContent = '❌ 保存失败: ' + err.message;
+    });
+}
+
+// ============================================================
+// 重载 Prompt
+// ============================================================
+function reloadPrompts() {
+    document.getElementById('saveStatus').textContent = '⏳ 重载中...';
+    fetch('/setup/prompts/api/reload', {
+        method: 'POST'
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            document.getElementById('saveStatus').textContent = '✅ ' + data.message;
+            // 重新加载当前列表
+            loadFileList(currentCategory);
+        } else {
+            document.getElementById('saveStatus').textContent = '❌ ' + data.error;
+        }
+    })
+    .catch(err => {
+        document.getElementById('saveStatus').textContent = '❌ 重载失败: ' + err.message;
+    });
+}
+
+// ============================================================
+// 编辑器变化检测
+// ============================================================
+document.addEventListener('DOMContentLoaded', function() {
+    const editor = document.getElementById('editorContent');
+    editor.addEventListener('input', function() {
+        if (this.value !== currentContent) {
+            isDirty = true;
+            document.getElementById('saveStatus').textContent = '✏️ 未保存';
+        } else {
+            isDirty = false;
+            document.getElementById('saveStatus').textContent = '';
+        }
+        // 自动调整高度
+        this.style.height = 'auto';
+        this.style.height = this.scrollHeight + 'px';
+    });
+    
+    // 启动
+    switchCategory('personas');
+});
+
+// 快捷键 Ctrl+S 保存
+document.addEventListener('keydown', function(e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault();
+        saveContent();
+    }
+});
+</script>
+{% endblock %}

@@ -11,6 +11,16 @@ from utils.llm_client import call_llm_with_retry, rate_limit_wait
 from agent.tools.registry import TOOL_FUNCTIONS
 from agent.core.executor import ToolExecutor
 from agent.routing.light_router import LightRouter
+from agent.prompt_manager import PromptManager
+
+# ===== Prompt Manager 单例 =====
+_prompt_manager = None
+
+def get_prompt_manager():
+    global _prompt_manager
+    if _prompt_manager is None:
+        _prompt_manager = PromptManager()
+    return _prompt_manager
 
 
 class FullAgent:
@@ -28,11 +38,17 @@ class FullAgent:
         last_month = (today.replace(day=1) - timedelta(days=1))
         last_month_str = last_month.strftime('%Y-%m')
         
-        # ===== 分离存储 =====
-        memory = []              # 给 LLM 的摘要（短）
-        display_steps = []       # 给前端的完整展示（不截断）
+        # ===== 使用 PromptManager 渲染系统提示词 =====
+        pm = get_prompt_manager()
+        system_prompt = pm.render_template('full_agent', {
+            'current_date': current_date_str,
+            'current_month': current_month_str,
+            'last_month': last_month_str
+        })
         
-        system_prompt = f"""
+        # 如果渲染失败，降级使用硬编码
+        if not system_prompt:
+            system_prompt = f"""
 你是一个房屋管理助手智能体。你需要通过推理和使用工具来回答用户的问题。
 
 【重要：当前时间】
@@ -195,6 +211,8 @@ Answer: [最终回答]
                         "status": "success"
                     })
                 display_steps = FullAgent._normalize_steps(display_steps)
+
+                
                 return answer, display_steps
             
             # ===== 执行工具 =====
