@@ -44,11 +44,26 @@ class FullAgent:
         
         # ===== 使用 PromptManager 渲染系统提示词 =====
         pm = get_prompt_manager()
-        system_prompt = pm.render_template('full_agent', {
-            'current_date': current_date_str,
-            'current_month': current_month_str,
-            'last_month': last_month_str
-        })
+        
+        # 获取各个 Section
+        tools_section = pm.get_section('tools_full')
+        tools_content = tools_section['content'] if tools_section else ""
+        
+        rules_section = pm.get_section('rules')
+        rules_content = rules_section['content'] if rules_section else ""
+        
+        stop_section = pm.get_section('stop_conditions')
+        stop_content = stop_section['content'] if stop_section else ""
+        
+        # 渲染 Full Agent 模板，传入所有 Section
+        system_prompt = pm.render_template(
+            'full_agent', {'current_date': current_date_str,
+                           'current_month': current_month_str,
+                           'last_month': last_month_str,
+                           'tools_section': tools_content,
+                           'rules_section': rules_content,
+                           'stop_conditions': stop_content}
+        )
         
         # 如果渲染失败，降级使用硬编码
         if not system_prompt:

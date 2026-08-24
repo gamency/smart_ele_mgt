@@ -1,0 +1,534 @@
+{% extends "base.html" %}
+
+{% block title %}🤖 Agent 管理{% endblock %}
+
+{% block extra_head %}
+<style>
+    .agent-container {
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+    
+    /* ===== 统计卡片 ===== */
+    .stats-grid-5 {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+    @media (max-width: 768px) {
+        .stats-grid-5 { grid-template-columns: repeat(2, 1fr); }
+    }
+    .stat-card .stat-value { font-size: 24px; font-weight: 700; }
+    .stat-card .stat-label { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+    
+    /* ===== Tab 导航 ===== */
+    .agent-tabs {
+        display: flex;
+        gap: 4px;
+        border-bottom: 2px solid var(--border-light);
+        margin-bottom: 24px;
+        background: white;
+        padding: 0 4px;
+        border-radius: var(--radius-md) var(--radius-md) 0 0;
+    }
+    .agent-tabs .tab {
+        padding: 12px 20px;
+        cursor: pointer;
+        font-weight: 500;
+        color: var(--text-secondary);
+        border-bottom: 3px solid transparent;
+        transition: all 0.2s;
+        font-size: 14px;
+        background: transparent;
+        border-top: none;
+        border-left: none;
+        border-right: none;
+        margin-bottom: -2px;
+    }
+    .agent-tabs .tab:hover {
+        color: var(--text-primary);
+        background: var(--color-gray-50);
+    }
+    .agent-tabs .tab.active {
+        color: var(--color-primary);
+        border-bottom-color: var(--color-primary);
+    }
+    
+    /* ===== Tab 内容 ===== */
+    .tab-content {
+        display: none;
+        background: white;
+        border-radius: 0 0 var(--radius-md) var(--radius-md);
+        padding: 20px 0;
+    }
+    .tab-content.active {
+        display: block;
+    }
+    
+    /* ===== Prompt 管理（简洁版） ===== */
+    .prompt-list-simple {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .prompt-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 16px;
+        background: var(--color-gray-50);
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-light);
+        transition: all 0.15s;
+    }
+    .prompt-item:hover {
+        border-color: var(--color-primary);
+    }
+    .prompt-item .info .name {
+        font-weight: 600;
+        font-size: 14px;
+    }
+    .prompt-item .info .desc {
+        font-size: 12px;
+        color: var(--text-tertiary);
+        margin-top: 2px;
+    }
+    .prompt-item .badge {
+        font-size: 11px;
+        padding: 2px 12px;
+        border-radius: 12px;
+        background: var(--color-gray-200);
+        color: var(--text-secondary);
+    }
+    .prompt-item .badge.persona { background: #dbeafe; color: #1e40af; }
+    .prompt-item .badge.section { background: #dcfce7; color: #166534; }
+    .prompt-item .badge.template { background: #fef3c7; color: #92400e; }
+    
+    .prompt-empty {
+        text-align: center;
+        padding: 40px 0;
+        color: var(--text-tertiary);
+    }
+    
+    /* ===== 工具列表 ===== */
+    .tools-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 12px;
+    }
+    .tool-card {
+        padding: 14px 16px;
+        border: 1px solid var(--border-light);
+        border-radius: var(--radius-sm);
+        transition: all 0.15s;
+        background: white;
+    }
+    .tool-card:hover {
+        border-color: var(--color-primary);
+        box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    }
+    .tool-card .name {
+        font-weight: 600;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .tool-card .name .status {
+        font-size: 10px;
+        font-weight: 400;
+        padding: 1px 10px;
+        border-radius: 10px;
+    }
+    .tool-card .name .status.registered { background: #dcfce7; color: #166534; }
+    .tool-card .name .status.unregistered { background: #fee2e2; color: #991b1b; }
+    .tool-card .desc { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+    .tool-card .meta { font-size: 12px; color: var(--text-tertiary); margin-top: 6px; }
+    
+    /* ===== 设置表单 ===== */
+    .settings-form {
+        max-width: 600px;
+    }
+    .settings-form .form-group {
+        margin-bottom: 16px;
+    }
+    .settings-form .form-group label {
+        display: block;
+        font-weight: 600;
+        font-size: var(--text-sm);
+        color: var(--text-secondary);
+        margin-bottom: 4px;
+    }
+    .settings-form .form-group input,
+    .settings-form .form-group select {
+        width: 100%;
+        padding: 8px 12px;
+        border: 1px solid var(--border-medium);
+        border-radius: var(--radius-sm);
+        font-size: var(--text-sm);
+    }
+    .settings-form .form-group .hint {
+        font-size: 12px;
+        color: var(--text-tertiary);
+        margin-top: 4px;
+    }
+    
+    /* ===== 空状态 ===== */
+    .empty-state {
+        text-align: center;
+        padding: 40px 0;
+        color: var(--text-tertiary);
+    }
+    .empty-state .icon { font-size: 40px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="agent-container">
+    <!-- 头部 -->
+    <div class="page-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div>
+            <h1 style="margin:0;">🤖 Agent 管理</h1>
+            <p class="subtitle">智能体核心配置与状态总览</p>
+        </div>
+        <a href="{{ url_for('setup.dashboard') }}" class="btn btn-secondary">← 返回系统设置</a>
+    </div>
+
+    <!-- 统计卡片 -->
+    <div class="stats-grid-5" id="statsGrid">
+        <div class="stat-card card-primary"><div class="stat-value" id="statLlm">⏳</div><div class="stat-label">LLM 状态</div></div>
+        <div class="stat-card card-success"><div class="stat-value" id="statPrompts">0</div><div class="stat-label">Prompt 模板</div></div>
+        <div class="stat-card card-info"><div class="stat-value" id="statTools">0</div><div class="stat-label">工具（已注册/总数）</div></div>
+        <div class="stat-card card-warning"><div class="stat-value" id="statSessions">0</div><div class="stat-label">历史会话</div></div>
+        <div class="stat-card" style="background:#f5f3ff;border-left:4px solid #8b5cf6;">
+            <div class="stat-value" style="color:#6d28d9;" id="statUpdated">-</div>
+            <div class="stat-label">最后更新</div>
+        </div>
+    </div>
+
+    <!-- Tab 导航 -->
+    <div class="agent-tabs">
+        <button class="tab active" data-tab="prompts">📝 提示词</button>
+        <button class="tab" data-tab="tools">🔧 工具</button>
+        <button class="tab" data-tab="settings">⚙️ 配置</button>
+    </div>
+
+    <!-- ===== Tab 1: Prompts ===== -->
+    <div class="tab-content active" id="tabPrompts">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+            <span style="font-size:14px; color:var(--text-secondary);">管理 Personas、Sections 和 Templates</span>
+            <a href="{{ url_for('prompts.index') }}" class="btn btn-sm btn-secondary" target="_blank">📂 完整管理</a>
+        </div>
+        <div id="promptList" class="prompt-list-simple">
+            <div style="text-align:center;padding:20px;color:var(--text-tertiary);">加载中...</div>
+        </div>
+    </div>
+
+    <!-- ===== Tab 2: Tools ===== -->
+    <div class="tab-content" id="tabTools">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+            <span style="font-size:14px; color:var(--text-secondary);">已注册的工具列表</span>
+            <span id="toolCountBadge" style="font-size:13px;color:var(--text-tertiary);">加载中...</span>
+        </div>
+        <div id="toolList" class="tools-grid">
+            <div style="text-align:center;padding:20px;color:var(--text-tertiary);">加载中...</div>
+        </div>
+    </div>
+
+    <!-- ===== Tab 3: Settings ===== -->
+    <div class="tab-content" id="tabSettings">
+        <div style="max-width:600px;">
+            <h3 style="margin-top:0;">⚙️ LLM 配置</h3>
+            <p style="font-size:14px;color:var(--text-tertiary);margin-bottom:20px;">配置智能体使用的大模型参数</p>
+            
+            <div class="settings-form" id="settingsForm">
+                <div class="form-group">
+                    <label>提供商</label>
+                    <select id="llmProvider">
+                        <option value="方舟">方舟（火山引擎）</option>
+                        <option value="openai">OpenAI</option>
+                        <option value="azure">Azure OpenAI</option>
+                        <option value="custom">自定义</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>API 地址</label>
+                    <input type="text" id="llmApiBase" placeholder="https://ark.cn-beijing.volces.com/api/v3/responses">
+                    <div class="hint">💡 方舟默认地址：https://ark.cn-beijing.volces.com/api/v3/responses</div>
+                </div>
+                <div class="form-group">
+                    <label>API Key</label>
+                    <input type="password" id="llmApiKey" placeholder="请输入 API Key">
+                    <div class="hint" id="apiKeyStatus">💡 当前未配置</div>
+                </div>
+                <div class="form-group">
+                    <label>模型名称</label>
+                    <input type="text" id="llmModel" placeholder="ep-20260711123612-g6s9c">
+                </div>
+                <div class="form-group">
+                    <label>温度（Temperature）</label>
+                    <input type="number" id="llmTemperature" step="0.1" min="0" max="1" value="0.3">
+                    <div class="hint">0=精确，1=创意，推荐 0.3</div>
+                </div>
+                <div style="display:flex;gap:12px;">
+                    <button class="btn btn-primary" onclick="saveSettings()">💾 保存配置</button>
+                    <button class="btn btn-secondary" onclick="loadSettings()">↺ 重新加载</button>
+                    <button class="btn btn-secondary" onclick="testConnection()">🔍 测试连接</button>
+                </div>
+                <div id="testResult" style="margin-top:12px;padding:12px;border-radius:var(--radius-sm);display:none;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ============================================================
+// 1. 加载统计数据
+// ============================================================
+function loadStats() {
+    fetch('/agent-admin/api/stats')
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('statLlm').textContent = data.llm_status === '已配置' ? '✅ 已配置' : '⚠️ 未配置';
+            document.getElementById('statLlm').style.color = data.llm_status === '已配置' ? '#166534' : '#dc2626';
+            document.getElementById('statPrompts').textContent = data.prompts_total;
+            document.getElementById('statTools').textContent = data.tools_registered + '/' + data.tools_total;
+            document.getElementById('statSessions').textContent = data.sessions_active + ' 活跃';
+            document.getElementById('statUpdated').textContent = data.last_updated;
+        })
+        .catch(err => console.error('加载统计失败:', err));
+}
+
+// ============================================================
+// 2. 加载 Prompt 列表
+// ============================================================
+function loadPrompts() {
+    const container = document.getElementById('promptList');
+    container.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-tertiary);">加载中...</div>';
+    
+    const categories = [
+        { key: 'personas', label: 'Persona', badge: 'persona' },
+        { key: 'sections', label: 'Section', badge: 'section' },
+        { key: 'templates', label: 'Template', badge: 'template' }
+    ];
+    
+    let allItems = [];
+    let loaded = 0;
+    
+    categories.forEach(cat => {
+        fetch('/setup/prompts/api/list?category=' + cat.key)
+            .then(r => r.json())
+            .then(data => {
+                data.items.forEach(item => {
+                    allItems.push({
+                        name: item.name,
+                        category: cat.label,
+                        badge: cat.badge,
+                        desc: item.description || item.version || cat.label
+                    });
+                });
+                loaded++;
+                if (loaded === categories.length) {
+                    renderPrompts(allItems);
+                }
+            })
+            .catch(() => {
+                loaded++;
+                if (loaded === categories.length) {
+                    renderPrompts(allItems);
+                }
+            });
+    });
+}
+
+function renderPrompts(items) {
+    const container = document.getElementById('promptList');
+    if (items.length === 0) {
+        container.innerHTML = '<div class="prompt-empty">📭 暂无 Prompt 文件</div>';
+        return;
+    }
+    let html = '';
+    items.forEach(item => {
+        html += `
+            <div class="prompt-item">
+                <div class="info">
+                    <div class="name">${item.name}</div>
+                    <div class="desc">${item.desc}</div>
+                </div>
+                <span class="badge ${item.badge}">${item.category}</span>
+            </div>
+        `;
+    });
+    container.innerHTML = html;
+}
+
+// ============================================================
+// 3. 加载工具列表
+// ============================================================
+function loadTools() {
+    const container = document.getElementById('toolList');
+    const badge = document.getElementById('toolCountBadge');
+    container.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-tertiary);">加载中...</div>';
+    
+    fetch('/tools/api/list')
+        .then(r => r.json())
+        .then(data => {
+            const tools = data.tools || [];
+            badge.textContent = '共 ' + tools.length + ' 个工具';
+            if (tools.length === 0) {
+                container.innerHTML = '<div class="empty-state"><div class="icon">🔧</div><div>暂无工具</div></div>';
+                return;
+            }
+            let html = '';
+            const registered = data.registered_functions || [];
+            tools.forEach(tool => {
+                const isReg = registered.includes(tool.name);
+                html += `
+                    <div class="tool-card">
+                        <div class="name">
+                            ${tool.name}
+                            <span class="status ${isReg ? 'registered' : 'unregistered'}">${isReg ? '✅ 已注册' : '❌ 未注册'}</span>
+                        </div>
+                        <div class="desc">${tool.description || '无描述'}</div>
+                        <div class="meta">分类: ${tool.category || '未分类'} · 用途: ${tool.usage || '通用'}</div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        })
+        .catch(err => {
+            container.innerHTML = '<div style="color:red;">加载失败: ' + err.message + '</div>';
+        });
+}
+
+// ============================================================
+// 4. 设置管理
+// ============================================================
+function loadSettings() {
+    fetch('/api/config/llm')
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('llmProvider').value = data.provider || '方舟';
+            document.getElementById('llmApiBase').value = data.api_base || '';
+            document.getElementById('llmModel').value = data.model || '';
+            document.getElementById('llmTemperature').value = data.temperature || 0.3;
+            const keyStatus = document.getElementById('apiKeyStatus');
+            if (data.api_key) {
+                keyStatus.innerHTML = '✅ 已配置（' + (data.api_key_display || '****') + '）';
+                keyStatus.style.color = '#166534';
+            } else {
+                keyStatus.innerHTML = '💡 当前未配置';
+                keyStatus.style.color = 'var(--text-tertiary)';
+            }
+        })
+        .catch(err => console.error('加载设置失败:', err));
+}
+
+function saveSettings() {
+    const data = {
+        provider: document.getElementById('llmProvider').value,
+        api_base: document.getElementById('llmApiBase').value.trim(),
+        api_key: document.getElementById('llmApiKey').value.trim(),
+        model: document.getElementById('llmModel').value.trim(),
+        temperature: parseFloat(document.getElementById('llmTemperature').value) || 0.3
+    };
+    
+    if (!data.api_key) {
+        alert('⚠️ 请填写 API Key');
+        return;
+    }
+    
+    const btn = event.target;
+    btn.textContent = '⏳ 保存中...';
+    btn.disabled = true;
+    
+    fetch('/api/config/llm', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+    })
+    .then(r => r.json())
+    .then(data => {
+        btn.textContent = '💾 保存配置';
+        btn.disabled = false;
+        if (data.status === 'ok') {
+            alert('✅ LLM 配置已保存');
+            loadSettings();
+            loadStats();
+        } else {
+            alert('保存失败：' + data.error);
+        }
+    })
+    .catch(err => {
+        btn.textContent = '💾 保存配置';
+        btn.disabled = false;
+        alert('请求异常：' + err.message);
+    });
+}
+
+function testConnection() {
+    const resultEl = document.getElementById('testResult');
+    resultEl.style.display = 'block';
+    resultEl.style.background = '#fef3c7';
+    resultEl.style.color = '#92400e';
+    resultEl.style.border = '1px solid #fcd34d';
+    resultEl.textContent = '⏳ 测试中...';
+    
+    fetch('/api/config/llm/test', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'ok') {
+                resultEl.style.background = '#dcfce7';
+                resultEl.style.color = '#166534';
+                resultEl.style.border = '1px solid #86efac';
+                resultEl.textContent = '✅ 连接成功！响应：' + data.response;
+            } else {
+                resultEl.style.background = '#fee2e2';
+                resultEl.style.color = '#991b1b';
+                resultEl.style.border = '1px solid #fca5a5';
+                resultEl.textContent = '❌ 连接失败：' + data.error;
+            }
+        })
+        .catch(err => {
+            resultEl.style.background = '#fee2e2';
+            resultEl.style.color = '#991b1b';
+            resultEl.style.border = '1px solid #fca5a5';
+            resultEl.textContent = '❌ 请求异常：' + err.message;
+        });
+}
+
+// ============================================================
+// 5. Tab 切换
+// ============================================================
+document.querySelectorAll('.agent-tabs .tab').forEach(tab => {
+    tab.addEventListener('click', function() {
+        // 更新 Tab 样式
+        document.querySelectorAll('.agent-tabs .tab').forEach(t => t.classList.remove('active'));
+        this.classList.add('active');
+        
+        // 切换内容
+        const target = this.dataset.tab;
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        document.getElementById('tab' + target.charAt(0).toUpperCase() + target.slice(1)).classList.add('active');
+        
+        // 延迟加载对应数据（如果未加载）
+        if (target === 'tools' && document.getElementById('toolList').children.length <= 1) {
+            loadTools();
+        }
+        if (target === 'settings') {
+            loadSettings();
+        }
+    });
+});
+
+// ============================================================
+// 6. 初始化
+// ============================================================
+document.addEventListener('DOMContentLoaded', function() {
+    loadStats();
+    loadPrompts();
+    // 工具和设置在 Tab 切换时加载
+});
+</script>
+{% endblock %}
