@@ -38,6 +38,10 @@ class FullAgent:
         last_month = (today.replace(day=1) - timedelta(days=1))
         last_month_str = last_month.strftime('%Y-%m')
         
+        # ===== 初始化所有变量（必须放在最前面） =====
+        memory = []              # 给 LLM 的摘要（短）
+        display_steps = []       # 给前端的完整展示（不截断）
+        
         # ===== 使用 PromptManager 渲染系统提示词 =====
         pm = get_prompt_manager()
         system_prompt = pm.render_template('full_agent', {
@@ -174,6 +178,9 @@ Answer: [最终回答]
             # ===== 提取 Action 内容 =====
             action_content = None
             action_input_content = None
+            action_match = None
+            input_match = None
+            
             if has_action:
                 try:
                     action_match = re.search(r'Action:\s*(.+)', response)
@@ -192,7 +199,6 @@ Answer: [最终回答]
             if has_answer:
                 answer = response.split('Answer:')[-1].strip()
                 if debug:
-                    # 把完整的 Thought + Action + Answer 作为一个步骤
                     step_output = ""
                     if thought_content:
                         step_output += f"💭 Thought:\n{thought_content}\n\n"
@@ -211,8 +217,6 @@ Answer: [最终回答]
                         "status": "success"
                     })
                 display_steps = FullAgent._normalize_steps(display_steps)
-
-                
                 return answer, display_steps
             
             # ===== 执行工具 =====

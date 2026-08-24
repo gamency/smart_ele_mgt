@@ -56,6 +56,11 @@ TOOLS = [
         "description": "批量查询多个房间的账单，返回汇总数据。当用户询问多个房间的账单汇总时使用。",
         "parameters": ["room_names", "month"]
     },
+    {
+        "name": "get_all_room_rents",
+        "description": "获取所有分户出租房间的月租金，可排除指定房间。当用户问'除去XX房间，剩余房间的房租'时使用",
+        "parameters": ["exclude_rooms"]
+    },
 ]
 
 # 工具函数映射
@@ -68,4 +73,5 @@ TOOL_FUNCTIONS = {
     "get_public_usage": get_public_usage,
     "get_repair_records": get_repair_records,
     "get_room_bills_batch": get_room_bills_batch,
+    "get_all_room_rents": get_all_room_rents,
 }

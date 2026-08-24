@@ -358,3 +358,49 @@ def get_room_bills_batch(room_names, month=None):
             "total_balance": round(total_balance, 2)
         }
     }
+
+def get_all_room_rents(exclude_rooms=None):
+    """
+    获取所有分户出租房间的月租金，可排除指定房间
+    :param exclude_rooms: 要排除的房间列表，如 ["201", "203", "301"]
+    """
+    from models import Room, TenancyRecord
+    
+    rooms = Room.query.filter_by(status='active', room_type='分户出租').order_by(Room.floor, Room.sort_order).all()
+    result = []
+    total_rent = 0
+    rented_count = 0
+    
+    exclude_set = set(exclude_rooms or [])
+    
+    for room in rooms:
+        if room.name in exclude_set:
+            continue
+        tenancy = TenancyRecord.query.filter_by(room_id=room.id, status='active').first()
+        if tenancy:
+            rent = tenancy.monthly_rent
+            total_rent += rent
+            rented_count += 1
+            result.append({
+                "room": room.name,
+                "floor": room.floor,
+                "tenant": tenancy.tenant_name,
+                "monthly_rent": rent,
+                "status": "已出租"
+            })
+        else:
+            result.append({
+                "room": room.name,
+                "floor": room.floor,
+                "tenant": None,
+                "monthly_rent": None,
+                "status": "空置"
+            })
+    
+    return {
+        "total_rooms": len(result),
+        "rented_count": rented_count,
+        "total_monthly_rent": round(total_rent, 2),
+        "rooms": result,
+        "excluded": exclude_rooms or []
+    }
