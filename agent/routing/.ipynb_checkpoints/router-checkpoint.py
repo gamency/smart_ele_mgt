@@ -101,39 +101,86 @@ def route_question(question, context=None, history=None, debug=False):
         if result.get('answer_step'):
             steps.append(result['answer_step'])
     
-    # 处理执行结果
+    # ============================================================
+    # 处理 defer（包括 complex 和 wiki_miss）
+    # ============================================================
     if isinstance(result, dict) and result.get('status') == 'defer':
-        # 复杂问题 -> 第3层（完整 Agent）
-        # ===== 修改：不把 agent_steps 放在 children，而是直接合并到 steps =====
-        if debug:
-            answer, agent_steps = FullAgent.run(question, context, history, debug=True)
-            
-            # 把 agent_steps 直接合并到 steps（不放在 children 里）
-            if agent_steps:
-                # 为每个 agent_step 添加 layer 标记（如果缺失）
-                for agent_step in agent_steps:
-                    if 'layer' not in agent_step:
-                        agent_step['layer'] = 7
-                    steps.append(agent_step)
-            
-            # 添加一个完成标记
-            steps.append({
-                "layer": 7,
-                "name": "完整 Agent 完成",
-                "icon": "✅",
-                "input": None,
-                "output": "Agent 执行完成",
-                "status": "success"
-            })
-            
-            cache.set(question, answer, context)
-            return answer, steps
+        defer_reason = result.get('reason', 'unknown')
+        
+        # ===== wiki_miss：Wiki 未命中，转入 Full Agent =====
+        if defer_reason == 'wiki_miss':
+            if debug:
+                # 记录 Wiki 未命中的步骤
+                steps.append({
+                    "layer": 7,
+                    "name": "Wiki 未命中 → 转入 Full Agent",
+                    "icon": "🔄",
+                    "input": f"分类: {result.get('category', '未知')}",
+                    "output": "Wiki 未找到相关内容，转入完整 Agent 处理",
+                    "status": "processing"
+                })
+                
+                answer, agent_steps = FullAgent.run(question, context, history, debug=True)
+                
+                if agent_steps:
+                    for agent_step in agent_steps:
+                        if 'layer' not in agent_step:
+                            agent_step['layer'] = 7
+                        steps.append(agent_step)
+                
+                steps.append({
+                    "layer": 7,
+                    "name": "完整 Agent 完成",
+                    "icon": "✅",
+                    "input": None,
+                    "output": "Agent 执行完成",
+                    "status": "success"
+                })
+                
+                cache.set(question, answer, context)
+                return answer, steps
+            else:
+                answer = FullAgent.run(question, context, history, debug=False)
+                cache.set(question, answer, context)
+                return answer
+        
+        # ===== complex：复杂问题，转入 Full Agent =====
+        elif defer_reason == 'complex':
+            if debug:
+                answer, agent_steps = FullAgent.run(question, context, history, debug=True)
+                
+                if agent_steps:
+                    for agent_step in agent_steps:
+                        if 'layer' not in agent_step:
+                            agent_step['layer'] = 7
+                        steps.append(agent_step)
+                
+                steps.append({
+                    "layer": 7,
+                    "name": "完整 Agent 完成",
+                    "icon": "✅",
+                    "input": None,
+                    "output": "Agent 执行完成",
+                    "status": "success"
+                })
+                
+                cache.set(question, answer, context)
+                return answer, steps
+            else:
+                answer = FullAgent.run(question, context, history, debug=False)
+                cache.set(question, answer, context)
+                return answer
+        
+        # 其他 defer 原因，兜底
         else:
-            answer = FullAgent.run(question, context, history, debug=False)
-            cache.set(question, answer, context)
-            return answer
+            if debug:
+                answer = result.get('message', '处理失败，请重试')
+                return answer, steps
+            return result.get('message', '处理失败，请重试')
     
+    # ============================================================
     # 正常返回
+    # ============================================================
     if isinstance(result, dict) and result.get('status') == 'ok':
         answer = result.get('answer')
         cache.set(question, answer, context)

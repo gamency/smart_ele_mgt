@@ -1,0 +1,30 @@
+name: wiki_judge
+description: 判断答案是否值得写入 Wiki
+version: 1.0
+template: |
+  你是一个知识库管理专家。判断以下问答是否值得写入知识库（Wiki）。
+
+  ### 用户问题
+  {{question}}
+
+  ### 系统回答
+  {{answer}}
+
+  ### 执行过程摘要
+  {{memory_summary}}
+
+  ### 判断标准
+  1. 这个问题是否涉及房屋管理的**基础事实**？（如：房间状态、租客信息、租金标准）
+  2. 这个信息是否**相对稳定**，不会频繁变化？
+  3. 这个信息是否**可能被再次问到**？
+  4. 这个信息是否**可以结构化**（表格/列表）？
+
+  ### 输出格式（必须是有效的 JSON）
+  {
+    "should_write": true/false,
+    "reason": "判断理由",
+    "category": "房屋结构/租约/财务/设备/用量",
+    "title": "建议的 Wiki 页面标题",
+    "content": "建议写入的 Markdown 内容（如果 should_write 为 true）",
+    "confidence": 0.0-1.0
+  }

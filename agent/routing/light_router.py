@@ -7,6 +7,7 @@ from agent.tools.registry import TOOL_FUNCTIONS
 from agent.core.executor import ToolExecutor
 from utils.wiki_sync import read_wiki_page
 from agent.prompt_manager import PromptManager
+from agent.wiki_retriever import get_retriever
 
 # ===== Prompt Manager 单例 =====
 _prompt_manager = None
@@ -99,7 +100,6 @@ class LightRouter:
             "layer": 3,
             "name": "意图识别（LLM）",
             "icon": "🧠",
-            # "input": prompt[:500] + ("..." if len(prompt) > 500 else ""),
             "input": prompt,
             "output": None,
             "status": "processing"
@@ -139,7 +139,7 @@ class LightRouter:
         # 第4层：工具调用 / Wiki读取
         # ============================================================
         if decision_type == 'wiki_only':
-            # 第4层：读取 Wiki
+            # 第4层：读取 Wiki（使用语义检索）
             wiki_step = {
                 "layer": 4,
                 "name": "读取 Wiki",
@@ -149,36 +149,41 @@ class LightRouter:
                 "status": "processing"
             }
             
-            room_name = decision.get('params', {}).get('room_name') or context.get('room_name')
-            if not room_name:
-                room_name = LightRouter._extract_room_from_history(history)
+            # ===== 使用 WikiRetriever 进行语义检索 =====
+            retriever = get_retriever()
+            wiki_content, match_type, category, matched_file, all_matches = retriever.retrieve(question, context)
             
-            wiki_step["input"] = f"查找房间: {room_name}"
+            wiki_step["input"] = f"问题: {question}\n分类: {category}"
             
-            if room_name:
-                content = LightRouter._read_wiki(room_name)
-                if content:
-                    wiki_content = content
-                    wiki_step["output"] = f"✅ 找到 {room_name} 的 Wiki 页面\n{content[:300]}{'...' if len(content) > 300 else ''}"
-                    wiki_step["status"] = "success"
-                else:
-                    wiki_step["output"] = f"❌ 未找到 {room_name} 的 Wiki 页面"
-                    wiki_step["status"] = "error"
+            if wiki_content:
+                wiki_step["output"] = f"✅ 找到匹配内容 ({match_type})\n来源: {matched_file}\n{wiki_content[:300]}..."
+                wiki_step["status"] = "success"
+                steps.append(wiki_step)
+                
+                # 生成回答
+                result = LightRouter._format_answer(question, wiki_content, None, history, debug)
+                answer_step = LightRouter._build_answer_step(result, debug)
+                if answer_step:
+                    steps.append(answer_step)
+                
+                if debug:
+                    return {**result, "wiki_step": wiki_step, "answer_step": answer_step}
+                return result
             else:
-                wiki_step["output"] = "❌ 未指定房间名"
+                # ===== Wiki 未命中 → 转入 Full Agent =====
+                wiki_step["output"] = f"❌ 未找到相关内容 (分类: {category})"
                 wiki_step["status"] = "error"
-            
-            steps.append(wiki_step)
-            
-            # 第5层：生成回答（wiki_content 已在上面的分支中赋值，默认为 None）
-            result = LightRouter._format_answer(question, wiki_content, None, history, debug)
-            answer_step = LightRouter._build_answer_step(result, debug)
-            if answer_step:
-                steps.append(answer_step)
-            
-            if debug:
-                return {**result, "wiki_step": wiki_step, "answer_step": answer_step}
-            return result
+                steps.append(wiki_step)
+                
+                # 返回 defer 状态，让 router 转入 Full Agent
+                return {
+                    "status": "defer",
+                    "reason": "wiki_miss",
+                    "message": f"在 '{category}' 分类下未找到相关内容",
+                    "category": category,
+                    "question": question,
+                    "wiki_step": wiki_step
+                }
         
         elif decision_type in ['need_tool', 'need_both']:
             # 第4层：工具调用
@@ -327,7 +332,9 @@ class LightRouter:
     
     @staticmethod
     def _read_wiki(room_name):
-        """读取 Wiki 页面"""
+        """读取 Wiki 页面（兼容旧方法）"""
+        if not room_name:
+            return None
         paths = [
             f"房屋结构/房间-{room_name}.md",
             f"租约/租约-{room_name}",

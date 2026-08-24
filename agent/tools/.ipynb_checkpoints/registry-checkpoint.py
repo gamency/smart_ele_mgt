@@ -12,6 +12,7 @@ from agent.tools.db_tools import (
     get_public_usage,
     get_repair_records,
     get_room_bills_batch,
+    get_all_room_rents,
 )
 
 # 工具描述（用于意图识别）

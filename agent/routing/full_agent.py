@@ -216,6 +216,27 @@ Answer: [最终回答]
                         "output": step_output,
                         "status": "success"
                     })
+                
+                # ===== 在返回前，判断是否值得写入 Wiki =====
+                if debug and answer:
+                    try:
+                        wiki_decision = FullAgent._judge_wiki_worth(
+                            question, answer, context, memory, debug
+                        )
+                        if wiki_decision.get('should_write') and wiki_decision.get('confidence', 0) > 0.6:
+                            wiki_path = FullAgent._write_to_wiki(question, answer, context, wiki_decision)
+                            if wiki_path:
+                                display_steps.append({
+                                    "layer": 7,
+                                    "name": "Wiki 自动更新",
+                                    "icon": "📝",
+                                    "input": f"分类: {wiki_decision.get('category')}",
+                                    "output": f"✅ 已写入 Wiki: {wiki_decision.get('title')}\n路径: {wiki_path}",
+                                    "status": "success"
+                                })
+                    except Exception as e:
+                        print(f"⚠️ Wiki 写入失败: {e}")
+                
                 display_steps = FullAgent._normalize_steps(display_steps)
                 return answer, display_steps
             
@@ -383,6 +404,89 @@ Answer: [最终回答]
             return json.dumps(result, ensure_ascii=False, indent=2)
         
         return str(result)
+    
+    # ================================================================
+    # Wiki 判断和写入
+    # ================================================================
+    
+    @staticmethod
+    def _judge_wiki_worth(question, answer, context, memory, debug=False):
+        """
+        LLM 判断：这个问答是否值得写入 Wiki
+        """
+        from agent.prompt_manager import PromptManager
+        
+        pm = PromptManager()
+        memory_summary = "\n".join(memory[-3:]) if memory else "无"
+        
+        prompt = pm.render_template('wiki_judge', {
+            'question': question,
+            'answer': answer,
+            'memory_summary': memory_summary
+        })
+        
+        if not prompt:
+            # 降级：简单规则判断
+            return {
+                "should_write": False,
+                "reason": "模板渲染失败，跳过写入",
+                "confidence": 0
+            }
+        
+        try:
+            response = call_llm_with_retry([
+                {"role": "user", "content": prompt}
+            ], temperature=0.2)
+            return json.loads(response)
+        except Exception as e:
+            print(f"⚠️ Wiki 判断失败: {e}")
+            return {
+                "should_write": False,
+                "reason": str(e),
+                "confidence": 0
+            }
+    
+    @staticmethod
+    def _write_to_wiki(question, answer, context, decision):
+        """
+        将内容写入 Wiki
+        """
+        from utils.wiki_sync import write_wiki_page, ensure_wiki_dir
+        from agent.wiki_retriever import get_retriever
+        from datetime import datetime
+        
+        category = decision.get('category', '房屋结构')
+        title = decision.get('title', '未命名')
+        content = decision.get('content', '')
+        
+        if not content:
+            # 如果没有提供内容，用问答生成
+            content = f"""# {title}
+
+## 问题
+{question}
+
+## 答案
+{answer}
+
+---
+*由系统自动生成，最后更新于 {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}*
+"""
+        
+        # 确保目录存在
+        ensure_wiki_dir()
+        
+        # 确保分类目录存在
+        import os
+        category_dir = os.path.join('wiki', category)
+        os.makedirs(category_dir, exist_ok=True)
+        
+        # 写入文件
+        path = f"{category}/{title}.md"
+        write_wiki_page(path, content)
+        
+        print(f"📝 Wiki 已写入: {path}")
+        return path
     
     # ================================================================
     # 工具调用
