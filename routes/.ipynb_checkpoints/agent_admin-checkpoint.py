@@ -48,3 +48,23 @@ def api_stats():
         'sessions_active': sessions_active,
         'last_updated': datetime.now().strftime('%Y-%m-%d %H:%M')
     })
+
+# routes/agent_admin.py - 在文件末尾添加
+
+@bp.route('/api/tools')
+def api_tools():
+    """获取工具列表及注册状态"""
+    tools = []
+    registered_names = set(TOOL_FUNCTIONS.keys())
+    for tool in TOOLS:
+        tools.append({
+            'name': tool.get('name'),
+            'description': tool.get('description', ''),
+            'parameters': tool.get('parameters', []),
+            'category': tool.get('category', '通用'),
+            'usage': tool.get('usage', '通用'),
+        })
+    return jsonify({
+        'tools': tools,
+        'registered_functions': list(registered_names)
+    })
