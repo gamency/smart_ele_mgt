@@ -31,6 +31,7 @@
         background: white;
         padding: 0 4px;
         border-radius: var(--radius-md) var(--radius-md) 0 0;
+        flex-wrap: wrap; /* 新增：适应小屏幕 */
     }
     .agent-tabs .tab {
         padding: 12px 20px;
@@ -45,6 +46,8 @@
         border-left: none;
         border-right: none;
         margin-bottom: -2px;
+        text-decoration: none; /* 用于 <a> 标签 */
+        display: inline-block;  /* 用于 <a> 标签 */
     }
     .agent-tabs .tab:hover {
         color: var(--text-primary);
@@ -207,14 +210,19 @@
         </div>
     </div>
 
-    <!-- Tab 导航 -->
+    <!-- ===== Tab 导航（新增“对话”和“知识库”） ===== -->
     <div class="agent-tabs">
         <button class="tab active" data-tab="prompts">📝 提示词</button>
         <button class="tab" data-tab="tools">🔧 工具</button>
         <button class="tab" data-tab="settings">⚙️ 配置</button>
+        <!-- 新增：对话跳转 -->
+        <a href="{{ url_for('chat.index') }}" class="tab">💬 对话</a>
+        <!-- 新增：知识库跳转 -->
+        <a href="{{ url_for('wiki.index') }}" class="tab">📚 知识库</a>
     </div>
 
-    <!-- ===== Tab 1: Prompts ===== -->
+    <!-- ===== Tab 内容（仅前三个有效） ===== -->
+    <!-- Tab 1: Prompts -->
     <div class="tab-content active" id="tabPrompts">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
             <span style="font-size:14px; color:var(--text-secondary);">管理 Personas、Sections 和 Templates</span>
@@ -225,7 +233,7 @@
         </div>
     </div>
 
-    <!-- ===== Tab 2: Tools ===== -->
+    <!-- Tab 2: Tools -->
     <div class="tab-content" id="tabTools">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
             <span style="font-size:14px; color:var(--text-secondary);">已注册的工具列表</span>
@@ -236,7 +244,7 @@
         </div>
     </div>
 
-    <!-- ===== Tab 3: Settings ===== -->
+    <!-- Tab 3: Settings -->
     <div class="tab-content" id="tabSettings">
         <div style="max-width:600px;">
             <h3 style="margin-top:0;">⚙️ LLM 配置</h3>
@@ -499,10 +507,13 @@ function testConnection() {
 }
 
 // ============================================================
-// 5. Tab 切换
+// 5. Tab 切换（仅对 data-tab 有效）
 // ============================================================
 document.querySelectorAll('.agent-tabs .tab').forEach(tab => {
-    tab.addEventListener('click', function() {
+    tab.addEventListener('click', function(e) {
+        // 如果点击的是没有 data-tab 的按钮（如跳转链接），忽略
+        if (!this.dataset.tab) return;
+        
         // 更新 Tab 样式
         document.querySelectorAll('.agent-tabs .tab').forEach(t => t.classList.remove('active'));
         this.classList.add('active');
