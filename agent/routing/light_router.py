@@ -162,6 +162,18 @@ class LightRouter:
                 
                 # 生成回答
                 result = LightRouter._format_answer(question, wiki_content, None, history, debug)
+                answer = result.get('answer', '')
+                
+                # ===== 检测信息不足标记 =====
+                if '<INSUFFICIENT>' in answer:
+                    return {
+                        "status": "defer",
+                        "reason": "wiki_insufficient",
+                        "message": answer.replace('<INSUFFICIENT>', '').strip(),
+                        "category": category,
+                        "question": question,
+                        "wiki_step": wiki_step
+                    }
                 answer_step = LightRouter._build_answer_step(result, debug)
                 if answer_step:
                     steps.append(answer_step)
@@ -361,13 +373,21 @@ class LightRouter:
     
     @staticmethod
     def _format_answer(question, wiki_content, tool_result, history=None, debug=False):
-        """生成最终回答"""
+        """
+        生成最终回答（增加信息充分性判断）
+        """
         parts = []
         if debug:
             parts.append("你是一个房屋管理助手。请先输出你的详细思考过程（以'Thinking:'开头），然后输出最终答案（以'Answer:'开头）。")
             parts.append("思考过程中要分析用户问题、涉及的数据、如何得出结论。")
+            parts.append("")
+            parts.append("【重要】如果知识库或实时数据不足以完整回答用户问题，请在思考中明确指出，并在 Answer 中输出：")
+            parts.append("'<INSUFFICIENT> 具体原因描述'")
         else:
             parts.append("你是一个房屋管理助手，需要根据以下信息回答用户问题。")
+            parts.append("")
+            parts.append("【重要】如果提供的信息不足以完整回答用户问题，请直接输出：")
+            parts.append("'<INSUFFICIENT> 具体原因描述'")
         parts.append("")
         if history:
             recent = history[-2:] if len(history) >= 2 else history
