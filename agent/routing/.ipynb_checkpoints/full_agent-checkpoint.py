@@ -151,7 +151,7 @@ Answer: [最终回答]
                             "name": "Full Agent 部分完成",
                             "icon": "⚠️",
                             "input": f"第 {i+1} 步",
-                            "output": partial_answer[:500] + ("..." if len(partial_answer) > 500 else ""),
+                            "output": partial_answer[:] + ("..." if len(partial_answer) > 500 else ""),
                             "status": "error"
                         })
                         display_steps = FullAgent._normalize_steps(display_steps)
@@ -539,6 +539,9 @@ Answer: [最终回答]
         elif tool_name in ['search_repair', 'get_repair_records']:
             device = params.get('device', params.get('device_type', ''))
             return ToolExecutor.execute('get_repair_records', device_type=device)
-        
+
+        elif tool_name == 'get_all_room_rents':
+            # 调用 registry 中的 get_all_room_rents
+            return TOOL_FUNCTIONS['get_all_room_rents']()       
         else:
             return f"未知工具：{tool_name}"
