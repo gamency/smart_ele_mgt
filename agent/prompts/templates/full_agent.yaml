@@ -12,6 +12,8 @@ template: |
 
   {{tools_section}}
 
+  {{facts_section}}
+
   【重要规则】
   {{rules_section}}
 

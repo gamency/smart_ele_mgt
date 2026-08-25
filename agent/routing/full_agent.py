@@ -8,10 +8,12 @@ import json
 import time
 from datetime import datetime, timedelta
 from utils.llm_client import call_llm_with_retry, rate_limit_wait
-from agent.tools.registry import TOOL_FUNCTIONS
+from agent.tools.registry import TOOL_FUNCTIONS, TOOLS
 from agent.core.executor import ToolExecutor
 from agent.routing.light_router import LightRouter
 from agent.prompt_manager import PromptManager
+from flask import current_app
+from models import db, Room, TenancyRecord
 
 # ===== Prompt Manager 单例 =====
 _prompt_manager = None
@@ -42,30 +44,46 @@ class FullAgent:
         memory = []              # 给 LLM 的摘要（短）
         display_steps = []       # 给前端的完整展示（不截断）
         
-        # ===== 使用 PromptManager 渲染系统提示词 =====
+        # ============================================================
+        # 1. 动态生成工具描述（从注册表读取，不再依赖外部文件）
+        # ============================================================
+        tools_desc = []
+        for tool in TOOLS:
+            name = tool.get('name')
+            desc = tool.get('description', '')
+            params = tool.get('parameters', [])
+            param_str = ', '.join(params) if params else ''
+            tools_desc.append(f"- `{name}({param_str})`: {desc}")
+        tools_content = "\n".join(tools_desc)
+        
+        # ============================================================
+        # 3. 使用 PromptManager 渲染其他部分（rules / stop_conditions）
+        # ============================================================
         pm = get_prompt_manager()
-        
-        # 获取各个 Section
-        tools_section = pm.get_section('tools_full')
-        tools_content = tools_section['content'] if tools_section else ""
-        
         rules_section = pm.get_section('rules')
         rules_content = rules_section['content'] if rules_section else ""
-        
+        # 获取各个 Section（包括动态的 facts）
+        tools_section = pm.get_section('tools_full')
+        tools_content_static = tools_section['content'] if tools_section else ""
+        # 获取动态 facts
+        facts_section = pm.get_section('facts')
+        facts_content = facts_section['content'] if facts_section else ""
         stop_section = pm.get_section('stop_conditions')
         stop_content = stop_section['content'] if stop_section else ""
         
-        # 渲染 Full Agent 模板，传入所有 Section
+        # 渲染 Full Agent 模板，传入动态生成的 tools_content
         system_prompt = pm.render_template(
-            'full_agent', {'current_date': current_date_str,
-                           'current_month': current_month_str,
-                           'last_month': last_month_str,
-                           'tools_section': tools_content,
-                           'rules_section': rules_content,
-                           'stop_conditions': stop_content}
+            'full_agent', 
+            {'current_date': current_date_str,
+             'current_month': current_month_str,
+             'last_month': last_month_str,
+             'tools_section': tools_content,
+             'facts_section': facts_content,   # 动态生成的事实表
+             'rules_section': rules_content,
+             'stop_conditions': stop_content}
         )
         
-        # 如果渲染失败，降级使用硬编码
+        # 如果渲染失败，降级使用硬编码（但仍然包含动态内容）
         if not system_prompt:
             system_prompt = f"""
 你是一个房屋管理助手智能体。你需要通过推理和使用工具来回答用户的问题。
@@ -77,21 +95,13 @@ class FullAgent:
 - 查询"上月"、"上个月"的数据时，使用 {last_month_str}
 
 可用工具：
-1. query_public(month) - 查询公共用电数据
-2. query_bills(room_name, month) - 查询房间账单
-3. query_overview(month) - 查询整体统计
-4. query_overdue() - 查询逾期房间
-5. read_wiki(room_name) - 读取知识库
+{tools_content}
 
 【重要规则】
-- 一次只调用一个工具
-- 获取到足够数据后，立即输出 Answer
-- 不要为了"更完整"而继续调用工具
-- 所有月份参数格式为 YYYY-MM
+{rules_content if rules_content else '- 一次只调用一个工具 chr(10)- 获取到足够数据后，立即输出 Answer + chr(10) +- 不要为了"更完整"而继续调用工具chr(10)- 所有月份参数格式为 YYYY-MM'}
 
 【停止条件】
-- 当你已经获取了足够回答用户问题的数据，直接输出 Answer
-- 如果数据已经能够支持分析结论，不要继续调用工具
+{stop_content if stop_content else '- 当你已经获取了足够回答用户问题的数据，直接输出 Answer chr(10)- 如果数据已经能够支持分析结论，不要继续调用工具'}
 
 输出格式：
 Thought: [分析当前情况]
@@ -102,6 +112,14 @@ Action Input: [工具参数]
 Thought: [分析结论]
 Answer: [最终回答]
 """
+        else:
+            # 如果模板渲染成功，将事实表追加到 system_prompt 中（如果尚未包含）
+            if facts_content and "房屋全局信息" not in system_prompt:
+                # 尝试替换 {{facts}} 占位符（如果有）
+                if '{{facts}}' in system_prompt:
+                    system_prompt = system_prompt.replace('{{facts}}', facts_content)
+                else:
+                    system_prompt += "\n\n" + facts_content
         
         if debug:
             display_steps.append({
@@ -109,7 +127,7 @@ Answer: [最终回答]
                 "name": "Full Agent 启动",
                 "icon": "🤖",
                 "input": f"问题: {question}",
-                "output": f"当前时间: {current_date_str}",
+                "output": f"当前时间: {current_date_str}\n工具数量: {len(TOOLS)}\n事实表已加载: {bool(facts_content)}",
                 "status": "success"
             })
         
@@ -151,7 +169,7 @@ Answer: [最终回答]
                             "name": "Full Agent 部分完成",
                             "icon": "⚠️",
                             "input": f"第 {i+1} 步",
-                            "output": partial_answer[:] + ("..." if len(partial_answer) > 500 else ""),
+                            "output": partial_answer[:500] + ("..." if len(partial_answer) > 500 else ""),
                             "status": "error"
                         })
                         display_steps = FullAgent._normalize_steps(display_steps)
@@ -477,16 +495,16 @@ Answer: [最终回答]
         if not content:
             # 如果没有提供内容，用问答生成
             content = f"""# {title}
-
-## 问题
-{question}
-
-## 答案
-{answer}
-
----
-*由系统自动生成，最后更新于 {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}*
-"""
+            
+            ## 问题
+            {question}
+            
+            ## 答案
+            {answer}
+            
+            ---
+            *由系统自动生成，最后更新于 {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}*
+            """
         
         # 确保目录存在
         ensure_wiki_dir()
@@ -504,7 +522,7 @@ Answer: [最终回答]
         return path
     
     # ================================================================
-    # 工具调用
+    # 工具调用（新增 get_all_room_rents 传参）
     # ================================================================
     
     @staticmethod
@@ -539,9 +557,11 @@ Answer: [最终回答]
         elif tool_name in ['search_repair', 'get_repair_records']:
             device = params.get('device', params.get('device_type', ''))
             return ToolExecutor.execute('get_repair_records', device_type=device)
-
+        
         elif tool_name == 'get_all_room_rents':
-            # 调用 registry 中的 get_all_room_rents
-            return TOOL_FUNCTIONS['get_all_room_rents']()       
+            # 正确传递 exclude_rooms 参数
+            exclude = params.get('exclude_rooms')
+            return TOOL_FUNCTIONS['get_all_room_rents'](exclude_rooms=exclude)
+        
         else:
             return f"未知工具：{tool_name}"

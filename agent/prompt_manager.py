@@ -164,3 +164,77 @@ class PromptManager:
             if s['name'] == name:
                 return s
         return None
+
+    def get_dynamic_section(self, name, context=None):
+        """
+        获取动态生成的 Section（不从文件读取，而是运行时生成）
+        目前支持: 'facts' - 全局事实表
+        """
+        if name == 'facts':
+            return self._generate_facts_section()
+        return None
+    
+    def _generate_facts_section(self):
+        """生成全局事实表 Section"""
+        facts_content = ""
+        try:
+            # 获取应用上下文
+            from flask import current_app
+            
+            def _query_db():
+                from models import db, Room, TenancyRecord
+                tenancies = TenancyRecord.query.filter_by(status='active').all()
+                room_rents = []
+                for t in tenancies:
+                    room = t.room
+                    if room:
+                        room_rents.append(f"  - {room.name}: ¥{t.monthly_rent}/月 (租客: {t.tenant_name})")
+                
+                all_rooms = Room.query.filter_by(status='active', room_type='分户出租').all()
+                total_rooms = len(all_rooms)
+                active_tenancies = len(tenancies)
+                
+                if not room_rents:
+                    return "\n## 房屋全局信息（当前实时数据）\n\n- 当前暂无生效租约\n"
+                
+                return f"""
+## 房屋全局信息（当前实时数据）
+
+- 总分户房间数：{total_rooms}
+- 当前有租约的房间：{active_tenancies}
+- 各房间月租（生效租约）：
+{chr(10).join(room_rents)}
+"""
+            
+            try:
+                # Web 模式：复用当前上下文
+                current_app
+                facts_content = _query_db()
+            except RuntimeError:
+                # CLI 模式：创建临时上下文
+                from app import create_app
+                app = create_app()
+                with app.app_context():
+                    facts_content = _query_db()
+                    
+        except Exception as e:
+            print(f"⚠️ 生成事实表失败: {e}")
+            facts_content = "\n## 房屋全局信息\n\n（暂时无法加载，请稍后重试）\n"
+        
+        return {
+            'name': 'facts',
+            'content': facts_content,
+            'order': 1,  # 放在 tools_section 之后
+            'dynamic': True
+        }
+    
+    def get_section(self, name):
+        """获取 Section（支持动态生成）"""
+        # 先检查是否是动态 Section
+        if name == 'facts':
+            return self.get_dynamic_section('facts')
+        # 否则从文件加载（原有逻辑）
+        for s in self._sections:
+            if s['name'] == name:
+                return s
+        return None

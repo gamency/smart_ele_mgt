@@ -122,10 +122,9 @@ def route_question(question, context=None, history=None, debug=True):
                 
                 answer, agent_steps = FullAgent.run(question, context, history, debug=True)
                 
+                # 将 Full Agent 的所有步骤添加到 steps（不修改 layer）
                 if agent_steps:
                     for agent_step in agent_steps:
-                        if 'layer' not in agent_step:
-                            agent_step['layer'] = 7
                         steps.append(agent_step)
                 
                 steps.append({
@@ -139,7 +138,12 @@ def route_question(question, context=None, history=None, debug=True):
                 
                 cache.set(question, answer, context)
                 return answer, steps
-            
+            else:
+                answer = FullAgent.run(question, context, history, debug=False)
+                cache.set(question, answer, context)
+                return answer
+        
+        # ===== wiki_insufficient：Wiki 内容不足，转入 Full Agent =====
         elif defer_reason == 'wiki_insufficient':
             if debug:
                 steps.append({
@@ -152,36 +156,10 @@ def route_question(question, context=None, history=None, debug=True):
                 })
                 
                 answer, agent_steps = FullAgent.run(question, context, history, debug=True)
-                if agent_steps:
-                    for agent_step in agent_steps:
-                        if 'layer' not in agent_step:
-                            agent_step['layer'] = 7
-                            steps.append(agent_step)
-                steps.append({
-                    "layer": 7,
-                    "name": "完整 Agent 完成",
-                    "icon": "✅",
-                    "input": None,
-                    "output": "Agent 执行完成",
-                    "status": "success"
-                })
-                    
-                cache.set(question, answer, context)
-                return answer, steps
-            else:
-                answer = FullAgent.run(question, context, history, debug=True)
-                cache.set(question, answer, context)
-                return answer
-        
-        # ===== complex：复杂问题，转入 Full Agent =====
-        elif defer_reason == 'complex':
-            if debug:
-                answer, agent_steps = FullAgent.run(question, context, history, debug=True)
                 
+                # 将 Full Agent 的所有步骤添加到 steps
                 if agent_steps:
                     for agent_step in agent_steps:
-                        if 'layer' not in agent_step:
-                            agent_step['layer'] = 7
                         steps.append(agent_step)
                 
                 steps.append({
@@ -196,7 +174,33 @@ def route_question(question, context=None, history=None, debug=True):
                 cache.set(question, answer, context)
                 return answer, steps
             else:
-                answer = FullAgent.run(question, context, history, debug=True)
+                answer = FullAgent.run(question, context, history, debug=False)
+                cache.set(question, answer, context)
+                return answer
+        
+        # ===== complex：复杂问题，转入 Full Agent =====
+        elif defer_reason == 'complex':
+            if debug:
+                answer, agent_steps = FullAgent.run(question, context, history, debug=True)
+                
+                # 将 Full Agent 的所有步骤添加到 steps
+                if agent_steps:
+                    for agent_step in agent_steps:
+                        steps.append(agent_step)
+                
+                steps.append({
+                    "layer": 7,
+                    "name": "完整 Agent 完成",
+                    "icon": "✅",
+                    "input": None,
+                    "output": "Agent 执行完成",
+                    "status": "success"
+                })
+                
+                cache.set(question, answer, context)
+                return answer, steps
+            else:
+                answer = FullAgent.run(question, context, history, debug=False)
                 cache.set(question, answer, context)
                 return answer
         
