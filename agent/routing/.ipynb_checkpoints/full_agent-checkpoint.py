@@ -27,7 +27,7 @@ def get_prompt_manager():
 
 class FullAgent:
     @staticmethod
-    def run(question, context=None, history=None, debug=False, max_iterations=5):
+    def run(question, context=None, history=None, debug=True, max_iterations=5):
         """运行完整 Agent（支持 debug 模式）"""
         if context is None:
             context = {}
@@ -169,7 +169,7 @@ Answer: [最终回答]
                             "name": "Full Agent 部分完成",
                             "icon": "⚠️",
                             "input": f"第 {i+1} 步",
-                            "output": partial_answer[:500] + ("..." if len(partial_answer) > 500 else ""),
+                            "output": partial_answer[:] + ("..." if len(partial_answer) > 500 else ""),
                             "status": "error"
                         })
                         display_steps = FullAgent._normalize_steps(display_steps)
@@ -256,6 +256,20 @@ Answer: [最终回答]
                         wiki_decision = FullAgent._judge_wiki_worth(
                             question, answer, context, memory, debug
                         )
+
+                        decision_output = (
+                            f"决策: {'✅ 写入知识库' if wiki_decision.get('should_write') else '⏭️ 跳过写入'}\n"
+                            f"理由: {wiki_decision.get('reason', '无')}\n"
+                            f"置信度: {wiki_decision.get('confidence', 0)}"
+                        )
+                        display_steps.append({
+                            "layer": 7,
+                            "name": "Wiki 写入评估",
+                            "icon": "📋",
+                            "input": "评估该问答是否值得写入知识库",
+                            "output": decision_output,
+                            "status": "success"
+                        })
                         if wiki_decision.get('should_write') and wiki_decision.get('confidence', 0) > 0.6:
                             wiki_path = FullAgent._write_to_wiki(question, answer, context, wiki_decision)
                             if wiki_path:
@@ -269,6 +283,14 @@ Answer: [最终回答]
                                 })
                     except Exception as e:
                         print(f"⚠️ Wiki 写入失败: {e}")
+                        display_steps.append({
+                            "layer": 7,
+                            "name": "Wiki 评估异常",
+                            "icon": "⚠️",
+                            "input": None,
+                            "output": f"评估过程出错: {str(e)}",
+                            "status": "error"
+                        })
                 
                 display_steps = FullAgent._normalize_steps(display_steps)
                 return answer, display_steps
@@ -332,7 +354,7 @@ Answer: [最终回答]
                     "name": "Full Agent 部分完成",
                     "icon": "⚠️",
                     "input": None,
-                    "output": partial_answer[:500] + ("..." if len(partial_answer) > 500 else ""),
+                    "output": partial_answer[:] + ("..." if len(partial_answer) > 500 else ""),
                     "status": "error"
                 })
                 display_steps = FullAgent._normalize_steps(display_steps)
@@ -443,7 +465,7 @@ Answer: [最终回答]
     # ================================================================
     
     @staticmethod
-    def _judge_wiki_worth(question, answer, context, memory, debug=False):
+    def _judge_wiki_worth(question, answer, context, memory, debug=True):
         """
         LLM 判断：这个问答是否值得写入 Wiki
         """
