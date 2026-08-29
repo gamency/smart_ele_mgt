@@ -110,21 +110,32 @@ def api_overview():
         })
     
     # 按月趋势（用于图表）
-    monthly_trend = db.session.query(
-        func.strftime('%Y-%m', RentBill.period_start).label('month'),
-        func.sum(RentBill.total_amount).label('receivable'),
-        func.coalesce(func.sum(PaymentRecord.amount), 0).label('received')
-    ).outerjoin(PaymentRecord, RentBill.id == PaymentRecord.bill_id)\
-     .filter(RentBill.period_start >= start_date, RentBill.period_end <= end_date)\
-     .group_by('month')\
-     .order_by('month')\
-     .all()
+    # ===== 月度趋势（补全所有月份） =====
+    trend = []
+    for month in range(1, 13):
+        month_start = datetime(year, month, 1).date()
+        if month == 12:
+            month_end = datetime(year + 1, 1, 1).date() - timedelta(days=1)
+        else:
+            month_end = datetime(year, month + 1, 1).date() - timedelta(days=1)
     
-    trend = [{
-        'month': t.month,
-        'receivable': round(t.receivable or 0, 2),
-        'received': round(t.received or 0, 2)
-    } for t in monthly_trend]
+        # 查询该月的账单
+        month_bills = RentBill.query.filter(
+            RentBill.period_start >= month_start,
+            RentBill.period_start <= month_end
+        ).all()
+    
+        receivable = sum(b.total_amount for b in month_bills)
+        received = 0
+        for b in month_bills:
+            payments = PaymentRecord.query.filter_by(bill_id=b.id).all()
+            received += sum(p.amount for p in payments)
+    
+        trend.append({
+            'month': f"{year}-{month:02d}",
+            'receivable': round(receivable, 2),
+            'received': round(received, 2)
+        })
     
     return jsonify({
         'year': year,
