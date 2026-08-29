@@ -1,72 +1,412 @@
 {% extends "base.html" %}
 
-{% block title %}财务对账总览{% endblock %}
+{% block title %}📊 财务对账总览{% endblock %}
 
 {% block extra_head %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+    /* ===== 汇总卡片 ===== */
+    .stats-grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin-bottom: 20px;
+    }
+    @media (max-width: 768px) {
+        .stats-grid-4 { grid-template-columns: repeat(2, 1fr); }
+    }
+    .stat-card-clickable {
+        cursor: pointer;
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .stat-card-clickable:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+    }
+
+    /* ===== 年度选择器 ===== */
+    .filter-bar {
+        background: white;
+        border-radius: var(--radius-md);
+        padding: 12px 20px;
+        margin-bottom: 20px;
+        border: 1px solid var(--border-light);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+    }
+    .filter-bar select {
+        padding: 6px 10px;
+        border: 1px solid var(--border-medium);
+        border-radius: var(--radius-sm);
+        font-size: var(--text-sm);
+    }
+
+    /* ===== 逾期分布柱状图容器 ===== */
+    .distribution-container {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 12px;
+    }
+    .distribution-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 4px 0;
+    }
+    .distribution-row .room-name {
+        width: 60px;
+        font-weight: 600;
+        font-size: 14px;
+        color: var(--text-primary);
+        flex-shrink: 0;
+        text-align: right;
+    }
+    .distribution-row .bar-wrapper {
+        flex: 1;
+        height: 24px;
+        background: var(--divider);
+        border-radius: 4px;
+        overflow: hidden;
+        position: relative;
+    }
+    .distribution-row .bar-fill {
+        height: 100%;
+        border-radius: 4px;
+        transition: width 0.6s ease;
+        background: #4F46E5;
+    }
+    .distribution-row .bar-fill.overdue {
+        background: #EF4444;
+    }
+    .distribution-row .bar-fill.partial {
+        background: #F59E0B;
+    }
+    .distribution-row .amount {
+        width: 80px;
+        font-weight: 600;
+        font-size: 14px;
+        color: var(--text-primary);
+        text-align: right;
+        flex-shrink: 0;
+    }
+    .distribution-row .percent {
+        width: 50px;
+        font-size: 12px;
+        color: var(--text-tertiary);
+        text-align: right;
+        flex-shrink: 0;
+    }
+
+    /* ===== 月度概览卡片 ===== */
+    .monthly-grid {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 10px;
+        margin: 12px 0;
+    }
+    @media (max-width: 768px) {
+        .monthly-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    .month-card {
+        padding: 12px 8px;
+        border-radius: var(--radius-sm);
+        text-align: center;
+        border: 1px solid var(--border-light);
+        background: white;
+        transition: all 0.2s;
+    }
+    .month-card .month-label {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-secondary);
+    }
+    .month-card .month-status {
+        font-size: 20px;
+        margin: 4px 0;
+    }
+    .month-card .month-amount {
+        font-size: 12px;
+        color: var(--text-primary);
+    }
+    .month-card.settled {
+        border-color: #86efac;
+        background: #f0fdf4;
+    }
+    .month-card.overdue {
+        border-color: #fca5a5;
+        background: #fef2f2;
+    }
+    .month-card.partial {
+        border-color: #fcd34d;
+        background: #fffbeb;
+    }
+    .month-card.no-data {
+        border-color: #e5e7eb;
+        background: #f9fafb;
+        opacity: 0.5;
+    }
+    .month-card .month-detail {
+        font-size: 10px;
+        color: var(--text-tertiary);
+        margin-top: 2px;
+    }
+
+    /* ===== Tab 切换 ===== */
+    .tab-bar {
+        display: flex;
+        gap: 4px;
+        margin-bottom: 16px;
+        border-bottom: 2px solid var(--border-light);
+        padding-bottom: 0;
+    }
+    .tab-btn {
+        padding: 8px 20px;
+        border: none;
+        background: transparent;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        cursor: pointer;
+        border-bottom: 3px solid transparent;
+        transition: all 0.2s;
+        margin-bottom: -2px;
+    }
+    .tab-btn:hover {
+        color: var(--text-primary);
+        background: var(--color-gray-50);
+    }
+    .tab-btn.active {
+        color: var(--color-primary);
+        border-bottom-color: var(--color-primary);
+    }
+    .tab-content {
+        display: none;
+    }
+    .tab-content.active {
+        display: block;
+    }
+
+    /* ===== 表格 ===== */
+    .data-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--text-sm);
+    }
+    .data-table th {
+        background: var(--color-gray-50);
+        padding: 8px 12px;
+        text-align: left;
+        font-weight: 600;
+        color: var(--text-secondary);
+        border-bottom: 2px solid var(--border-light);
+    }
+    .data-table td {
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--border-light);
+    }
+    .data-table tr:hover {
+        background: var(--color-gray-50);
+    }
+    .data-table .text-danger { color: #dc2626; font-weight: 600; }
+    .data-table .text-success { color: #16a34a; font-weight: 600; }
+
+    .badge {
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 500;
+        display: inline-block;
+    }
+    .badge-danger { background: #fee2e2; color: #991b1b; }
+    .badge-success { background: #dcfce7; color: #166534; }
+    .badge-warning { background: #fef3c7; color: #92400e; }
+    .badge-info { background: #dbeafe; color: #1e40af; }
+    .badge-gray { background: #f3f4f6; color: #6b7280; }
+
+    .btn-sm {
+        padding: 2px 10px;
+        font-size: 12px;
+        border-radius: 4px;
+        border: none;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-block;
+    }
+    .btn-primary { background: #4F46E5; color: white; }
+    .btn-primary:hover { background: #4338CA; }
+    .btn-secondary { background: #e5e7eb; color: #374151; }
+    .btn-secondary:hover { background: #d1d5db; }
+
+    /* ===== 空状态 ===== */
+    .empty-state {
+        text-align: center;
+        padding: 40px 0;
+        color: var(--text-tertiary);
+    }
+    .empty-state .icon { font-size: 48px; margin-bottom: 12px; }
+
+    /* ===== 年份切换 ===== */
+    .year-nav {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    .year-nav button {
+        padding: 4px 12px;
+        border: 1px solid var(--border-light);
+        border-radius: 4px;
+        background: white;
+        cursor: pointer;
+        font-size: 14px;
+    }
+    .year-nav button:hover {
+        background: var(--color-gray-50);
+    }
+    .year-nav .year-label {
+        font-weight: 600;
+        font-size: 16px;
+        min-width: 60px;
+        text-align: center;
+    }
+</style>
 {% endblock %}
 
 {% block content %}
 <div class="page-header">
-    <h1>📊 财务对账总览</h1>
-    <p class="subtitle">应收 vs 实收 缺口分析</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div>
+            <h1>📊 财务对账总览</h1>
+            <p class="subtitle">财务视角 · 逾期监控</p>
+        </div>
+        <a href="{{ url_for('main.index') }}" class="btn btn-secondary">🏠 返回首页</a>
+    </div>
 </div>
 
+<!-- ===== 年份选择 ===== -->
 <div class="filter-bar">
-    <form id="filterForm" style="display:contents;">
-        <div class="form-group">
-            <label>年份</label>
-            <select name="year" id="yearSelect">
-                {% for y in range(2024, 2027) %}
-                <option value="{{ y }}" {% if y == now.year %}selected{% endif %}>{{ y }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="form-group">
-            <label>月份（留空为全年）</label>
-            <select name="month" id="monthSelect">
-                <option value="">全年</option>
-                {% for m in range(1, 13) %}
-                <option value="{{ m }}" {% if m == now.month %}selected{% endif %}>{{ m }}月</option>
-                {% endfor %}
-            </select>
-        </div>
-        <button type="submit" class="btn btn-primary">🔍 查询</button>
-        <a href="{{ url_for('financial.index') }}" class="btn btn-secondary">↺ 重置</a>
+    <form id="filterForm" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;">
+        <label style="font-weight:500;color:var(--text-secondary);">📅 年份</label>
+        <select name="year" id="yearSelect">
+            {% for y in range(2024, 2027) %}
+            <option value="{{ y }}" {% if y == now.year %}selected{% endif %}>{{ y }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary" style="padding:4px 16px;">🔍 查询</button>
+        <a href="{{ url_for('financial.index') }}" class="btn btn-secondary" style="padding:4px 16px;">↺ 重置</a>
+        <span style="font-size:12px;color:var(--text-tertiary);margin-left:8px;">💡 年度视角 · 汇总全年数据</span>
     </form>
 </div>
 
-<!-- 汇总卡片（5个） -->
-<div class="stats-grid stats-grid-5" id="summaryCards">
+<!-- ============================================================ -->
+<!-- 第1层：核心指标（4张卡片）                                     -->
+<!-- ============================================================ -->
+<div class="stats-grid-4" id="summaryCards">
     <div class="stat-card card-primary">
-        <div class="card-title">📊 应收</div>
+        <div class="card-title">📊 全年应收</div>
         <div class="card-value" id="totalReceivable">--</div>
-        <div class="card-desc">当月账单总额</div>
+        <div class="card-desc">年度账单总额</div>
     </div>
     <div class="stat-card card-success">
-        <div class="card-title">💰 实收</div>
+        <div class="card-title">💰 全年实收</div>
         <div class="card-value" id="totalReceived">--</div>
         <div class="card-desc">已到账金额</div>
     </div>
     <div class="stat-card card-warning">
-        <div class="card-title">📋 待收</div>
+        <div class="card-title">📋 全年待收</div>
         <div class="card-value" id="totalGap">--</div>
         <div class="card-desc">应收 - 实收</div>
     </div>
-    <div class="stat-card card-danger" onclick="location.href='{{ url_for('financial.overdue') }}'" 
-         style="cursor:pointer;">
+    <div class="stat-card card-danger stat-card-clickable" id="overdueCard" onclick="document.getElementById('overdueTab').click();">
         <div class="card-title">🔔 逾期总额</div>
         <div class="card-value" id="overdueTotal">--</div>
         <div class="card-desc" id="overdueCountDesc">逾期 0 笔</div>
     </div>
-    <div class="stat-card card-info">
-        <div class="card-title">📈 实收率</div>
-        <div class="card-value" id="collectionRate">--</div>
-        <div class="card-desc">实收 / 应收</div>
+</div>
+
+<!-- ============================================================ -->
+<!-- 第2层：逾期分布（柱状图，全部房间）                          -->
+<!-- ============================================================ -->
+<div class="card">
+    <h3>📊 逾期分布（按房间）</h3>
+    <p style="font-size:13px;color:var(--text-tertiary);margin-bottom:8px;">各房间逾期金额排行，红色为逾期，橙色为部分逾期</p>
+    <div id="distributionContainer" class="distribution-container">
+        <div style="text-align:center;padding:20px;color:var(--text-tertiary);">加载中...</div>
     </div>
 </div>
 
-<!-- 趋势图 -->
+<!-- ============================================================ -->
+<!-- 第3层：明细（Tab切换）                                        -->
+<!-- ============================================================ -->
+<div class="card">
+    <div class="tab-bar">
+        <button class="tab-btn active" id="overdueTab" onclick="switchTab('overdue')">🔴 逾期账单明细</button>
+        <button class="tab-btn" id="gapTab" onclick="switchTab('gap')">📋 各房间缺口明细</button>
+    </div>
+
+    <!-- Tab1: 逾期账单明细 -->
+    <div class="tab-content active" id="tabOverdue">
+        <div style="overflow-x:auto;">
+            <table class="data-table" id="overdueTable">
+                <thead>
+                    <tr>
+                        <th>房间</th>
+                        <th>账单月份</th>
+                        <th>应收</th>
+                        <th>已收</th>
+                        <th>余额</th>
+                        <th>逾期天数</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="overdueTableBody">
+                    <tr><td colspan="7" style="text-align:center;color:#999;">加载中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Tab2: 各房间缺口明细 -->
+    <div class="tab-content" id="tabGap">
+        <div style="overflow-x:auto;">
+            <table class="data-table" id="roomTable">
+                <thead>
+                    <tr>
+                        <th>房间</th>
+                        <th>应收</th>
+                        <th>实收</th>
+                        <th>缺口</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="roomTableBody">
+                    <tr><td colspan="6" style="text-align:center;color:#999;">加载中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- 第4层：月度财务概览 + 月度趋势（分析工具，放最下面）         -->
+<!-- ============================================================ -->
+<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+        <h3 style="margin:0;">📊 月度财务概览</h3>
+        <div class="year-nav">
+            <button onclick="changeMonthYear(-1)">◀</button>
+            <span class="year-label" id="monthlyYear">{{ now.year }}</span>
+            <button onclick="changeMonthYear(1)">▶</button>
+        </div>
+    </div>
+    <div id="monthlyGrid" class="monthly-grid">
+        <div style="text-align:center;padding:20px;color:var(--text-tertiary);grid-column:1/-1;">加载中...</div>
+    </div>
+</div>
+
 <div class="card">
     <h3>📈 月度趋势</h3>
     <div style="position:relative; height:300px;">
@@ -74,85 +414,119 @@
     </div>
 </div>
 
-<!-- 房间缺口明细 -->
-<div class="card">
-    <h3>📋 各房间缺口明细</h3>
-    <div style="overflow-x:auto;">
-        <table class="data-table" id="roomTable">
-            <thead>
-                <tr>
-                    <th>房间</th>
-                    <th>应收</th>
-                    <th>实收</th>
-                    <th>缺口</th>
-                    <th>状态</th>
-                    <th>操作</th>
-                </tr>
-            </thead>
-            <tbody id="roomTableBody">
-                <tr><td colspan="6" style="text-align:center;color:#999;">加载中...</td></tr>
-            </tbody>
-        </table>
-    </div>
-</div>
-
-<!-- 逾期账单明细 -->
-<div class="card">
-    <h3>🔴 逾期未收账单</h3>
-    <div style="overflow-x:auto;">
-        <table class="data-table" id="overdueTable">
-            <thead>
-                <tr>
-                    <th>房间</th>
-                    <th>月份</th>
-                    <th>合计</th>
-                    <th>已收</th>
-                    <th>缺口</th>
-                    <th>逾期天数</th>
-                    <th>操作</th>
-                </tr>
-            </thead>
-            <tbody id="overdueTableBody">
-                <tr><td colspan="7" style="text-align:center;color:#999;">加载中...</td></tr>
-            </tbody>
-        </table>
-    </div>
-</div>
-
+<!-- ============================================================ -->
+<!-- JavaScript                                                   -->
+<!-- ============================================================ -->
 <script>
 let trendChart = null;
+let currentYear = {{ now.year }};
 
+// ===== Tab切换 =====
+function switchTab(tab) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    if (tab === 'overdue') {
+        document.getElementById('overdueTab').classList.add('active');
+        document.getElementById('tabOverdue').classList.add('active');
+    } else {
+        document.getElementById('gapTab').classList.add('active');
+        document.getElementById('tabGap').classList.add('active');
+    }
+}
+
+// ===== 年度切换（月度概览） =====
+function changeMonthYear(delta) {
+    currentYear += delta;
+    document.getElementById('monthlyYear').textContent = currentYear;
+    document.getElementById('yearSelect').value = currentYear;
+    loadMonthlyStatus(currentYear);
+    loadData();
+}
+
+// ================================================================
+// 1. 加载月度概览
+// ================================================================
+function loadMonthlyStatus(year) {
+    const grid = document.getElementById('monthlyGrid');
+    grid.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-tertiary);grid-column:1/-1;">加载中...</div>';
+
+    fetch('/financial/api/monthly_status?year=' + year)
+        .then(r => r.json())
+        .then(data => {
+            const monthNames = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+            let html = '';
+            for (let i = 1; i <= 12; i++) {
+                const key = year + '-' + String(i).padStart(2, '0');
+                const item = data[key];
+                if (!item || item.receivable === 0) {
+                    html += `<div class="month-card no-data"><div class="month-label">${monthNames[i-1]}</div><div class="month-status">—</div><div class="month-amount">无账单</div></div>`;
+                    continue;
+                }
+                const statusMap = {
+                    'settled': { icon: '✅', cls: 'settled', label: '已结清' },
+                    'partial': { icon: '🟡', cls: 'partial', label: '部分' },
+                    'overdue': { icon: '❌', cls: 'overdue', label: '逾期' }
+                };
+                const st = statusMap[item.status] || statusMap['overdue'];
+                const receivable = item.receivable || 0;
+                const received = item.received || 0;
+                const gap = receivable - received;
+                html += `
+                    <div class="month-card ${st.cls}">
+                        <div class="month-label">${monthNames[i-1]}</div>
+                        <div class="month-status">${st.icon}</div>
+                        <div class="month-amount">应收 ¥${receivable.toFixed(0)}</div>
+                        <div class="month-amount" style="color:#16a34a;">实收 ¥${received.toFixed(0)}</div>
+                        <div class="month-detail">${gap > 0 ? '缺口 ¥' + gap.toFixed(0) : st.label}</div>
+                    </div>
+                `;
+            }
+            grid.innerHTML = html;
+        })
+        .catch(err => {
+            grid.innerHTML = '<div style="text-align:center;padding:20px;color:red;grid-column:1/-1;">加载失败：' + err.message + '</div>';
+        });
+}
+
+// ================================================================
+// 2. 加载主数据（汇总 + 明细 + 趋势）
+// ================================================================
 document.getElementById('filterForm').addEventListener('submit', function(e) {
     e.preventDefault();
+    const year = parseInt(document.getElementById('yearSelect').value);
+    currentYear = year;
+    document.getElementById('monthlyYear').textContent = year;
     loadData();
+    loadMonthlyStatus(year);
 });
 
 function loadData() {
     const year = document.getElementById('yearSelect').value;
-    const month = document.getElementById('monthSelect').value;
-    const url = `/financial/api/overview?year=${year}${month ? '&month=' + month : ''}`;
-    
+    const url = `/financial/api/overview?year=${year}`;
+
     fetch(url)
         .then(r => r.json())
         .then(data => {
-            // 更新汇总卡片
+            // ===== 汇总卡片 =====
             document.getElementById('totalReceivable').textContent = '¥' + data.total_receivable.toFixed(2);
             document.getElementById('totalReceived').textContent = '¥' + data.total_received.toFixed(2);
             document.getElementById('totalGap').textContent = '¥' + data.gap.toFixed(2);
             document.getElementById('overdueTotal').textContent = '¥' + (data.overdue_total || 0).toFixed(2);
             document.getElementById('overdueCountDesc').textContent = '逾期 ' + data.overdue_count + ' 笔';
-            
-            // 实收率
-            const rate = data.total_receivable > 0 
-                ? (data.total_received / data.total_receivable * 100).toFixed(1) 
-                : 0;
-            document.getElementById('collectionRate').textContent = rate + '%';
-            
-            // 更新房间表格
-            const tbody = document.getElementById('roomTableBody');
-            if (data.room_details.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#999;">暂无数据</td></tr>';
+
+            // 逾期卡片颜色
+            const overdueCard = document.getElementById('overdueCard');
+            if (data.overdue_total > 0) {
+                overdueCard.style.background = '#fef2f2';
+                overdueCard.style.borderLeft = '4px solid #dc2626';
             } else {
+                overdueCard.style.background = '#ecfdf5';
+                overdueCard.style.borderLeft = '4px solid #22c55e';
+            }
+
+            // ===== 房间缺口明细 =====
+            const tbody = document.getElementById('roomTableBody');
+            if (data.room_details && data.room_details.length > 0) {
                 tbody.innerHTML = data.room_details.map(r => `
                     <tr>
                         <td><strong>${r.room_name}</strong></td>
@@ -160,29 +534,118 @@ function loadData() {
                         <td>¥${r.total_received.toFixed(2)}</td>
                         <td class="${r.gap > 0 ? 'text-danger' : 'text-success'}">¥${r.gap.toFixed(2)}</td>
                         <td>${r.gap > 0 ? '<span class="badge badge-danger">有缺口</span>' : '<span class="badge badge-success">已结清</span>'}</td>
-                        <td><a href="#" class="btn btn-sm btn-primary" onclick="loadBreakdown(${r.room_id})">查看明细</a></td>
+                        <td><a href="{{ url_for('billing.room_bills', room_id=0) }}?room_id=${r.room_id}" class="btn-sm btn-primary">查看</a></td>
                     </tr>
                 `).join('');
+            } else {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#999;">暂无数据</td></tr>';
             }
-            
-            // 更新趋势图
-            updateTrendChart(data.trend);
-            
-            // 加载逾期明细
+
+            // ===== 逾期账单明细 =====
             loadOverdue();
+
+            // ===== 逾期分布（柱状图） =====
+            loadDistribution();
+
+            // ===== 趋势图 =====
+            updateTrendChart(data.trend);
         })
-        .catch(err => console.error(err));
+        .catch(err => console.error('加载失败:', err));
 }
 
+// ================================================================
+// 3. 加载逾期账单明细
+// ================================================================
+function loadOverdue() {
+    fetch('/financial/api/breakdown')
+        .then(r => r.json())
+        .then(data => {
+            const tbody = document.getElementById('overdueTableBody');
+            if (data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#999;">🎉 没有逾期账单</td></tr>';
+                return;
+            }
+            // 按逾期天数从高到低排序
+            data.sort((a, b) => b.days_overdue - a.days_overdue);
+            tbody.innerHTML = data.map(b => `
+                <tr>
+                    <td><strong>${b.room_name}</strong></td>
+                    <td>${b.bill_month}</td>
+                    <td>¥${b.total_amount.toFixed(2)}</td>
+                    <td>¥${b.paid.toFixed(2)}</td>
+                    <td class="text-danger">¥${b.gap.toFixed(2)}</td>
+                    <td><span class="badge badge-danger">${b.days_overdue} 天</span></td>
+                    <td><a href="{{ url_for('billing.room_bills', room_id=0) }}?room_id=${b.room_id}" class="btn-sm btn-primary">查看</a></td>
+                </tr>
+            `).join('');
+        })
+        .catch(err => console.error('加载逾期明细失败:', err));
+}
+
+// ================================================================
+// 4. 加载逾期分布（柱状图）
+// ================================================================
+function loadDistribution() {
+    const container = document.getElementById('distributionContainer');
+    container.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-tertiary);">加载中...</div>';
+
+    fetch('/financial/api/breakdown')
+        .then(r => r.json())
+        .then(data => {
+            if (data.length === 0) {
+                container.innerHTML = '<div class="empty-state"><div class="icon">🎉</div><p>没有逾期账单</p></div>';
+                return;
+            }
+
+            // 按房间汇总
+            const roomMap = {};
+            data.forEach(b => {
+                if (!roomMap[b.room_name]) roomMap[b.room_name] = 0;
+                roomMap[b.room_name] += b.gap;
+            });
+
+            // 转为数组并排序（从高到低）
+            const sorted = Object.entries(roomMap)
+                .map(([name, amount]) => ({ name, amount }))
+                .sort((a, b) => b.amount - a.amount);
+
+            const maxAmount = sorted[0]?.amount || 1;
+
+            let html = '';
+            sorted.forEach(item => {
+                const pct = (item.amount / maxAmount * 100).toFixed(1);
+                const color = pct > 50 ? '#EF4444' : pct > 20 ? '#F59E0B' : '#4F46E5';
+                html += `
+                    <div class="distribution-row">
+                        <span class="room-name">${item.name}</span>
+                        <div class="bar-wrapper">
+                            <div class="bar-fill" style="width:${pct}%;background:${color};"></div>
+                        </div>
+                        <span class="amount">¥${item.amount.toFixed(2)}</span>
+                        <span class="percent">${pct}%</span>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = html;
+        })
+        .catch(err => {
+            container.innerHTML = '<div style="color:red;text-align:center;padding:20px;">加载失败：' + err.message + '</div>';
+        });
+}
+
+// ================================================================
+// 5. 月度趋势图
+// ================================================================
 function updateTrendChart(trend) {
     const ctx = document.getElementById('trendChart').getContext('2d');
-    if (trendChart) {
-        trendChart.destroy();
-    }
-    if (trend.length === 0) {
+    if (trendChart) { trendChart.destroy(); }
+
+    if (!trend || trend.length === 0) {
         document.getElementById('trendChart').parentElement.innerHTML = '<div style="text-align:center;padding:40px 0;color:#999;">暂无趋势数据</div>';
         return;
     }
+
     trendChart = new Chart(ctx, {
         type: 'line',
         data: {
@@ -193,14 +656,16 @@ function updateTrendChart(trend) {
                     data: trend.map(t => t.receivable),
                     borderColor: 'rgb(52, 152, 219)',
                     backgroundColor: 'rgba(52, 152, 219, 0.1)',
-                    fill: true
+                    fill: true,
+                    tension: 0.3
                 },
                 {
                     label: '实收',
                     data: trend.map(t => t.received),
-                    borderColor: 'rgb(46, 204, 113)',
-                    backgroundColor: 'rgba(46, 204, 113, 0.1)',
-                    fill: true
+                    borderColor: 'rgb(34, 197, 94)',
+                    backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                    fill: true,
+                    tension: 0.3
                 }
             ]
         },
@@ -217,36 +682,12 @@ function updateTrendChart(trend) {
     });
 }
 
-function loadOverdue() {
-    const url = '/financial/api/breakdown';
-    fetch(url)
-        .then(r => r.json())
-        .then(data => {
-            const tbody = document.getElementById('overdueTableBody');
-            if (data.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#999;">🎉 没有逾期账单</td></tr>';
-                return;
-            }
-            tbody.innerHTML = data.map(b => `
-                <tr>
-                    <td><strong>${b.room_name}</strong></td>
-                    <td>${b.bill_month}</td>
-                    <td>¥${b.total_amount.toFixed(2)}</td>
-                    <td>¥${b.paid.toFixed(2)}</td>
-                    <td class="text-danger">¥${b.gap.toFixed(2)}</td>
-                    <td>${b.days_overdue > 0 ? b.days_overdue + ' 天' : '-'}</td>
-                    <td><a href="#" class="btn btn-sm btn-primary" onclick="alert('待实现：标记已收')">标记已收</a></td>
-                </tr>
-            `).join('');
-        })
-        .catch(err => console.error(err));
-}
-
-function loadBreakdown(roomId) {
-    alert(`查看房间 ${roomId} 的详细缺口（待实现跳转）`);
-}
-
-// 初始加载
-document.addEventListener('DOMContentLoaded', loadData);
+// ================================================================
+// 6. 初始化
+// ================================================================
+document.addEventListener('DOMContentLoaded', function() {
+    loadMonthlyStatus(currentYear);
+    loadData();
+});
 </script>
 {% endblock %}

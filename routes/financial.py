@@ -18,40 +18,36 @@ def index():
 # ========== API：年度/月度总览（修复 end_date bug + 增加 overdue_total） ==========
 @bp.route('/api/overview')
 def api_overview():
-    """获取财务对账总览数据（时间视角）"""
     year = request.args.get('year', type=int, default=datetime.now().year)
-    month = request.args.get('month', type=int)  # 可选，按月过滤
-    
-    # 构建查询条件
-    bill_query = RentBill.query
-    payment_query = PaymentRecord.query
+    month = request.args.get('month', type=int)  # 可选，不传则统计全年
     
     if month:
-        # ===== 修复：正确计算月末 =====
+        # 按月查询
         _, last_day = calendar.monthrange(year, month)
         start_date = datetime(year, month, 1).date()
         end_date = datetime(year, month, last_day).date()
-        
-        bill_query = bill_query.filter(
+        bill_query = RentBill.query.filter(
             RentBill.period_start >= start_date,
             RentBill.period_end <= end_date
         )
-        payment_query = payment_query.filter(
+        payment_query = PaymentRecord.query.filter(
             PaymentRecord.payment_date >= start_date,
             PaymentRecord.payment_date <= end_date
         )
     else:
-        # 按年查询
+        # ===== 全年查询 =====
         start_date = datetime(year, 1, 1).date()
         end_date = datetime(year, 12, 31).date()
-        bill_query = bill_query.filter(
+        bill_query = RentBill.query.filter(
             RentBill.period_start >= start_date,
             RentBill.period_end <= end_date
         )
-        payment_query = payment_query.filter(
+        payment_query = PaymentRecord.query.filter(
             PaymentRecord.payment_date >= start_date,
             PaymentRecord.payment_date <= end_date
         )
+    
+    # ... 后续统计逻辑不变 ...
     
     # 统计应收
     total_rent = bill_query.with_entities(func.sum(RentBill.rent_amount)).scalar() or 0
