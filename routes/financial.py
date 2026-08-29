@@ -226,15 +226,21 @@ def api_overdue_detail():
 # 替换 api_monthly_status 函数
 @bp.route('/api/monthly_status')
 def api_monthly_status():
-    """获取全年各月财务状态（按账单归属月份统计）"""
+    """获取全年各月财务状态（按 period_start 月份统计，与首页口径一致）"""
     year = request.args.get('year', type=int, default=datetime.now().year)
     
     result = {}
     for month in range(1, 13):
-        month_key = f"{year}-{month:02d}"
+        start_date = datetime(year, month, 1).date()
+        if month == 12:
+            end_date = datetime(year + 1, 1, 1).date() - timedelta(days=1)
+        else:
+            end_date = datetime(year, month + 1, 1).date() - timedelta(days=1)
         
+        # ===== 按 period_start 所在月份统计 =====
         bills = RentBill.query.filter(
-            RentBill.bill_month == month_key
+            RentBill.period_start >= start_date,
+            RentBill.period_start <= end_date
         ).all()
         
         receivable = sum(b.total_amount for b in bills)
@@ -252,6 +258,7 @@ def api_monthly_status():
         else:
             status = 'overdue'
         
+        month_key = f"{year}-{month:02d}"
         result[month_key] = {
             'status': status,
             'receivable': round(receivable, 2),
@@ -260,7 +267,6 @@ def api_monthly_status():
         }
     
     return jsonify(result)
-
 
 # ========== 页面：财务管理概览 ==========
 @bp.route('/overview')
