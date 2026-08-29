@@ -284,7 +284,7 @@
     <form id="filterForm" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;">
         <label style="font-weight:500;color:var(--text-secondary);">📅 年份</label>
         <select name="year" id="yearSelect">
-            {% for y in range(2024, 2027) %}
+            {% for y in range(2020, 2027) %}
             <option value="{{ y }}" {% if y == now.year %}selected{% endif %}>{{ y }}</option>
             {% endfor %}
         </select>
