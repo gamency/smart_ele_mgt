@@ -78,12 +78,6 @@
         transition: width 0.6s ease;
         background: #4F46E5;
     }
-    .distribution-row .bar-fill.overdue {
-        background: #EF4444;
-    }
-    .distribution-row .bar-fill.partial {
-        background: #F59E0B;
-    }
     .distribution-row .amount {
         width: 80px;
         font-weight: 600;
@@ -319,10 +313,16 @@
         <div class="card-value" id="totalGap">--</div>
         <div class="card-desc">应收 - 实收</div>
     </div>
-    <div class="stat-card card-danger stat-card-clickable" id="overdueCard" onclick="document.getElementById('overdueTab').click();">
-        <div class="card-title">🔔 逾期总额</div>
-        <div class="card-value" id="overdueTotal">--</div>
-        <div class="card-desc" id="overdueCountDesc">逾期 0 笔</div>
+    <div class="stat-card card-danger stat-card-clickable" id="overdueCard" onclick="document.getElementById('overdueTab').click();" style="cursor:pointer;">
+        <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="card-title" style="color:#7f1d1d;">🔔 逾期总额</span>
+            <span style="font-size:10px;background:rgba(255,255,255,0.2);padding:2px 10px;border-radius:10px;color:#7f1d1d;" id="overdueRange">加载中...</span>
+        </div>
+        <div class="card-value" id="overdueTotal" style="color:#dc2626;">--</div>
+        <div class="card-desc" id="overdueCountDesc" style="color:#7f1d1d;">逾期 0 笔</div>
+        <div style="font-size:10px;color:rgba(127,29,29,0.6);margin-top:6px;border-top:1px solid rgba(127,29,29,0.15);padding-top:6px;">
+            💡 历史累计逾期（所有年份，截止今日）
+        </div>
     </div>
 </div>
 
@@ -331,7 +331,7 @@
 <!-- ============================================================ -->
 <div class="card">
     <h3>📊 逾期分布（按房间）</h3>
-    <p style="font-size:13px;color:var(--text-tertiary);margin-bottom:8px;">各房间逾期金额排行，红色为逾期，橙色为部分逾期</p>
+    <p style="font-size:13px;color:var(--text-tertiary);margin-bottom:8px;">各房间逾期金额排行</p>
     <div id="distributionContainer" class="distribution-container">
         <div style="text-align:center;padding:20px;color:var(--text-tertiary);">加载中...</div>
     </div>
@@ -523,6 +523,26 @@ function loadData() {
                 overdueCard.style.background = '#ecfdf5';
                 overdueCard.style.borderLeft = '4px solid #22c55e';
             }
+
+            // ===== 更新逾期时间范围（动态计算最早逾期） =====
+            fetch('/financial/api/breakdown')
+                .then(r => r.json())
+                .then(items => {
+                    if (items && items.length > 0) {
+                        // 按账单月份排序，取最早的
+                        const sorted = [...items].sort((a, b) => 
+                            a.bill_month.localeCompare(b.bill_month)
+                        );
+                        const earliest = sorted[0];
+                        document.getElementById('overdueRange').textContent = 
+                            earliest.bill_month + ' 至今';
+                    } else {
+                        document.getElementById('overdueRange').textContent = '无逾期';
+                    }
+                })
+                .catch(() => {
+                    document.getElementById('overdueRange').textContent = '—';
+                });
 
             // ===== 房间缺口明细 =====
             const tbody = document.getElementById('roomTableBody');

@@ -223,39 +223,40 @@ def api_overdue_detail():
 
 
 # ========== API：月度财务状态（新增，日历视图） ==========
+# 替换 api_monthly_status 函数
 @bp.route('/api/monthly_status')
 def api_monthly_status():
-    """获取全年各月财务状态（日历视图）"""
+    """获取全年各月财务状态（按账单归属月份统计）"""
     year = request.args.get('year', type=int, default=datetime.now().year)
     
     result = {}
     for month in range(1, 13):
-        _, last_day = calendar.monthrange(year, month)
-        start_date = datetime(year, month, 1).date()
-        end_date = datetime(year, month, last_day).date()
+        month_key = f"{year}-{month:02d}"
         
         bills = RentBill.query.filter(
-            RentBill.period_start >= start_date,
-            RentBill.period_end <= end_date
+            RentBill.bill_month == month_key
         ).all()
         
         receivable = sum(b.total_amount for b in bills)
         received = 0
         for b in bills:
-            # ===== 修复：使用 PaymentRecord.query =====
             payments = PaymentRecord.query.filter_by(bill_id=b.id).all()
             received += sum(p.amount for p in payments)
         
-        # 判断是否结清（应收 > 0 且 已收 >= 应收）
+        gap = receivable - received
+        
         if receivable > 0 and received >= receivable - 0.01:
             status = 'settled'
+        elif receivable > 0 and received > 0:
+            status = 'partial'
         else:
             status = 'overdue'
         
-        result[f"{year}-{month:02d}"] = {
+        result[month_key] = {
             'status': status,
             'receivable': round(receivable, 2),
-            'received': round(received, 2)
+            'received': round(received, 2),
+            'gap': round(gap, 2)
         }
     
     return jsonify(result)
