@@ -74,30 +74,43 @@ def index():
         start_date = today.replace(day=1)
         end_date = today
     
-    # ===== 2. 统计卡片（基于选定时间范围） =====
+    # ===== 2. 统计卡片（按账单归属统计） =====
     bills = RentBill.query.filter(
         RentBill.period_start >= start_date,
         RentBill.period_start <= end_date
     ).all()
     total_receivable = sum(b.total_amount for b in bills)
     bills_count = len(bills)
-    
-    payments = PaymentRecord.query.filter(
-        PaymentRecord.payment_date >= start_date,
-        PaymentRecord.payment_date <= end_date
-    ).all()
-    total_received = sum(p.amount for p in payments)
-    
+
+    # ===== 已收：统计当月账单对应的已收金额 =====
+    total_received = 0
+    for b in bills:
+        # 通过查询获取付款记录（不使用 payment_records 属性）
+        payments = PaymentRecord.query.filter_by(bill_id=b.id).all()
+        total_received += sum(p.amount for p in payments)
+    total_received = round(total_received, 2)
+
     from routes.billing import get_external_bills
     external = get_external_bills(start_date, end_date)
     total_expense = external['total']
-    
-    overdue_bills = RentBill.query.filter(
+
+    # ===== 逾期：历史逾期总额（截止今天未结清账单） =====
+    today = datetime.now().date()
+    overdue_bills_list = RentBill.query.filter(
         RentBill.status.in_(['pending', 'partial']),
         RentBill.period_end < today
-    ).count()
+    ).all()
+    overdue_count = len(overdue_bills_list)
+    overdue_total = 0
+    for b in overdue_bills_list:
+        payments = PaymentRecord.query.filter_by(bill_id=b.id).all()
+        paid = sum(p.amount for p in payments)
+        overdue_total += (b.total_amount - paid)
+    overdue_total = round(overdue_total, 2)
     
-    # 用电
+    net_income = total_received - total_expense
+    
+    # ===== 3. 水电统计（保持不变） =====
     total_electric_usage = 0
     electric_readings = MeterReading.query.filter(
         MeterReading.resource_type == 'electric',
@@ -115,7 +128,6 @@ def index():
             total_electric_usage += readings[-1].reading_value - readings[0].reading_value
     total_electric_usage = round(max(0, total_electric_usage), 2)
     
-    # 用水
     total_water_usage = 0
     water_readings = MeterReading.query.filter(
         MeterReading.resource_type.in_(['cold_water', 'hot_water']),
@@ -139,9 +151,8 @@ def index():
         (TenancyRecord.end_date.is_(None) | (TenancyRecord.end_date >= today))
     ).count()
     total_rooms = Room.query.filter_by(status='active').count()
-    net_income = total_received - total_expense
     
-    # ===== 3. 水费统计 =====
+    # ===== 水费统计（保持不变） =====
     from utils.config_utils import get_cold_water_price, get_hot_water_price
     from models import ExternalBill
     
@@ -228,7 +239,7 @@ def index():
             'total': round(cold_total + hot_total, 2)
         })
     
-    # ===== 4. 电费统计（保留原逻辑） =====
+    # ===== 电费统计（保持不变） =====
     start = start_date
     end = end_date
     
@@ -273,7 +284,6 @@ def index():
     landlord_total_cost = round(landlord_total_cost, 2)
     landlord_all_cost = round(public_total_cost + landlord_total_cost, 2)
     
-    # 修正：添加 total_all 和 public_ratio（即使模板中未使用，保持一致性）
     total_all = tenant_total_cross + landlord_all_total
     public_ratio = (public_total_cross / total_all * 100) if total_all > 0 else 0
     
@@ -419,7 +429,6 @@ def index():
         3: 'rgba(46, 204, 113, 0.8)',
         4: 'rgba(243, 156, 18, 0.8)',
         5: 'rgba(26, 188, 156, 0.8)',
-        6: 'rgba(255, 87, 34, 0.8)',
         999: 'rgba(160, 160, 160, 0.8)',
     }
     usage_distribution = []
@@ -437,7 +446,7 @@ def index():
             'color': floor_colors.get(r.floor, 'rgba(150, 150, 150, 0.7)')
         })
     
-    # ===== 5. 渲染模板 =====
+    # ===== 渲染模板 =====
     return render_template('index.html',
         # 时间选择
         period=period,
@@ -445,12 +454,13 @@ def index():
         end=end,
         start_date=start_date,
         end_date=end_date,
-        # 统计卡片
+        # 统计卡片（修改后）
         total_receivable=round(total_receivable, 2),
         total_received=round(total_received, 2),
         total_expense=round(total_expense, 2),
         net_income=round(net_income, 2),
-        overdue_bills=overdue_bills,
+        overdue_count=overdue_count,
+        overdue_total=overdue_total,
         bills_count=bills_count,
         total_electric_usage=total_electric_usage,
         total_water_usage=total_water_usage,
@@ -518,7 +528,6 @@ def index():
         public_alert=public_alert,
         now=datetime.now()
     )
-
 
 @bp.route('/floor_stats')
 def floor_stats():

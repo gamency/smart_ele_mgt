@@ -200,27 +200,29 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<!-- ===== 第一行统计卡片（4个） ===== -->
+<!-- ===== 第一行统计卡片（4个，更新为应收/已收/待收/逾期） ===== -->
 <div class="stats-grid stats-grid-4">
     <div class="stat-card card-primary">
-        <div class="card-header"><span class="card-title">📊 应收</span></div>
+        <div class="card-header"><span class="card-title">📊 本月应收</span></div>
         <div class="card-value">¥{{ "%.2f"|format(total_receivable) }}</div>
         <div class="card-desc">{{ bills_count }} 笔账单</div>
     </div>
     <div class="stat-card card-success">
-        <div class="card-header"><span class="card-title">💰 已收</span></div>
+        <div class="card-header"><span class="card-title">💰 本月已收</span></div>
         <div class="card-value">¥{{ "%.2f"|format(total_received) }}</div>
         <div class="card-desc">已到账金额</div>
     </div>
     <div class="stat-card card-warning">
-        <div class="card-header"><span class="card-title">📋 支出（外部账单）</span></div>
-        <div class="card-value">¥{{ "%.2f"|format(total_expense) }}</div>
-        <div class="card-desc">供电局 + 水业公司</div>
+        <div class="card-header"><span class="card-title">📋 本月待收</span></div>
+        <div class="card-value">¥{{ "%.2f"|format(total_receivable - total_received) }}</div>
+        <div class="card-desc">待收金额</div>
     </div>
-    <div class="stat-card {% if overdue_bills > 0 %}card-danger{% else %}card-success{% endif %}">
-        <div class="card-header"><span class="card-title">🔔 逾期</span></div>
-        <div class="card-value">{{ overdue_bills }}</div>
-        <div class="card-desc">{% if overdue_bills > 0 %}有 {{ overdue_bills }} 笔逾期{% else %}全部结清 ✅{% endif %}</div>
+    <div class="stat-card {% if overdue_total > 0 %}card-danger{% else %}card-success{% endif %}" 
+     onclick="location.href='{{ url_for('financial.index') }}'" 
+     style="cursor:pointer;">
+        <div class="card-header"><span class="card-title">🔔 历史逾期</span></div>
+        <div class="card-value">¥{{ "%.2f"|format(overdue_total) }}</div>
+        <div class="card-desc">{{ overdue_count }} 笔逾期</div>
     </div>
 </div>
 
@@ -249,14 +251,14 @@ document.addEventListener('DOMContentLoaded', function() {
 </div>
 
 <!-- ===== 异常提醒 ===== -->
-{% if overdue_bills > 0 or (total_receivable - total_received) > 100 %}
+{% if overdue_total > 0 or (total_receivable - total_received) > 100 %}
 <div class="alert alert-warning" style="margin-bottom:16px;">
     <strong>⚠️ 需要关注</strong>
-    {% if overdue_bills > 0 %}
-        · {{ overdue_bills }} 笔账单逾期未收
+    {% if overdue_total > 0 %}
+        · 历史逾期总额 ¥{{ "%.2f"|format(overdue_total) }}（{{ overdue_count }} 笔）
     {% endif %}
     {% if (total_receivable - total_received) > 100 %}
-        · 本月缺口 ¥{{ (total_receivable - total_received)|round(2) }}
+        · 本月待收 ¥{{ (total_receivable - total_received)|round(2) }}
     {% endif %}
     <a href="{{ url_for('financial.index') }}" style="margin-left:12px;">查看详情 →</a>
 </div>
@@ -574,14 +576,6 @@ document.addEventListener('DOMContentLoaded', function() {
 </div>
 {% endif %}
 
-<!-- ===== 楼层柱状图 ===== -->
-<!-- <div class="card">
-    <h3>🏢 今日楼层用电分布</h3>
-    <div style="position: relative; height: 250px;">
-        <canvas id="floorChart"></canvas>
-    </div>
-</div> -->
-
 <!-- ===== 用电分布图 ===== -->
 {% if usage_distribution %}
 <div class="card">
@@ -745,44 +739,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 y: { beginAtZero: true, title: { display: true, text: '用电量 (度)' } },
                 x: { grid: { display: false } }
             }
-        }
-    });
-})();
-
-// ===== 楼层柱状图 =====
-(function() {
-    const ctx = document.getElementById('floorChart');
-    if (!ctx) return;
-    const floorData = {{ floors_data | tojson }};
-    if (!floorData || floorData.length === 0) {
-        ctx.parentElement.innerHTML = '<div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);"><p>暂无楼层数据</p></div>';
-        return;
-    }
-    const hasData = floorData.some(f => f.total > 0);
-    if (!hasData) {
-        ctx.parentElement.innerHTML = '<div style="text-align: center; padding: 40px 0; color: var(--text-tertiary);"><p>暂无楼层用电数据</p></div>';
-        return;
-    }
-    ctx.style.width = '100%';
-    ctx.style.height = '100%';
-    const colors = ['rgba(156,39,176,0.7)','rgba(231,76,60,0.7)','rgba(52,152,219,0.7)','rgba(46,204,113,0.7)','rgba(243,156,18,0.7)','rgba(26,188,156,0.7)','rgba(160,160,160,0.7)'];
-    new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: floorData.map(f => f.floor === 0 ? '公共' : f.floor === 999 ? '顶楼设备间' : f.floor + '层'),
-            datasets: [{
-                label: '今日用电量 (度)',
-                data: floorData.map(f => f.total),
-                backgroundColor: colors.slice(0, floorData.length),
-                borderColor: colors.slice(0, floorData.length).map(c => c.replace('0.7', '1')),
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: { y: { beginAtZero: true } }
         }
     });
 })();
