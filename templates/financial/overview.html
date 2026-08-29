@@ -53,7 +53,8 @@
         <div class="card-value" id="totalGap">--</div>
         <div class="card-desc">应收 - 实收</div>
     </div>
-    <div class="stat-card card-danger">
+    <div class="stat-card card-danger" onclick="location.href='{{ url_for('financial.overdue') }}'" 
+         style="cursor:pointer;">
         <div class="card-title">🔔 逾期总额</div>
         <div class="card-value" id="overdueTotal">--</div>
         <div class="card-desc" id="overdueCountDesc">逾期 0 笔</div>

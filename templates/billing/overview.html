@@ -286,7 +286,7 @@ document.addEventListener('DOMContentLoaded', function() {
             <span style="font-size:14px;font-weight:400;opacity:0.7; color: #7f1d1d;">笔未收</span>
         </div>
         <div class="card-desc" style="color: #7f1d1d;">
-            <div style="display:flex;flex-direction:column;gap:2px;font-size:var(--text-sm);">
+            <div style="display:flex;flex-direction:column;gap:2px;font-size:var(--text-sm);" >
                 <span style="color:#dc2626;font-weight:600;">⚠️ 逾期未收 ¥{{ "%.2f"|format(overdue_unpaid_total) }}</span>
                 {% if overdue_negotiated_count > 0 %}
                 <span style="color:#16a34a;">✅ 协商已收 {{ overdue_negotiated_count }} 笔 (¥{{ "%.2f"|format(overdue_negotiated_total) }})</span>

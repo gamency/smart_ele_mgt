@@ -3,7 +3,7 @@ from flask import Blueprint, request, jsonify, render_template
 from models import db, Room, TenancyRecord, RentBill, PaymentRecord, PublicExpense
 from datetime import datetime, timedelta
 from sqlalchemy import func, and_, or_
-import calendar  # 新增导入
+import calendar
 
 bp = Blueprint('financial', __name__, url_prefix='/financial')
 
@@ -12,7 +12,7 @@ bp = Blueprint('financial', __name__, url_prefix='/financial')
 @bp.route('/')
 def index():
     """财务对账总览页面"""
-    return render_template('financial/index.html', now=datetime.now())
+    return render_template('financial/overview.html', now=datetime.now())
 
 
 # ========== API：年度/月度总览（修复 end_date bug + 增加 overdue_total） ==========
@@ -68,7 +68,7 @@ def api_overview():
     # 计算缺口
     gap = total_receivable - total_received
     
-    # ===== 新增：统计逾期总额（所有未结清且已逾期的账单） =====
+    # ===== 统计逾期总额（所有未结清且已逾期的账单） =====
     today = datetime.now().date()
     overdue_bills = RentBill.query.filter(
         RentBill.status.in_(['pending', 'partial']),
@@ -77,10 +77,12 @@ def api_overview():
     
     overdue_total = 0
     for bill in overdue_bills:
-        paid = sum(p.amount for p in bill.payment_records)
+        # ===== 修复：使用 PaymentRecord.query 而非 bill.payment_records =====
+        payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
+        paid = sum(p.amount for p in payments)
         overdue_total += (bill.total_amount - paid)
     
-    # 逾期笔数（已有的 count，但重新计算确保一致）
+    # 逾期笔数
     overdue_count = len(overdue_bills)
     
     # 按房间汇总（用于下钻）
@@ -160,8 +162,9 @@ def api_breakdown():
     
     result = []
     for bill in bills:
-        # 计算已收金额
-        paid = sum(p.amount for p in bill.payment_records)
+        # ===== 修复：使用 PaymentRecord.query =====
+        payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
+        paid = sum(p.amount for p in payments)
         gap = bill.total_amount - paid
         if gap > 0.01:
             result.append({
@@ -192,7 +195,9 @@ def api_overdue_detail():
     items = []
     total = 0
     for bill in overdue_bills:
-        paid = sum(p.amount for p in bill.payment_records)
+        # ===== 修复：使用 PaymentRecord.query =====
+        payments = PaymentRecord.query.filter_by(bill_id=bill.id).all()
+        paid = sum(p.amount for p in payments)
         balance = bill.total_amount - paid
         if balance > 0.01:
             total += balance
@@ -241,7 +246,9 @@ def api_monthly_status():
         receivable = sum(b.total_amount for b in bills)
         received = 0
         for b in bills:
-            received += sum(p.amount for p in b.payment_records)
+            # ===== 修复：使用 PaymentRecord.query =====
+            payments = PaymentRecord.query.filter_by(bill_id=b.id).all()
+            received += sum(p.amount for p in payments)
         
         # 判断是否结清（应收 > 0 且 已收 >= 应收）
         if receivable > 0 and received >= receivable - 0.01:
@@ -284,10 +291,12 @@ def overview():
     ).all()
     total_public = sum(e.amount for e in public_expenses)
     
-    overdue_count = RentBill.query.filter(
+    # ===== 修复：使用 PaymentRecord.query =====
+    overdue_bills = RentBill.query.filter(
         RentBill.status.in_(['pending', 'partial']),
         RentBill.period_end < today
-    ).count()
+    ).all()
+    overdue_count = len(overdue_bills)
     
     return render_template('financial/overview.html',
                          total_receivable=round(total_receivable, 2),
