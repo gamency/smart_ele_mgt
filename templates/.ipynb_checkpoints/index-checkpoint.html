@@ -197,6 +197,9 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('customDash').style.display = 'inline';
         document.getElementById('customQueryBtn').style.display = 'inline-block';
     {% endif %}
+
+    // 新增：获取逾期起始时间
+    fetchOverdueRange();
 });
 </script>
 
@@ -220,7 +223,10 @@ document.addEventListener('DOMContentLoaded', function() {
     <div class="stat-card {% if overdue_total > 0 %}card-danger{% else %}card-success{% endif %}" 
      onclick="location.href='{{ url_for('financial.index') }}'" 
      style="cursor:pointer;">
-        <div class="card-header"><span class="card-title">🔔 历史逾期</span></div>
+        <div class="card-header">
+            <span class="card-title">🔔 历史逾期</span>
+            <span style="font-size:10px;background:rgba(255,255,255,0.2);padding:2px 8px;border-radius:10px;color:inherit;" id="overdueStartRange">加载中...
+        </div>
         <div class="card-value">¥{{ "%.2f"|format(overdue_total) }}</div>
         <div class="card-desc">{{ overdue_count }} 笔逾期</div>
     </div>
@@ -742,5 +748,33 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 })();
+
+    // ===== 获取逾期起始时间 =====
+function fetchOverdueRange() {
+    const rangeEl = document.getElementById('overdueStartRange');
+    if (!rangeEl) return;
+    
+    fetch('/financial/api/breakdown')
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.length > 0) {
+                // 提取每个账单的月份（取 bill_month 前7个字符）
+                const months = data.map(item => item.bill_month ? item.bill_month.substring(0, 7) : null).filter(m => m);
+                if (months.length === 0) {
+                    rangeEl.textContent = '无逾期';
+                    return;
+                }
+                // 排序
+                months.sort();
+                const earliest = months[0];
+                rangeEl.textContent = earliest + ' 至今';
+            } else {
+                rangeEl.textContent = '无逾期';
+            }
+        })
+        .catch(() => {
+            rangeEl.textContent = '—';
+        });
+}
 </script>
 {% endblock %}
