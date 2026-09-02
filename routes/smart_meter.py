@@ -276,6 +276,10 @@ def save_to_meter_readings(room_id, read_date, point_id, reading, source, photo_
     """
     print(f"[DEBUG] save_to_meter_readings: room={room_id}, date={read_date}, point={point_id}, value={reading}, resource={resource_type}")
 
+    if point_id == 0:
+        print(f"⚠️ 收到 point_id=0，自动修正为 1 (room={room_id})")
+        point_id = 1
+
     # 查找或创建该房间的对应资源类型的 Meter
     meter = Meter.query.filter_by(
         room_id=room_id,
@@ -409,7 +413,14 @@ def _process_batch_upload(batch_id, records, upload_folder):
             manual_reading = rec.get('manual_reading')
             photo_path = rec.get('photo_path')
             status = rec.get('status', 'pending_ocr')
-            resource_type = rec.get('resource_type', 'electric')
+            resource_type = rec.get('resource_type')
+            if not resource_type:
+                # 从 log_entry 获取（因为 log_entry 已保存）
+                log_entry = SmartSyncLog.query.filter_by(batch_id=batch_id, local_id=local_id).first()
+                if log_entry:
+                    resource_type = log_entry.resource_type
+                else:
+                    resource_type = 'electric'  # 安全回退，但理论上不会发生
 
             log_entry = SmartSyncLog.query.filter_by(
                 batch_id=batch_id,
@@ -442,7 +453,7 @@ def _process_batch_upload(batch_id, records, upload_folder):
                 log_entry.status = 'manual'
                 log_entry.reading_value = reading
                 db.session.commit()
-                recalculate_from_date(room_id, read_date)
+                recalculate_from_date(room_id, read_date, resource_type)
                 success_count += 1
                 result_item.update({'id': record_id, 'reading': reading, 'source': source, 'error': None})
                 results.append(result_item)
@@ -491,6 +502,7 @@ def _process_batch_upload(batch_id, records, upload_folder):
                     
                     if llm_result and llm_result.get('success'):
                         raw_text = llm_result.get('raw_text', '')
+                        print("llm raw text", raw_text)
                         
                         # ===== 水表分支：直接取 LLM 返回的 reading（已包含推理） =====
                         if resource_type in ('cold_water', 'hot_water'):
@@ -677,7 +689,9 @@ def batch_upload():
         photo_base64 = rec.get('photo_base64')
         manual_reading = rec.get('manual_reading')
         status = rec.get('status', 'pending_ocr')
-        resource_type = rec.get('resource_type', 'electric')
+        resource_type = rec.get('resource_type')
+        if not resource_type:
+            return jsonify({'error': f'记录 {local_id} 缺少 resource_type 参数'}), 400
 
         photo_path = save_photo(photo_base64, batch_id, local_id)
 
@@ -887,7 +901,9 @@ def batch_sync():
         time_label = rec.get('time_label')
         manual_reading = rec.get('manual_reading')
         photo_base64 = rec.get('photo_base64')
-        rec_resource_type = rec.get('resource_type', resource_type)
+        rec_resource_type = rec.get('resource_type')
+        if not rec_resource_type:
+            return jsonify({'error': f'记录 {local_id} 缺少 resource_type 参数'}), 400
 
         result_item = {'local_id': local_id}
 
@@ -1499,7 +1515,7 @@ def _execute_re_recognize(task_id, sync_log_id, full_path):
 
         # 只有电表才触发日统计重算
         if resource_type == 'electric':
-            recalculate_from_date(log.room_id, log.read_date)
+            recalculate_from_date(log.room_id, log.read_date, resource_type)
 
         re_recognize_tasks[task_id]['status'] = 'completed'
         re_recognize_tasks[task_id]['result'] = {

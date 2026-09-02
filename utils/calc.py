@@ -168,8 +168,11 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date, resource_type='e
     if not room_ids:
         return {}
 
+    # 定义有效点位（电表为 1~7）
+    valid_points = [1, 2, 3, 4, 5, 6, 7]
+    print(f"🔍 调用 get_cross_period_usage_bulk with resource_type={resource_type}")
+
     # ===== 1. 获取每个房间的最早读数 =====
-    # 用子查询：先找每个房间的最早日期，再关联获取该日期的记录
     first_subq = db.session.query(
         MeterReading.room_id,
         func.min(MeterReading.reading_date).label('min_date')
@@ -178,6 +181,7 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date, resource_type='e
         MeterReading.reading_date >= start_date,
         MeterReading.reading_date <= end_date,
         MeterReading.resource_type == resource_type,
+        MeterReading.point_id.in_(valid_points),   # ← 强制过滤
         MeterReading.reading_value.isnot(None)
     ).group_by(MeterReading.room_id).subquery()
 
@@ -197,7 +201,8 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date, resource_type='e
         MeterReading.point_id.asc()
     ).all()
 
-    # 每个房间只保留最早日期的第一个读数（point_id 最小的）
+    first_readings = [r for r in first_readings if r.point_id in valid_points]
+
     first_map = {}
     for r in first_readings:
         if r.room_id not in first_map:
@@ -212,6 +217,7 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date, resource_type='e
         MeterReading.reading_date >= start_date,
         MeterReading.reading_date <= end_date,
         MeterReading.resource_type == resource_type,
+        MeterReading.point_id.in_(valid_points),   # ← 强制过滤
         MeterReading.reading_value.isnot(None)
     ).group_by(MeterReading.room_id).subquery()
 
@@ -231,7 +237,6 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date, resource_type='e
         MeterReading.point_id.desc()
     ).all()
 
-    # 每个房间只保留最晚日期的最后一个读数（point_id 最大的）
     last_map = {}
     for r in last_readings:
         if r.room_id not in last_map:
@@ -256,7 +261,8 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date, resource_type='e
             day_readings = MeterReading.query.filter(
                 MeterReading.room_id == rid,
                 MeterReading.reading_date == first.reading_date,
-                MeterReading.resource_type == resource_type   # ← 关键
+                MeterReading.resource_type == resource_type,
+                MeterReading.point_id.in_(valid_points)   # ← 强制过滤
             ).all()
             if len(day_readings) >= 2:
                 min_r = min(day_readings, key=lambda x: x.reading_value)
@@ -460,7 +466,7 @@ def get_cumulative_start(room_id, reading_date, resource_type='electric'):
 
 
 # ==================== 批量聚合查询：用于周期总用电（日总累计）====================
-def get_period_stats_bulk(room_ids, start_date, end_date):
+def get_period_stats_bulk(room_ids, start_date, end_date, resource_type='electric'):
     """批量获取多个房间的周期统计——只统计有效数据"""
     results = db.session.query(
         DailyStat.room_id,
@@ -472,6 +478,7 @@ def get_period_stats_bulk(room_ids, start_date, end_date):
         DailyStat.room_id.in_(room_ids),
         DailyStat.stat_date >= start_date,
         DailyStat.stat_date <= end_date,
+        DailyStat.resource_type == resource_type,
         DailyStat.status.in_(['complete', 'partial'])  # 只统计有效数据
     ).group_by(DailyStat.room_id).all()
 
@@ -554,7 +561,7 @@ def get_building_stats(start_date, end_date, resource_type='electric'):
     room_map = {r.id: r for r in rooms}
 
     # 1. 批量获取日总累计（DailyStat 累加）
-    period_stats = get_period_stats_bulk(room_ids, start_date, end_date)
+    period_stats = get_period_stats_bulk(room_ids, start_date, end_date, resource_type)
 
     # 2. 批量获取跨期实际用电（严格模式）
     cross_results = get_cross_period_usage_bulk(room_ids, start_date, end_date, resource_type)
