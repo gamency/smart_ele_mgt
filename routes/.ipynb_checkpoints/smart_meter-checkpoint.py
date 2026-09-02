@@ -1466,7 +1466,11 @@ def _execute_re_recognize(task_id, sync_log_id, full_path):
         log.input_tokens = input_tokens
         log.output_tokens = output_tokens
         log.total_tokens = total_tokens
-        log.model_raw_text = new_history  # 累积历史
+        # log.model_raw_text = new_history  # 累积历史
+        if model_type == 'llm':
+            log.model_raw_text = model_raw_text
+        else:
+            log.model_raw_text = new_history
         log.error_msg = None
         log.updated_at = datetime.now()
         db.session.commit()
