@@ -477,7 +477,7 @@ def _process_batch_upload(batch_id, records, upload_folder):
                     import concurrent.futures
                     llm_result = None
                     with concurrent.futures.ThreadPoolExecutor() as executor:
-                        future = executor.submit(ark_meter_recognize, full_path)
+                        future = executor.submit(ark_meter_recognize, full_path, resource_type=resource_type)
                         try:
                             llm_result = future.result(timeout=LLM_PROCESS_TIMEOUT)
                         except concurrent.futures.TimeoutError:
@@ -491,23 +491,48 @@ def _process_batch_upload(batch_id, records, upload_folder):
                     
                     if llm_result and llm_result.get('success'):
                         raw_text = llm_result.get('raw_text', '')
-                        reading, norm_error = normalize_reading_by_type(raw_text, resource_type, room.meter_type)
-                        if norm_error:
-                            result_item['error'] = norm_error
-                            failed_count += 1
-                            log_entry.status = 'error'
-                            log_entry.error_msg = norm_error
-                            db.session.commit()
-                            results.append(result_item)
-                            continue
-                        source = 'llm'
-                        confidence = None
-                        model_raw_text = llm_result.get('full_response', '')
-                        input_tokens = llm_result.get('input_tokens')
-                        output_tokens = llm_result.get('output_tokens')
-                        total_tokens = llm_result.get('total_tokens')
-                        error = None
-                        model_type = 'llm'
+                        
+                        # ===== 水表分支：直接取 LLM 返回的 reading（已包含推理） =====
+                        if resource_type in ('cold_water', 'hot_water'):
+                            # 优先使用 LLM 解析出的 reading
+                            reading = llm_result.get('reading')
+                            if reading is None and raw_text:
+                                # 极端情况：从 raw_text 提取浮点数作为兜底
+                                import re
+                                match = re.search(r'(\d+\.?\d*)', raw_text)
+                                if match:
+                                    reading = float(match.group(1))
+                            if reading is None:
+                                raise ValueError("水表识别失败，LLM 未返回有效数值")
+                            # 直接赋值，完全跳过 normalize_reading_by_type
+                            source = 'llm'
+                            confidence = None
+                            model_raw_text = llm_result.get('full_response', '')
+                            input_tokens = llm_result.get('input_tokens')
+                            output_tokens = llm_result.get('output_tokens')
+                            total_tokens = llm_result.get('total_tokens')
+                            error = None
+                            model_type = 'llm'
+                            norm_error = None  # 无规整错误
+
+                        else:
+                            reading, norm_error = normalize_reading_by_type(raw_text, resource_type, room.meter_type)
+                            if norm_error:
+                                result_item['error'] = norm_error
+                                failed_count += 1
+                                log_entry.status = 'error'
+                                log_entry.error_msg = norm_error
+                                db.session.commit()
+                                results.append(result_item)
+                                continue
+                            source = 'llm'
+                            confidence = None
+                            model_raw_text = llm_result.get('full_response', '')
+                            input_tokens = llm_result.get('input_tokens')
+                            output_tokens = llm_result.get('output_tokens')
+                            total_tokens = llm_result.get('total_tokens')
+                            error = None
+                            model_type = 'llm'
                     else:
                         error_msg = llm_result.get('error', '大模型识别失败') if llm_result else '大模型返回空结果'
                         result_item['error'] = error_msg
@@ -1324,7 +1349,7 @@ def _execute_re_recognize(task_id, sync_log_id, full_path):
         # 执行识别
         if current_model == 'llm':
             from utils.llm_client import ark_meter_recognize
-            result = ark_meter_recognize(full_path)
+            result = ark_meter_recognize(full_path, resource_type=resource_type)
             if not result.get('success'):
                 re_recognize_tasks[task_id]['status'] = 'failed'
                 re_recognize_tasks[task_id]['error'] = result.get('error', '识别失败')
