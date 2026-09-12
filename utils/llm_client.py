@@ -56,7 +56,6 @@ def local_file_to_data_uri(file_path: str) -> str:
     b64_str = base64.b64encode(img_bytes).decode("utf-8")
     return f"data:image/jpeg;base64,{b64_str}"
 
-
 def extract_meter_read(api_resp: dict):
     """从方舟返回结果提取电表读数（兜底正则）"""
     output_list = api_resp.get("output", [])
