@@ -196,6 +196,9 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date, resource_type='e
             MeterReading.room_id == first_subq.c.room_id,
             MeterReading.reading_date == first_subq.c.min_date
         )
+    ).filter(
+        MeterReading.resource_type == resource_type,   # ← 新增
+        MeterReading.point_id.in_(valid_points)        # ← 新增
     ).order_by(
         MeterReading.room_id,
         MeterReading.point_id.asc()
@@ -232,6 +235,9 @@ def get_cross_period_usage_bulk(room_ids, start_date, end_date, resource_type='e
             MeterReading.room_id == last_subq.c.room_id,
             MeterReading.reading_date == last_subq.c.max_date
         )
+    ).filter(
+        MeterReading.resource_type == resource_type,   # ← 新增
+        MeterReading.point_id.in_(valid_points)        # ← 新增
     ).order_by(
         MeterReading.room_id,
         MeterReading.point_id.desc()
