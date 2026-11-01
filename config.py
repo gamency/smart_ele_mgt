@@ -13,7 +13,7 @@ if not ARK_API_KEY:
 ARK_API_ENDPOINT = "https://ark.cn-beijing.volces.com/api/v3/responses"
 
 # 默认模型ID，可在此直接修改，也可接口传参覆盖
-DEFAULT_MODEL_ID = "ep-20260711123612-g6s9c"
+DEFAULT_MODEL_ID = "ep-20261013162131-bcqbj"
 
 # 请求超时时间（秒）
 REQUEST_TIMEOUT = 90
