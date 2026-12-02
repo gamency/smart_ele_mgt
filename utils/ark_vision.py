@@ -15,7 +15,7 @@ if not ARK_API_KEY:
     raise Exception("未读取到环境变量 ARK_API_KEY，请先配置 export ARK_API_KEY='你的密钥'")
 
 API_URL = "https://ark.cn-beijing.volces.com/api/v3/responses"
-MODEL_ID = "ep-20260711123612-g6s9c"
+MODEL_ID = "ep-20261013162131-bcqbj"
 
 def ark_vision_chat(image_url: str, user_text: str, model_id: str = None):
     headers = {
