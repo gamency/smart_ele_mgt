@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/candidate.json",
+    "sha256": "ce84e319fe4761316ef6d9bf84b5644ec4c8510ca8fd276997b0c1878113c2a1",
+    "bytes": 9461
+  },
+  "artifact": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/eletric-statistics-architecture.html",
+    "sha256": "2942b3f4b0d6affd0c1499ea07ddf42b0efc3d33f99ff19e69be367efbc3435a",
+    "bytes": 864487
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/review-7/eletric-statistics-architecture.finalize.json",
+    "summaryReceipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/review-7/eletric-statistics-architecture.finalize-summary.json",
+    "browserCheckReceipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/review-7/eletric-statistics-architecture.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 17655,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 2
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "webui-to-app",
+            "from": "webui",
+            "to": "app",
+            "label": "HTTP requests",
+            "collectionIndex": 1,
+            "artifactIndex": 2
+          },
+          "right": {
+            "id": "agentapi-to-routing",
+            "from": "agentapi",
+            "to": "routing",
+            "label": "route_question",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "point": [
+            238,
+            200
+          ]
+        },
+        {
+          "left": {
+            "id": "app-to-agentapi",
+            "from": "app",
+            "to": "agentapi",
+            "label": "registers blueprint",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "right": {
+            "id": "routes-to-uploads",
+            "from": "routes",
+            "to": "uploads",
+            "label": "save photos",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            380.5,
+            574
+          ]
+        }
+      ],
+      "detours": [],
+      "truncated": false
+    },
+    "hints": [
+      "webui → app crosses agentapi → routing: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "app → agentapi crosses routes → uploads: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

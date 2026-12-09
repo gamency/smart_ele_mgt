@@ -1,0 +1,235 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "C3 租赁合同上下文 — 聚合 ERD",
+    "locale": "zh-CN",
+    "output": "docs/ddd/tactical/c3-lease-contract.erd.html",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 72,
+    "gapY": 38
+  },
+  "entities": [
+    {
+      "id": "rooms",
+      "label": "rooms 房间(C1)",
+      "tag": "外部引用",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "code",
+          "type": "varchar(32)",
+          "key": "uk"
+        },
+        {
+          "name": "address",
+          "type": "varchar(255)"
+        }
+      ]
+    },
+    {
+      "id": "tenants",
+      "label": "tenants 租客(C2)",
+      "tag": "外部引用",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "phone",
+          "type": "varchar(20)",
+          "key": "uk"
+        },
+        {
+          "name": "credit_score",
+          "type": "smallint"
+        }
+      ]
+    },
+    {
+      "id": "tenancy_records",
+      "label": "tenancy_records 租约(聚合根)",
+      "tag": "租约条款",
+      "row": 0,
+      "col": 1,
+      "width": 300,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "contract_no",
+          "type": "varchar(32)",
+          "key": "uk"
+        },
+        {
+          "name": "room_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "rooms.id"
+        },
+        {
+          "name": "tenant_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "tenants.id"
+        },
+        {
+          "name": "start_date",
+          "type": "date"
+        },
+        {
+          "name": "end_date",
+          "type": "date"
+        },
+        {
+          "name": "monthly_rent",
+          "type": "numeric(12,2)"
+        },
+        {
+          "name": "increment_rate",
+          "type": "numeric(5,4)"
+        },
+        {
+          "name": "payment_day",
+          "type": "smallint"
+        },
+        {
+          "name": "deposit_months",
+          "type": "smallint"
+        },
+        {
+          "name": "utility_bearer",
+          "type": "varchar(32)"
+        },
+        {
+          "name": "repair_responsibility",
+          "type": "varchar(32)"
+        },
+        {
+          "name": "status",
+          "type": "varchar(16)"
+        },
+        {
+          "name": "signed_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "deposit_records",
+      "label": "deposit_records 押金(聚合根)",
+      "tag": "押金",
+      "row": 0,
+      "col": 2,
+      "width": 292,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "tenancy_id",
+          "type": "bigint",
+          "key": [
+            "pk",
+            "uk",
+            "fk"
+          ],
+          "references": "tenancy_records.id"
+        },
+        {
+          "name": "amount",
+          "type": "numeric(12,2)"
+        },
+        {
+          "name": "status",
+          "type": "varchar(16)"
+        },
+        {
+          "name": "collected_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "settled_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "refunded_amount",
+          "type": "numeric(12,2)"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "tenancy_room",
+      "from": "tenancy_records",
+      "to": "rooms",
+      "label": "出租单元",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "tenancy_tenant",
+      "from": "tenancy_records",
+      "to": "tenants",
+      "label": "签约租客",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "deposit_tenancy",
+      "from": "deposit_records",
+      "to": "tenancy_records",
+      "label": "对应租约",
+      "fromCardinality": "one",
+      "toCardinality": "one"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "聚合边界",
+      "items": [
+        "tenancy_records 与 deposit_records 是两个独立聚合根",
+        "押金经 tenancy_id 引用租约,不反向持有租约",
+        "rooms/tenants 属 C1/C2,C3 只持引用,严禁直写(R1)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "键与幂等",
+      "items": [
+        "contract_no 唯一(HT+日期自动生成),重复签约以 contractNo 幂等(R5)",
+        "deposit_records.tenancy_id 唯一(一租一押,INV-T4)",
+        "room+active 唯一约束保证一房一租(INV-T2)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "状态真相",
+      "items": [
+        "租约四态:active / expired / terminated / breached,后三者为终态不可逆",
+        "押金三态:active / partial / refunded",
+        "end_date 为到期唯一权威,合同已到期由每日扫描触发"
+      ]
+    }
+  ]
+}

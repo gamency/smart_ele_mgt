@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "c1b9a871-6ee1-4d74-b53a-b67f9efc9e0a",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/candidate.json",
+  "output": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.html",
+  "specification": {
+    "sha256": "2a33e25503897f940064d6f5e5d741de150de83e9965341d880913fa781afd75",
+    "bytes": 6916
+  },
+  "artifact": {
+    "sha256": "273c05bc0e68ae7fac76c71c36c6d937cfe70f9b626134bba1b9b5e1f7148e09",
+    "bytes": 864029
+  }
+}

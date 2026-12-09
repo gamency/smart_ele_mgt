@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "cc1cd70e-f1af-49db-8be5-9f33b4a83290",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "/mnt/ai-storage/eletric_statistics/.archify/erd-c5-metering-billing-20261206-005220/candidate.json",
+  "output": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c5-metering-billing.erd.html",
+  "specification": {
+    "sha256": "cddc65ba696664918987edc9d8d174109ac53ba4b401d0c20239c1dea065360d",
+    "bytes": 7990
+  },
+  "artifact": {
+    "sha256": "5e01456ad8c451135bb154d7abb73977dd0d28998b4fe9bdfe21ddad3aebfb58",
+    "bytes": 864740
+  }
+}

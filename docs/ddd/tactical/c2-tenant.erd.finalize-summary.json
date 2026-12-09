@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "erd",
+  "quality": "showcase",
+  "specification": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/erd-c2-tenant-20261206-011410/candidate.json",
+    "sha256": "19b9e112bc255bfd4992c98c573a01103e4bf3b26a53f4ebb0bcfd71c16acedf",
+    "bytes": 4488
+  },
+  "artifact": {
+    "path": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c2-tenant.erd.html",
+    "sha256": "7d252eb71a051bc6e845d0ea8c2541de33c68f9bc7f52f2b24ee8e56fc70473e",
+    "bytes": 848652
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c2-tenant.erd.finalize.json",
+    "summaryReceipt": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c2-tenant.erd.finalize-summary.json",
+    "browserCheckReceipt": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c2-tenant.erd.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 21016,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

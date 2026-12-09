@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "C2 租客上下文 — 聚合 ERD",
+    "locale": "zh-CN",
+    "output": "docs/ddd/tactical/c2-tenant.erd.html",
+    "quality_profile": "showcase"
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 72,
+    "gapY": 38
+  },
+  "entities": [
+    {
+      "id": "tenants",
+      "label": "tenants 租客档案(聚合根)",
+      "tag": "聚合根",
+      "row": 0,
+      "col": 0,
+      "width": 320,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "phone",
+          "type": "varchar(20)",
+          "key": "uk"
+        },
+        {
+          "name": "name",
+          "type": "varchar(64)"
+        },
+        {
+          "name": "id_card_masked",
+          "type": "varchar(32)"
+        },
+        {
+          "name": "category",
+          "type": "varchar(16)"
+        },
+        {
+          "name": "emergency_contact",
+          "type": "varchar(128)"
+        },
+        {
+          "name": "employer",
+          "type": "varchar(128)"
+        },
+        {
+          "name": "credit_score",
+          "type": "smallint"
+        },
+        {
+          "name": "payment_timeliness",
+          "type": "numeric(3,2)"
+        },
+        {
+          "name": "status",
+          "type": "varchar(16)"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz"
+        }
+      ]
+    },
+    {
+      "id": "tenant_payment_assessments",
+      "label": "tenant_payment_assessments 缴费评估(聚合内)",
+      "tag": "聚合内历史",
+      "row": 1,
+      "col": 0,
+      "width": 300,
+      "attributes": [
+        {
+          "name": "assessment_id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "tenant_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "tenants.id"
+        },
+        {
+          "name": "due_date",
+          "type": "date"
+        },
+        {
+          "name": "paid_date",
+          "type": "date"
+        },
+        {
+          "name": "days_late",
+          "type": "smallint"
+        },
+        {
+          "name": "timely",
+          "type": "boolean"
+        },
+        {
+          "name": "source_event_id",
+          "type": "varchar(64)",
+          "key": "uk"
+        }
+      ]
+    },
+    {
+      "id": "rent_bills",
+      "label": "rent_bills 账单(C4)",
+      "tag": "外部引用·事件供料",
+      "row": 0,
+      "col": 1,
+      "width": 280,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "key": "pk"
+        },
+        {
+          "name": "tenancy_id",
+          "type": "bigint"
+        },
+        {
+          "name": "tenant_id",
+          "type": "bigint",
+          "key": "fk",
+          "references": "tenants.id"
+        },
+        {
+          "name": "due_date",
+          "type": "date"
+        },
+        {
+          "name": "paid_date",
+          "type": "date"
+        },
+        {
+          "name": "amount",
+          "type": "numeric(12,2)"
+        },
+        {
+          "name": "status",
+          "type": "varchar(16)"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "assessment_tenant",
+      "from": "tenant_payment_assessments",
+      "to": "tenants",
+      "label": "属于同一租客",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "bill_tenant",
+      "from": "rent_bills",
+      "to": "tenants",
+      "label": "缴费事实来源(仅事件)",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "聚合边界",
+      "items": [
+        "tenants 是 C2 唯一聚合根",
+        "tenant_payment_assessments 是聚合内有界历史(非独立聚合)",
+        "rent_bills 属 C4,C2 只消费事件,严禁直写(R1)"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "键与幂等",
+      "items": [
+        "phone 唯一(INV-TN3)",
+        "assessment.source_event_id 唯一,重复消费 no-op(R5)",
+        "信用更新以 sourceEventId 幂等(INV-TN6)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "信用与及时性",
+      "items": [
+        "credit_score 1–5 星;payment_timeliness 0–1",
+        "分档阈值/观察窗口/最少样本入 settings",
+        "paidDate 为 A5 供料核心,由 C4 事件扩展提供"
+      ]
+    }
+  ]
+}

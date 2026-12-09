@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "erd",
+  "quality": "showcase",
+  "specification": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/erd-c5-metering-billing-20261206-005220/candidate.json",
+    "sha256": "cddc65ba696664918987edc9d8d174109ac53ba4b401d0c20239c1dea065360d",
+    "bytes": 7990
+  },
+  "artifact": {
+    "path": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c5-metering-billing.erd.html",
+    "sha256": "5e01456ad8c451135bb154d7abb73977dd0d28998b4fe9bdfe21ddad3aebfb58",
+    "bytes": 864740
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c5-metering-billing.erd.finalize.json",
+    "summaryReceipt": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c5-metering-billing.erd.finalize-summary.json",
+    "browserCheckReceipt": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c5-metering-billing.erd.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 21356,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

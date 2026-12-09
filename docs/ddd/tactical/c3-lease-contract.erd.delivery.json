@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "d364b0ac-3c2a-48b8-921e-32b87960963c",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "/mnt/ai-storage/eletric_statistics/.archify/erd-c3-lease-contract-20261206-010839/candidate.json",
+  "output": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c3-lease-contract.erd.html",
+  "specification": {
+    "sha256": "16a5bc8b62ce0224dda54003e9e74dce955f9d316b79840346822560c26a9499",
+    "bytes": 5232
+  },
+  "artifact": {
+    "sha256": "3241c0f7a52046fa9dd91080415056ef72f1c58a63b6052263c954dff5238bfb",
+    "bytes": 853143
+  }
+}

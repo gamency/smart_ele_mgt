@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "ee3772a5-6906-4d09-b26c-50bb10d845cf",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "/mnt/ai-storage/eletric_statistics/.archify/erd-c4-billing-payment-20261206-004402/candidate.json",
+  "output": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c4-billing-payment.erd.html",
+  "specification": {
+    "sha256": "8e1e98c04b55a7e98c397a8a4ea22fceba44b52a831e957fd3c28553d6d98f59",
+    "bytes": 6125
+  },
+  "artifact": {
+    "sha256": "eee77f1713490faae745a76e49420a76ddb55b615fd6407fbfecb02775037b81",
+    "bytes": 853825
+  }
+}

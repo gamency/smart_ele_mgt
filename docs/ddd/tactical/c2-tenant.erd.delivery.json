@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "2f3318ac-c493-4ec5-89ae-d00cae354460",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "/mnt/ai-storage/eletric_statistics/.archify/erd-c2-tenant-20261206-011410/candidate.json",
+  "output": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c2-tenant.erd.html",
+  "specification": {
+    "sha256": "19b9e112bc255bfd4992c98c573a01103e4bf3b26a53f4ebb0bcfd71c16acedf",
+    "bytes": 4488
+  },
+  "artifact": {
+    "sha256": "7d252eb71a051bc6e845d0ea8c2541de33c68f9bc7f52f2b24ee8e56fc70473e",
+    "bytes": 848652
+  }
+}

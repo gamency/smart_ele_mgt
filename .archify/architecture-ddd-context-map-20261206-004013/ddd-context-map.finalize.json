@@ -1,0 +1,1499 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "startedAt": "2026-12-05T16:40:29.917Z",
+  "specification": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/candidate.json",
+    "sha256": "2a33e25503897f940064d6f5e5d741de150de83e9965341d880913fa781afd75",
+    "bytes": 6916
+  },
+  "artifact": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.html",
+    "sha256": "273c05bc0e68ae7fac76c71c36c6d937cfe70f9b626134bba1b9b5e1f7148e09",
+    "bytes": 864029
+  },
+  "stages": {
+    "validate": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": null,
+      "execution": "embedded-in-deliver",
+      "command": [
+        "/home/kite/.local/share/fnm/node-versions/v24.22.3/installation/bin/node",
+        "/mnt/ai-storage/dsh/profiles/web/node_modules/@kadaliao/dsh-archify/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/candidate.json",
+        "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.html",
+        "--quality",
+        "showcase",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": true,
+        "command": "validate",
+        "specification": {
+          "sha256": "2a33e25503897f940064d6f5e5d741de150de83e9965341d880913fa781afd75",
+          "bytes": 6916
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        }
+      }
+    },
+    "deliver": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 3496,
+      "command": [
+        "/home/kite/.local/share/fnm/node-versions/v24.22.3/installation/bin/node",
+        "/mnt/ai-storage/dsh/profiles/web/node_modules/@kadaliao/dsh-archify/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/candidate.json",
+        "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.html",
+        "--quality",
+        "showcase",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "receiptId": "c1b9a871-6ee1-4d74-b53a-b67f9efc9e0a",
+        "ok": true,
+        "command": "deliver",
+        "type": "architecture",
+        "input": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/candidate.json",
+        "output": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.html",
+        "specification": {
+          "sha256": "2a33e25503897f940064d6f5e5d741de150de83e9965341d880913fa781afd75",
+          "bytes": 6916
+        },
+        "artifact": {
+          "sha256": "273c05bc0e68ae7fac76c71c36c6d937cfe70f9b626134bba1b9b5e1f7148e09",
+          "bytes": 864029
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        },
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      }
+    },
+    "check": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 744,
+      "command": [
+        "/home/kite/.local/share/fnm/node-versions/v24.22.3/installation/bin/node",
+        "/mnt/ai-storage/dsh/profiles/web/node_modules/@kadaliao/dsh-archify/archify/bin/archify.mjs",
+        "check",
+        "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.html",
+        "--require-provenance"
+      ],
+      "receipt": {
+        "ok": true,
+        "file": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.html",
+        "artifact": {
+          "sha256": "273c05bc0e68ae7fac76c71c36c6d937cfe70f9b626134bba1b9b5e1f7148e09",
+          "bytes": 864029
+        },
+        "checks": [
+          {
+            "name": "single_svg",
+            "ok": true,
+            "details": [
+              "found 1 <svg> block(s)"
+            ]
+          },
+          {
+            "name": "finite_svg",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "orthogonal_arrows",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "label_route_clearance",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_crossings",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_corridors",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "container_border_runs",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "route_rhythm",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "legend_clearance",
+            "ok": true,
+            "details": []
+          }
+        ],
+        "composition": {
+          "schemaVersion": 1,
+          "profile": "showcase",
+          "status": "pass",
+          "summary": {
+            "errors": 0,
+            "warnings": 0
+          },
+          "metrics": {
+            "properCrossings": 0,
+            "resolvedCrossovers": 19,
+            "ambiguousCorridors": 0,
+            "arrowheadCollisions": 0,
+            "containerBorderRuns": 0,
+            "labelRouteClearanceIssues": 0,
+            "labelCanvasOverflowIssues": 0,
+            "minLabelRouteClearance": 4,
+            "desktopReadabilityIssues": 0,
+            "viewportHeightIssues": 0,
+            "minProjectedNodeTextPx": 7.038789025543992,
+            "maxBends": 6,
+            "routesOverSuggestedBends": 5,
+            "maxStretch": 1.227,
+            "routesOverSuggestedStretch": 0,
+            "minSegmentPx": 16.5,
+            "minInteriorSegmentPx": 16.5,
+            "shortSegmentCount": 0,
+            "shortEndpointSegmentCount": 0,
+            "shortInteriorSegmentCount": 0,
+            "microSegmentCount": 0
+          },
+          "suggestedLimits": {
+            "bendsPerRelationship": 2,
+            "stretch": 1.35,
+            "segmentPx": 16,
+            "microSegmentPx": 8
+          },
+          "routeReview": {
+            "crossings": [
+              {
+                "left": {
+                  "id": "c2-c3",
+                  "from": "c2",
+                  "to": "c3",
+                  "label": "租客标识+信用分(ACL)",
+                  "collectionIndex": 2,
+                  "artifactIndex": 3
+                },
+                "right": {
+                  "id": "c6-c1",
+                  "from": "c6",
+                  "to": "c1",
+                  "label": "报修→状态置待维修",
+                  "collectionIndex": 6,
+                  "artifactIndex": 7
+                },
+                "point": [
+                  310,
+                  478
+                ]
+              },
+              {
+                "left": {
+                  "id": "c5-c4",
+                  "from": "c5",
+                  "to": "c4",
+                  "label": "用量已计算→并入账单(ACL)",
+                  "collectionIndex": 4,
+                  "artifactIndex": 5
+                },
+                "right": {
+                  "id": "c6-c8",
+                  "from": "c6",
+                  "to": "c8",
+                  "label": "入账事件→只读投影",
+                  "collectionIndex": 10,
+                  "artifactIndex": 11
+                },
+                "point": [
+                  658,
+                  486
+                ]
+              },
+              {
+                "left": {
+                  "id": "c5-c4",
+                  "from": "c5",
+                  "to": "c4",
+                  "label": "用量已计算→并入账单(ACL)",
+                  "collectionIndex": 4,
+                  "artifactIndex": 5
+                },
+                "right": {
+                  "id": "c6-c7",
+                  "from": "c6",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 16,
+                  "artifactIndex": 17
+                },
+                "point": [
+                  672,
+                  486
+                ]
+              },
+              {
+                "left": {
+                  "id": "c5-c4",
+                  "from": "c5",
+                  "to": "c4",
+                  "label": "用量已计算→并入账单(ACL)",
+                  "collectionIndex": 4,
+                  "artifactIndex": 5
+                },
+                "right": {
+                  "id": "ext-c4",
+                  "from": "ext",
+                  "to": "c4",
+                  "label": "支付(ACL)",
+                  "collectionIndex": 19,
+                  "artifactIndex": 20
+                },
+                "point": [
+                  432,
+                  694
+                ],
+                "sharedNode": "c4"
+              },
+              {
+                "left": {
+                  "id": "c5-c4",
+                  "from": "c5",
+                  "to": "c4",
+                  "label": "用量已计算→并入账单(ACL)",
+                  "collectionIndex": 4,
+                  "artifactIndex": 5
+                },
+                "right": {
+                  "id": "ext-c7",
+                  "from": "ext",
+                  "to": "c7",
+                  "label": "投递渠道(ACL)",
+                  "collectionIndex": 20,
+                  "artifactIndex": 21
+                },
+                "point": [
+                  557,
+                  486
+                ]
+              },
+              {
+                "left": {
+                  "id": "c6-c1",
+                  "from": "c6",
+                  "to": "c1",
+                  "label": "报修→状态置待维修",
+                  "collectionIndex": 6,
+                  "artifactIndex": 7
+                },
+                "right": {
+                  "id": "ext-c4",
+                  "from": "ext",
+                  "to": "c4",
+                  "label": "支付(ACL)",
+                  "collectionIndex": 19,
+                  "artifactIndex": 20
+                },
+                "point": [
+                  387.5,
+                  478
+                ]
+              },
+              {
+                "left": {
+                  "id": "c6-c1",
+                  "from": "c6",
+                  "to": "c1",
+                  "label": "报修→状态置待维修",
+                  "collectionIndex": 6,
+                  "artifactIndex": 7
+                },
+                "right": {
+                  "id": "ext-c7",
+                  "from": "ext",
+                  "to": "c7",
+                  "label": "投递渠道(ACL)",
+                  "collectionIndex": 20,
+                  "artifactIndex": 21
+                },
+                "point": [
+                  557,
+                  478
+                ]
+              },
+              {
+                "left": {
+                  "id": "c4-c8",
+                  "from": "c4",
+                  "to": "c8",
+                  "label": "入账事件→只读投影",
+                  "collectionIndex": 8,
+                  "artifactIndex": 9
+                },
+                "right": {
+                  "id": "c9-c7",
+                  "from": "c9",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 18,
+                  "artifactIndex": 19
+                },
+                "point": [
+                  637.5000000000002,
+                  878
+                ]
+              },
+              {
+                "left": {
+                  "id": "c5-c8",
+                  "from": "c5",
+                  "to": "c8",
+                  "label": "入账事件→只读投影",
+                  "collectionIndex": 9,
+                  "artifactIndex": 10
+                },
+                "right": {
+                  "id": "c6-c7",
+                  "from": "c6",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 16,
+                  "artifactIndex": 17
+                },
+                "point": [
+                  869,
+                  589
+                ]
+              },
+              {
+                "left": {
+                  "id": "c5-c8",
+                  "from": "c5",
+                  "to": "c8",
+                  "label": "入账事件→只读投影",
+                  "collectionIndex": 9,
+                  "artifactIndex": 10
+                },
+                "right": {
+                  "id": "ext-c7",
+                  "from": "ext",
+                  "to": "c7",
+                  "label": "投递渠道(ACL)",
+                  "collectionIndex": 20,
+                  "artifactIndex": 21
+                },
+                "point": [
+                  869,
+                  549
+                ]
+              },
+              {
+                "left": {
+                  "id": "c6-c8",
+                  "from": "c6",
+                  "to": "c8",
+                  "label": "入账事件→只读投影",
+                  "collectionIndex": 10,
+                  "artifactIndex": 11
+                },
+                "right": {
+                  "id": "c9-c8",
+                  "from": "c9",
+                  "to": "c8",
+                  "label": "入账事件→只读投影",
+                  "collectionIndex": 11,
+                  "artifactIndex": 12
+                },
+                "point": [
+                  658,
+                  606
+                ],
+                "sharedNode": "c8"
+              },
+              {
+                "left": {
+                  "id": "c6-c8",
+                  "from": "c6",
+                  "to": "c8",
+                  "label": "入账事件→只读投影",
+                  "collectionIndex": 10,
+                  "artifactIndex": 11
+                },
+                "right": {
+                  "id": "ext-c7",
+                  "from": "ext",
+                  "to": "c7",
+                  "label": "投递渠道(ACL)",
+                  "collectionIndex": 20,
+                  "artifactIndex": 21
+                },
+                "point": [
+                  658,
+                  549
+                ]
+              },
+              {
+                "left": {
+                  "id": "c1-c7",
+                  "from": "c1",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 12,
+                  "artifactIndex": 13
+                },
+                "right": {
+                  "id": "c3-c7",
+                  "from": "c3",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 13,
+                  "artifactIndex": 14
+                },
+                "point": [
+                  280,
+                  1079
+                ],
+                "sharedNode": "c7"
+              },
+              {
+                "left": {
+                  "id": "c1-c7",
+                  "from": "c1",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 12,
+                  "artifactIndex": 13
+                },
+                "right": {
+                  "id": "c4-c7",
+                  "from": "c4",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 14,
+                  "artifactIndex": 15
+                },
+                "point": [
+                  497,
+                  1079
+                ],
+                "sharedNode": "c7"
+              },
+              {
+                "left": {
+                  "id": "c5-c7",
+                  "from": "c5",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 15,
+                  "artifactIndex": 16
+                },
+                "right": {
+                  "id": "c6-c7",
+                  "from": "c6",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 16,
+                  "artifactIndex": 17
+                },
+                "point": [
+                  883,
+                  589
+                ],
+                "sharedNode": "c7"
+              },
+              {
+                "left": {
+                  "id": "c5-c7",
+                  "from": "c5",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 15,
+                  "artifactIndex": 16
+                },
+                "right": {
+                  "id": "ext-c7",
+                  "from": "ext",
+                  "to": "c7",
+                  "label": "投递渠道(ACL)",
+                  "collectionIndex": 20,
+                  "artifactIndex": 21
+                },
+                "point": [
+                  883,
+                  549
+                ],
+                "sharedNode": "c7"
+              },
+              {
+                "left": {
+                  "id": "c6-c7",
+                  "from": "c6",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 16,
+                  "artifactIndex": 17
+                },
+                "right": {
+                  "id": "ext-c7",
+                  "from": "ext",
+                  "to": "c7",
+                  "label": "投递渠道(ACL)",
+                  "collectionIndex": 20,
+                  "artifactIndex": 21
+                },
+                "point": [
+                  672,
+                  549
+                ],
+                "sharedNode": "c7"
+              },
+              {
+                "left": {
+                  "id": "c8-c7",
+                  "from": "c8",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 17,
+                  "artifactIndex": 18
+                },
+                "right": {
+                  "id": "c9-c7",
+                  "from": "c9",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 18,
+                  "artifactIndex": 19
+                },
+                "point": [
+                  780,
+                  1030
+                ],
+                "sharedNode": "c7"
+              },
+              {
+                "left": {
+                  "id": "c9-c7",
+                  "from": "c9",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 18,
+                  "artifactIndex": 19
+                },
+                "right": {
+                  "id": "ext-c7",
+                  "from": "ext",
+                  "to": "c7",
+                  "label": "投递渠道(ACL)",
+                  "collectionIndex": 20,
+                  "artifactIndex": 21
+                },
+                "point": [
+                  807,
+                  1030
+                ],
+                "sharedNode": "c7"
+              }
+            ],
+            "detours": [
+              {
+                "relationship": {
+                  "id": "c5-c4",
+                  "from": "c5",
+                  "to": "c4",
+                  "label": "用量已计算→并入账单(ACL)",
+                  "collectionIndex": 4,
+                  "artifactIndex": 5
+                },
+                "bends": 4,
+                "stretch": 1.227
+              },
+              {
+                "relationship": {
+                  "id": "c6-c7",
+                  "from": "c6",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 16,
+                  "artifactIndex": 17
+                },
+                "bends": 4,
+                "stretch": 1.194
+              },
+              {
+                "relationship": {
+                  "id": "c9-c7",
+                  "from": "c9",
+                  "to": "c7",
+                  "label": "事件订阅",
+                  "collectionIndex": 18,
+                  "artifactIndex": 19
+                },
+                "bends": 4,
+                "stretch": 1
+              },
+              {
+                "relationship": {
+                  "id": "ext-c4",
+                  "from": "ext",
+                  "to": "c4",
+                  "label": "支付(ACL)",
+                  "collectionIndex": 19,
+                  "artifactIndex": 20
+                },
+                "bends": 6,
+                "stretch": 1.043
+              },
+              {
+                "relationship": {
+                  "id": "ext-c7",
+                  "from": "ext",
+                  "to": "c7",
+                  "label": "投递渠道(ACL)",
+                  "collectionIndex": 20,
+                  "artifactIndex": 21
+                },
+                "bends": 6,
+                "stretch": 1.144
+              }
+            ]
+          },
+          "leadingSpace": {
+            "measured": true,
+            "emptyTopPx": 40,
+            "emptyTopRatio": 0.029,
+            "occupiedTop": 40,
+            "viewBoxTop": 0,
+            "canvasHeight": 1368,
+            "typicalNodeHeight": 64,
+            "reviewSuggested": false
+          },
+          "desktopReadability": {
+            "budgetBasis": "legacy-930",
+            "readerContract": "declared-wide-v1",
+            "availableDiagramWidth": 930,
+            "actualBudgetPx": 930,
+            "limit": "legacy",
+            "requestedTargetPx": 7.5,
+            "requestedTargetMet": false,
+            "hardFloorPx": 6,
+            "hardFloorMet": true,
+            "minimumOwner": {
+              "kind": "edge",
+              "id": "landlord-c1",
+              "from": "landlord",
+              "to": "c1"
+            },
+            "minimumSourceTextPx": 8,
+            "minimumProjectedTextPx": 7.038789025543992,
+            "semanticTextCount": 46
+          },
+          "issues": []
+        },
+        "provenance": "current",
+        "deliveryReceiptId": "c1b9a871-6ee1-4d74-b53a-b67f9efc9e0a"
+      }
+    },
+    "browser-check": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 13784,
+      "command": [
+        "/home/kite/.local/share/fnm/node-versions/v24.22.3/installation/bin/node",
+        "/mnt/ai-storage/dsh/profiles/web/node_modules/@kadaliao/dsh-archify/archify/bin/archify.mjs",
+        "browser-check",
+        "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.html",
+        "--json",
+        "--require-provenance"
+      ],
+      "execution": "in-process",
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": true,
+        "command": "browser-check",
+        "evidenceKind": "automated-browser",
+        "status": "pass",
+        "visualReview": "not-requested",
+        "provenance": "current",
+        "deliveryReceiptId": "c1b9a871-6ee1-4d74-b53a-b67f9efc9e0a",
+        "artifact": {
+          "path": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.html",
+          "sha256": "273c05bc0e68ae7fac76c71c36c6d937cfe70f9b626134bba1b9b5e1f7148e09",
+          "bytes": 864029
+        },
+        "state": {
+          "detail": "read",
+          "motion": "still"
+        },
+        "chrome": {
+          "status": "available",
+          "executable": "/usr/bin/google-chrome"
+        },
+        "diagnostics": [],
+        "containment": {
+          "status": "pass",
+          "policy": "fit-or-reader-declared-readable-vertical-scroll",
+          "viewports": [
+            {
+              "width": 1440,
+              "height": 900,
+              "theme": "light",
+              "innerWidth": 1440,
+              "innerHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 1283,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 960,
+              "diagramWidth": 881,
+              "pageComposition": {
+                "bodyPaddingPx": 12,
+                "headerPx": 52,
+                "diagramChromePx": 78,
+                "svgPx": 1140,
+                "cardsPx": 0,
+                "viewBoxHeight": 1368
+              },
+              "viewBoxWidth": 1057,
+              "minimumProjectedNodeTextPx": 6.667928098391674,
+              "minimumProjectedNonEdgeTextPx": 7.501419110690634,
+              "minimumProjectedEdgeTextPx": 6.667928098391674,
+              "minimumProjectedNodeText": "管理房源与招租",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "landlord-c1",
+                "from": "landlord",
+                "to": "c1"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1600,
+              "height": 1000,
+              "theme": "light",
+              "innerWidth": 1600,
+              "innerHeight": 1000,
+              "scrollWidth": 1600,
+              "scrollHeight": 1349,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 960,
+              "diagramWidth": 881,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 60,
+                "diagramChromePx": 84,
+                "svgPx": 1140,
+                "cardsPx": 0,
+                "viewBoxHeight": 1368
+              },
+              "viewBoxWidth": 1057,
+              "minimumProjectedNodeTextPx": 6.667928098391674,
+              "minimumProjectedNonEdgeTextPx": 7.501419110690634,
+              "minimumProjectedEdgeTextPx": 6.667928098391674,
+              "minimumProjectedNodeText": "管理房源与招租",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "landlord-c1",
+                "from": "landlord",
+                "to": "c1"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "theme": "light",
+              "innerWidth": 1920,
+              "innerHeight": 1080,
+              "scrollWidth": 1920,
+              "scrollHeight": 1349,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 960,
+              "diagramWidth": 881,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 60,
+                "diagramChromePx": 84,
+                "svgPx": 1140,
+                "cardsPx": 0,
+                "viewBoxHeight": 1368
+              },
+              "viewBoxWidth": 1057,
+              "minimumProjectedNodeTextPx": 6.667928098391674,
+              "minimumProjectedNonEdgeTextPx": 7.501419110690634,
+              "minimumProjectedEdgeTextPx": 6.667928098391674,
+              "minimumProjectedNodeText": "管理房源与招租",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "landlord-c1",
+                "from": "landlord",
+                "to": "c1"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "theme": "light",
+              "innerWidth": 2048,
+              "innerHeight": 1320,
+              "scrollWidth": 2048,
+              "scrollHeight": 1367,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 960,
+              "diagramWidth": 881,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 68,
+                "diagramChromePx": 94,
+                "svgPx": 1140,
+                "cardsPx": 0,
+                "viewBoxHeight": 1368
+              },
+              "viewBoxWidth": 1057,
+              "minimumProjectedNodeTextPx": 6.667928098391674,
+              "minimumProjectedNonEdgeTextPx": 7.501419110690634,
+              "minimumProjectedEdgeTextPx": 6.667928098391674,
+              "minimumProjectedNodeText": "管理房源与招租",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "landlord-c1",
+                "from": "landlord",
+                "to": "c1"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 44,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            }
+          ]
+        },
+        "themeStates": {
+          "status": "pass",
+          "viewports": [
+            {
+              "width": 1440,
+              "height": 900,
+              "requestedTheme": "light",
+              "resolvedTheme": "light",
+              "ok": true
+            },
+            {
+              "width": 1600,
+              "height": 1000,
+              "requestedTheme": "light",
+              "resolvedTheme": "light",
+              "ok": true
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "requestedTheme": "light",
+              "resolvedTheme": "light",
+              "ok": true
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "requestedTheme": "light",
+              "resolvedTheme": "light",
+              "ok": true
+            },
+            {
+              "width": 1440,
+              "height": 900,
+              "requestedTheme": "dark",
+              "resolvedTheme": "dark",
+              "ok": true
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "requestedTheme": "dark",
+              "resolvedTheme": "dark",
+              "ok": true
+            }
+          ]
+        },
+        "readability": {
+          "status": "pass",
+          "minimumProjectedNodeTextPx": 6,
+          "viewports": [
+            {
+              "width": 1440,
+              "height": 900,
+              "theme": "light",
+              "innerWidth": 1440,
+              "innerHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 1283,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 960,
+              "diagramWidth": 881,
+              "pageComposition": {
+                "bodyPaddingPx": 12,
+                "headerPx": 52,
+                "diagramChromePx": 78,
+                "svgPx": 1140,
+                "cardsPx": 0,
+                "viewBoxHeight": 1368
+              },
+              "viewBoxWidth": 1057,
+              "minimumProjectedNodeTextPx": 6.667928098391674,
+              "minimumProjectedNonEdgeTextPx": 7.501419110690634,
+              "minimumProjectedEdgeTextPx": 6.667928098391674,
+              "minimumProjectedNodeText": "管理房源与招租",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "landlord-c1",
+                "from": "landlord",
+                "to": "c1"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1600,
+              "height": 1000,
+              "theme": "light",
+              "innerWidth": 1600,
+              "innerHeight": 1000,
+              "scrollWidth": 1600,
+              "scrollHeight": 1349,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 960,
+              "diagramWidth": 881,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 60,
+                "diagramChromePx": 84,
+                "svgPx": 1140,
+                "cardsPx": 0,
+                "viewBoxHeight": 1368
+              },
+              "viewBoxWidth": 1057,
+              "minimumProjectedNodeTextPx": 6.667928098391674,
+              "minimumProjectedNonEdgeTextPx": 7.501419110690634,
+              "minimumProjectedEdgeTextPx": 6.667928098391674,
+              "minimumProjectedNodeText": "管理房源与招租",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "landlord-c1",
+                "from": "landlord",
+                "to": "c1"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "theme": "light",
+              "innerWidth": 1920,
+              "innerHeight": 1080,
+              "scrollWidth": 1920,
+              "scrollHeight": 1349,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 960,
+              "diagramWidth": 881,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 60,
+                "diagramChromePx": 84,
+                "svgPx": 1140,
+                "cardsPx": 0,
+                "viewBoxHeight": 1368
+              },
+              "viewBoxWidth": 1057,
+              "minimumProjectedNodeTextPx": 6.667928098391674,
+              "minimumProjectedNonEdgeTextPx": 7.501419110690634,
+              "minimumProjectedEdgeTextPx": 6.667928098391674,
+              "minimumProjectedNodeText": "管理房源与招租",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "landlord-c1",
+                "from": "landlord",
+                "to": "c1"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "theme": "light",
+              "innerWidth": 2048,
+              "innerHeight": 1320,
+              "scrollWidth": 2048,
+              "scrollHeight": 1367,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 960,
+              "diagramWidth": 881,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 68,
+                "diagramChromePx": 94,
+                "svgPx": 1140,
+                "cardsPx": 0,
+                "viewBoxHeight": 1368
+              },
+              "viewBoxWidth": 1057,
+              "minimumProjectedNodeTextPx": 6.667928098391674,
+              "minimumProjectedNonEdgeTextPx": 7.501419110690634,
+              "minimumProjectedEdgeTextPx": 6.667928098391674,
+              "minimumProjectedNodeText": "管理房源与招租",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "landlord-c1",
+                "from": "landlord",
+                "to": "c1"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 44,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            }
+          ]
+        },
+        "viewerChrome": {
+          "status": "pass",
+          "viewports": [
+            {
+              "width": 1440,
+              "height": 900,
+              "theme": "light",
+              "innerWidth": 1440,
+              "innerHeight": 900,
+              "scrollWidth": 1440,
+              "scrollHeight": 1283,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 960,
+              "diagramWidth": 881,
+              "pageComposition": {
+                "bodyPaddingPx": 12,
+                "headerPx": 52,
+                "diagramChromePx": 78,
+                "svgPx": 1140,
+                "cardsPx": 0,
+                "viewBoxHeight": 1368
+              },
+              "viewBoxWidth": 1057,
+              "minimumProjectedNodeTextPx": 6.667928098391674,
+              "minimumProjectedNonEdgeTextPx": 7.501419110690634,
+              "minimumProjectedEdgeTextPx": 6.667928098391674,
+              "minimumProjectedNodeText": "管理房源与招租",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "landlord-c1",
+                "from": "landlord",
+                "to": "c1"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1600,
+              "height": 1000,
+              "theme": "light",
+              "innerWidth": 1600,
+              "innerHeight": 1000,
+              "scrollWidth": 1600,
+              "scrollHeight": 1349,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 960,
+              "diagramWidth": 881,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 60,
+                "diagramChromePx": 84,
+                "svgPx": 1140,
+                "cardsPx": 0,
+                "viewBoxHeight": 1368
+              },
+              "viewBoxWidth": 1057,
+              "minimumProjectedNodeTextPx": 6.667928098391674,
+              "minimumProjectedNonEdgeTextPx": 7.501419110690634,
+              "minimumProjectedEdgeTextPx": 6.667928098391674,
+              "minimumProjectedNodeText": "管理房源与招租",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "landlord-c1",
+                "from": "landlord",
+                "to": "c1"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 1920,
+              "height": 1080,
+              "theme": "light",
+              "innerWidth": 1920,
+              "innerHeight": 1080,
+              "scrollWidth": 1920,
+              "scrollHeight": 1349,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 960,
+              "diagramWidth": 881,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 60,
+                "diagramChromePx": 84,
+                "svgPx": 1140,
+                "cardsPx": 0,
+                "viewBoxHeight": 1368
+              },
+              "viewBoxWidth": 1057,
+              "minimumProjectedNodeTextPx": 6.667928098391674,
+              "minimumProjectedNonEdgeTextPx": 7.501419110690634,
+              "minimumProjectedEdgeTextPx": 6.667928098391674,
+              "minimumProjectedNodeText": "管理房源与招租",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "landlord-c1",
+                "from": "landlord",
+                "to": "c1"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 54,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            },
+            {
+              "width": 2048,
+              "height": 1320,
+              "theme": "light",
+              "innerWidth": 2048,
+              "innerHeight": 1320,
+              "scrollWidth": 2048,
+              "scrollHeight": 1367,
+              "overflowX": false,
+              "overflowY": true,
+              "verticalScrollAccepted": true,
+              "overflowDisposition": "readable-vertical-scroll",
+              "readerLayout": "adaptive",
+              "readerOverflow": "authored",
+              "readerFit": "intrinsic-height",
+              "ok": true,
+              "readerWidth": 960,
+              "diagramWidth": 881,
+              "pageComposition": {
+                "bodyPaddingPx": 64,
+                "headerPx": 68,
+                "diagramChromePx": 94,
+                "svgPx": 1140,
+                "cardsPx": 0,
+                "viewBoxHeight": 1368
+              },
+              "viewBoxWidth": 1057,
+              "minimumProjectedNodeTextPx": 6.667928098391674,
+              "minimumProjectedNonEdgeTextPx": 7.501419110690634,
+              "minimumProjectedEdgeTextPx": 6.667928098391674,
+              "minimumProjectedNodeText": "管理房源与招租",
+              "minimumProjectedNodeTextDetail": "edge",
+              "minimumProjectedNodeTextOwner": {
+                "kind": "edge",
+                "id": "landlord-c1",
+                "from": "landlord",
+                "to": "c1"
+              },
+              "minimumRequiredNodeTextPx": 6,
+              "readabilityOk": true,
+              "hasLegend": true,
+              "hasNavigationDock": true,
+              "legendDockIntersectionArea": 0,
+              "dockStageIntersectionArea": 0,
+              "dockStageGap": 10,
+              "requiredDockStageGap": 10,
+              "viewerChromeStageOk": true,
+              "viewerChromeReserve": 44,
+              "viewerChromeActive": true,
+              "viewerChromeOk": true,
+              "resolvedTheme": "light"
+            }
+          ]
+        },
+        "captures": {
+          "status": "not-requested",
+          "screenshots": [],
+          "contactSheet": null
+        },
+        "sidecars": {
+          "receipt": "ddd-context-map.browser-check.json",
+          "files": []
+        }
+      }
+    }
+  },
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "diagnostics": [],
+  "evidence": {
+    "receipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.finalize.json",
+    "summaryReceipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.finalize-summary.json",
+    "browserCheckReceipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "finishedAt": "2026-12-05T16:40:48.746Z",
+  "durationMs": 18828,
+  "update": {
+    "status": "unavailable",
+    "installedVersion": null,
+    "availableVersion": null,
+    "releaseNotes": null,
+    "checkedAt": null,
+    "source": null,
+    "noticeRequired": false,
+    "noticeText": null,
+    "reason": "disabled"
+  }
+}

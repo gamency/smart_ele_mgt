@@ -1,0 +1,304 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/candidate.json",
+    "sha256": "2a33e25503897f940064d6f5e5d741de150de83e9965341d880913fa781afd75",
+    "bytes": 6916
+  },
+  "artifact": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.html",
+    "sha256": "273c05bc0e68ae7fac76c71c36c6d937cfe70f9b626134bba1b9b5e1f7148e09",
+    "bytes": 864029
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.finalize.json",
+    "summaryReceipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.finalize-summary.json",
+    "browserCheckReceipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-ddd-context-map-20261206-004013/ddd-context-map.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 18828,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 19,
+      "routesOverSuggestedBends": 5
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "c2-c3",
+            "from": "c2",
+            "to": "c3",
+            "label": "租客标识+信用分(ACL)",
+            "collectionIndex": 2,
+            "artifactIndex": 3
+          },
+          "right": {
+            "id": "c6-c1",
+            "from": "c6",
+            "to": "c1",
+            "label": "报修→状态置待维修",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "point": [
+            310,
+            478
+          ]
+        },
+        {
+          "left": {
+            "id": "c5-c4",
+            "from": "c5",
+            "to": "c4",
+            "label": "用量已计算→并入账单(ACL)",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "id": "c6-c8",
+            "from": "c6",
+            "to": "c8",
+            "label": "入账事件→只读投影",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            658,
+            486
+          ]
+        },
+        {
+          "left": {
+            "id": "c5-c4",
+            "from": "c5",
+            "to": "c4",
+            "label": "用量已计算→并入账单(ACL)",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "id": "c6-c7",
+            "from": "c6",
+            "to": "c7",
+            "label": "事件订阅",
+            "collectionIndex": 16,
+            "artifactIndex": 17
+          },
+          "point": [
+            672,
+            486
+          ]
+        },
+        {
+          "left": {
+            "id": "c5-c4",
+            "from": "c5",
+            "to": "c4",
+            "label": "用量已计算→并入账单(ACL)",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "id": "ext-c4",
+            "from": "ext",
+            "to": "c4",
+            "label": "支付(ACL)",
+            "collectionIndex": 19,
+            "artifactIndex": 20
+          },
+          "point": [
+            432,
+            694
+          ],
+          "sharedNode": "c4"
+        },
+        {
+          "left": {
+            "id": "c5-c4",
+            "from": "c5",
+            "to": "c4",
+            "label": "用量已计算→并入账单(ACL)",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "id": "ext-c7",
+            "from": "ext",
+            "to": "c7",
+            "label": "投递渠道(ACL)",
+            "collectionIndex": 20,
+            "artifactIndex": 21
+          },
+          "point": [
+            557,
+            486
+          ]
+        },
+        {
+          "left": {
+            "id": "c6-c1",
+            "from": "c6",
+            "to": "c1",
+            "label": "报修→状态置待维修",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "id": "ext-c4",
+            "from": "ext",
+            "to": "c4",
+            "label": "支付(ACL)",
+            "collectionIndex": 19,
+            "artifactIndex": 20
+          },
+          "point": [
+            387.5,
+            478
+          ]
+        },
+        {
+          "left": {
+            "id": "c6-c1",
+            "from": "c6",
+            "to": "c1",
+            "label": "报修→状态置待维修",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "id": "ext-c7",
+            "from": "ext",
+            "to": "c7",
+            "label": "投递渠道(ACL)",
+            "collectionIndex": 20,
+            "artifactIndex": 21
+          },
+          "point": [
+            557,
+            478
+          ]
+        },
+        {
+          "left": {
+            "id": "c4-c8",
+            "from": "c4",
+            "to": "c8",
+            "label": "入账事件→只读投影",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "right": {
+            "id": "c9-c7",
+            "from": "c9",
+            "to": "c7",
+            "label": "事件订阅",
+            "collectionIndex": 18,
+            "artifactIndex": 19
+          },
+          "point": [
+            637.5000000000002,
+            878
+          ]
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "id": "c5-c4",
+            "from": "c5",
+            "to": "c4",
+            "label": "用量已计算→并入账单(ACL)",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "bends": 4,
+          "stretch": 1.227
+        },
+        {
+          "relationship": {
+            "id": "c6-c7",
+            "from": "c6",
+            "to": "c7",
+            "label": "事件订阅",
+            "collectionIndex": 16,
+            "artifactIndex": 17
+          },
+          "bends": 4,
+          "stretch": 1.194
+        },
+        {
+          "relationship": {
+            "id": "c9-c7",
+            "from": "c9",
+            "to": "c7",
+            "label": "事件订阅",
+            "collectionIndex": 18,
+            "artifactIndex": 19
+          },
+          "bends": 4,
+          "stretch": 1
+        },
+        {
+          "relationship": {
+            "id": "ext-c4",
+            "from": "ext",
+            "to": "c4",
+            "label": "支付(ACL)",
+            "collectionIndex": 19,
+            "artifactIndex": 20
+          },
+          "bends": 6,
+          "stretch": 1.043
+        },
+        {
+          "relationship": {
+            "id": "ext-c7",
+            "from": "ext",
+            "to": "c7",
+            "label": "投递渠道(ACL)",
+            "collectionIndex": 20,
+            "artifactIndex": 21
+          },
+          "bends": 6,
+          "stretch": 1.144
+        }
+      ],
+      "truncated": true
+    },
+    "hints": [
+      "c2 → c3 crosses c6 → c1: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "c5 → c4 crosses c6 → c8: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "c5 → c4 crosses c6 → c7: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "c5 → c4 and ext → c4 cross next to c4: move node c5 or ext so the two reach c4 from different sides (for example one level with it, one directly above or below it).",
+      "c5 → c4 crosses ext → c7: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "c6 → c1 crosses ext → c4: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "c6 → c1 crosses ext → c7: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "c4 → c8 crosses c9 → c7: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

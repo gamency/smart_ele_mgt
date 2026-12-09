@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/candidate.json",
+    "sha256": "66f3d718bfda3a38bd942213649bf3e041e6b5e8e359e4934762244c08f8f434",
+    "bytes": 9590
+  },
+  "artifact": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/eletric-statistics-architecture.html",
+    "sha256": "03b2b566c0d889155d00d126a0107f2d48f818d05f50f296ae98688e616fb586",
+    "bytes": 865628
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/eletric-statistics-architecture.finalize.json",
+    "summaryReceipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/eletric-statistics-architecture.finalize-summary.json",
+    "browserCheckReceipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/eletric-statistics-architecture.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 13704,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 2,
+      "routesOverSuggestedBends": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "routes-to-models",
+            "from": "routes",
+            "to": "models",
+            "label": "ORM queries",
+            "collectionIndex": 5,
+            "artifactIndex": 6
+          },
+          "right": {
+            "id": "utils-to-models",
+            "from": "utils",
+            "to": "models",
+            "label": "queries",
+            "collectionIndex": 13,
+            "artifactIndex": 14
+          },
+          "point": [
+            520,
+            614
+          ],
+          "sharedNode": "models"
+        },
+        {
+          "left": {
+            "id": "routing-to-llm",
+            "from": "routing",
+            "to": "llm",
+            "label": "LLM chat",
+            "collectionIndex": 11,
+            "artifactIndex": 12
+          },
+          "right": {
+            "id": "tools-to-models",
+            "from": "tools",
+            "to": "models",
+            "label": "db_tools queries",
+            "collectionIndex": 12,
+            "artifactIndex": 13
+          },
+          "point": [
+            326,
+            1122
+          ]
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "id": "routes-to-llm",
+            "from": "routes",
+            "to": "llm",
+            "label": "vision recognize",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "bends": 6,
+          "stretch": 1.242
+        }
+      ],
+      "truncated": false
+    },
+    "hints": [
+      "routes → models and utils → models cross next to models: move node routes or utils so the two reach models from different sides (for example one level with it, one directly above or below it).",
+      "routing → llm crosses tools → models: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "routes → llm needs 6 bends: move node routes or llm so they share a row or column with matching centers, or sit diagonally with a clear corner."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

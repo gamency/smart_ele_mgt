@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "a3229885-78bf-49e4-9d5f-5119d99f3c65",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "/mnt/ai-storage/eletric_statistics/.archify/erd-c7-notification-20261206-011407/candidate.json",
+  "output": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c7-notification.erd.html",
+  "specification": {
+    "sha256": "ef7e28fbf3c7a7962738f713e70a8595cd0ccb6c002b1b8563179785426b7bc5",
+    "bytes": 3736
+  },
+  "artifact": {
+    "sha256": "860d7ebe5359edfb3b1c46e2189475bbd84b7e6373651e36fa916e412b1376c2",
+    "bytes": 843863
+  }
+}

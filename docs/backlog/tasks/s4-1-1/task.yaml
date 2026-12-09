@@ -1,0 +1,38 @@
+# task.yaml — S4-1-1 任务包(executor 直接执行)
+# slicer 阶段4 · 依据:docs/backlog/c4-stories.md(已确认)+ docs/ddd/tactical/c4-billing-payment.md(已批准)
+# 本项目为平铺 Flask 结构(app.py / models.py / routes/ / utils/ / tests/),尚无 domain/ 与 app/ 层;
+# 本包新建 domain/billing/ 与 app/billing/ 两个包,API 层沿用既有 routes/billing.py。
+
+story: S4-1-1
+feature: F-C4-1 账单生成与分项并入闭环
+aggregate: RentBill                 # 应收账单聚合根(唯一聚合,本包只碰它)
+behaviorFamily: bill_generation     # 行为族:generateBill 一族;不碰收款/并入/逾期/滞纳金/减免
+
+# 本任务可触碰的文件白名单(越界即返工)
+whitelist:
+  # Domain 层(bill 生成相关;零 ORM import,红线 R2)
+  - domain/billing/rent_bill.py            # RentBill 聚合根:generateBill 命令 + 状态机 + INV-B1/B4/B7 守卫
+  - domain/billing/values.py               # 值对象: Money / BillPeriod / Proration / LineSource
+  - domain/billing/bill_generation_service.py  # BillGenerationService(无状态编排,不持规则)
+  - domain/billing/repositories.py         # RentBillRepository 接口契约(interface only,禁 ORM)
+  # App 层(调度 + ACL 防腐层)
+  - app/billing/bill_generation.py         # 每月1日调度 + ACL 表1 翻译(C3 租约条款 → 账单参数)
+  # API 层(既有文件,追加生成触发端点)
+  - routes/billing.py
+  # Test 层
+  - tests/test_rent_bill_generation.py     # INV-B1/B4/B7 + 状态机 + ACL 翻译断言
+
+# 白名单外禁止触碰(尤其:models.py / utils/billing.py / PaymentRecord 相关 / S4-1-2 的 addBillLines)
+forbidden_overlaps:
+  - models.py                # legacy ORM;仓储基础设施实现不在本包(见 agent_review.md 澄清项 C3)
+  - utils/billing.py
+  - domain/billing/rent_bill.py 中的 addBillLines/applyPayment/markOverdue/applyLateFee/waiveBill  # 属其他 Story 行为族
+
+dod:
+  - tests/test_rent_bill_generation.py 全部通过(新增用例 + 既有测试不回归)
+  - INV-B1 / INV-B4 / INV-B7 各至少一条对应用例断言(断言清单见 context.yaml#test_assertions)
+  - Domain 层(domain/billing/*)grep 不到 sqlalchemy / models 任何 import(红线 R2)
+  - 全部金额为 Decimal 两位 / Money 值对象,代码中不出现 float(红线 R4)
+  - 同一 (tenancyId, BillPeriod) 重复 generateBill 为 no-op,不重复发「账单已生成」(红线 R5)
+  - 状态变更与 Outbox 事件同事务落库(红线 R6):生成账单与「账单已生成」事件原子写入
+  - 生成事件「账单已生成」初始仅含一行 kind=房租;水电/公共分摊/滞纳金行不在本包产生

@@ -1,0 +1,362 @@
+{
+  "components": [
+    {
+      "id": "landlord",
+      "type": "external",
+      "label": "房东用户",
+      "sublabel": "管理房源·收款·对账",
+      "pos": [
+        95,
+        40
+      ],
+      "size": [
+        140,
+        64
+      ]
+    },
+    {
+      "id": "c1",
+      "type": "backend",
+      "label": "房源与招租",
+      "sublabel": "出租单元·五态状态机·招租线索",
+      "pos": [
+        105,
+        462
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "c3",
+      "type": "backend",
+      "label": "租赁合同",
+      "sublabel": "租约全生命周期·押金·退租结算",
+      "pos": [
+        190,
+        574
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "c2",
+      "type": "backend",
+      "label": "租客",
+      "sublabel": "档案·信用评分·缴费及时性",
+      "pos": [
+        225,
+        206
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "c4",
+      "type": "backend",
+      "label": "账单与收款",
+      "sublabel": "应收账单·实收确认·逾期滞纳",
+      "pos": [
+        407,
+        734
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "c5",
+      "type": "backend",
+      "label": "抄表与计费",
+      "sublabel": "水电用量·供电局核销·估算兜底",
+      "pos": [
+        786,
+        318
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "c6",
+      "type": "backend",
+      "label": "维修",
+      "sublabel": "工单全流程·费用承担·评价",
+      "pos": [
+        580,
+        318
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "c9",
+      "type": "backend",
+      "label": "公共支出",
+      "sublabel": "电梯维保·公共水电归集分摊",
+      "pos": [
+        461,
+        574
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "c8",
+      "type": "backend",
+      "label": "财务对账与统计",
+      "sublabel": "收支投影·应收实收缺口分析",
+      "pos": [
+        690,
+        846
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "c7",
+      "type": "backend",
+      "label": "通知",
+      "sublabel": "多渠道投递·纯下游消费者",
+      "pos": [
+        743,
+        1054
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "legacy",
+      "type": "external",
+      "label": "现有电费系统",
+      "sublabel": "生产系统·rooms 核心表",
+      "pos": [
+        857,
+        1236
+      ],
+      "size": [
+        160,
+        64
+      ]
+    },
+    {
+      "id": "ext",
+      "type": "external",
+      "label": "外部服务",
+      "sublabel": "微信支付·短信·地图(ACL)",
+      "pos": [
+        259,
+        40
+      ],
+      "size": [
+        170,
+        64
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "landlord-c1",
+      "from": "landlord",
+      "to": "c1",
+      "label": "管理房源与招租"
+    },
+    {
+      "id": "c3-c4",
+      "from": "c3",
+      "to": "c4",
+      "label": "租约条款→账单参数(ACL)"
+    },
+    {
+      "id": "c2-c3",
+      "from": "c2",
+      "to": "c3",
+      "label": "租客标识+信用分(ACL)"
+    },
+    {
+      "id": "c1-c3",
+      "from": "c1",
+      "to": "c3",
+      "label": "签约→已租/退租→空闲",
+      "variant": "emphasis"
+    },
+    {
+      "id": "c5-c4",
+      "from": "c5",
+      "to": "c4",
+      "label": "用量已计算→并入账单(ACL)"
+    },
+    {
+      "id": "c5-legacy",
+      "from": "c5",
+      "to": "legacy",
+      "label": "对账核销复用(Conformist)"
+    },
+    {
+      "id": "c6-c1",
+      "from": "c6",
+      "to": "c1",
+      "label": "报修→状态置待维修"
+    },
+    {
+      "id": "c9-c4",
+      "from": "c9",
+      "to": "c4",
+      "label": "分摊金额并入账单"
+    },
+    {
+      "id": "c4-c8",
+      "from": "c4",
+      "to": "c8",
+      "label": "入账事件→只读投影"
+    },
+    {
+      "id": "c5-c8",
+      "from": "c5",
+      "to": "c8",
+      "label": "入账事件→只读投影"
+    },
+    {
+      "id": "c6-c8",
+      "from": "c6",
+      "to": "c8",
+      "label": "入账事件→只读投影"
+    },
+    {
+      "id": "c9-c8",
+      "from": "c9",
+      "to": "c8",
+      "label": "入账事件→只读投影"
+    },
+    {
+      "id": "c1-c7",
+      "from": "c1",
+      "to": "c7",
+      "label": "事件订阅",
+      "variant": "dashed"
+    },
+    {
+      "id": "c3-c7",
+      "from": "c3",
+      "to": "c7",
+      "label": "事件订阅",
+      "variant": "dashed"
+    },
+    {
+      "id": "c4-c7",
+      "from": "c4",
+      "to": "c7",
+      "label": "事件订阅",
+      "variant": "dashed"
+    },
+    {
+      "id": "c5-c7",
+      "from": "c5",
+      "to": "c7",
+      "label": "事件订阅",
+      "variant": "dashed"
+    },
+    {
+      "id": "c6-c7",
+      "from": "c6",
+      "to": "c7",
+      "label": "事件订阅",
+      "variant": "dashed"
+    },
+    {
+      "id": "c8-c7",
+      "from": "c8",
+      "to": "c7",
+      "label": "事件订阅",
+      "variant": "dashed"
+    },
+    {
+      "id": "c9-c7",
+      "from": "c9",
+      "to": "c7",
+      "label": "事件订阅",
+      "variant": "dashed"
+    },
+    {
+      "id": "ext-c4",
+      "from": "ext",
+      "to": "c4",
+      "label": "支付(ACL)",
+      "variant": "security"
+    },
+    {
+      "id": "ext-c7",
+      "from": "ext",
+      "to": "c7",
+      "label": "投递渠道(ACL)",
+      "variant": "security"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "限界上下文 ×9(D16 房间中心基座)",
+      "wraps": [
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6",
+        "c7",
+        "c8",
+        "c9"
+      ]
+    }
+  ],
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "智能房屋出租管理系统 · 上下文映射",
+    "output": "ddd-context-map.html",
+    "quality_profile": "showcase",
+    "locale": "zh-CN"
+  },
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "已裁决(2026-12-06)",
+      "items": [
+        "A1:D16 房间中心为基座,D14 增量移植(reminders/维修状态机/信用评分)",
+        "A3:公共支出独立成上下文 C9,向 C4 提供分摊金额"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "事件协作",
+      "items": [
+        "C7 通知为纯下游消费者,零反向依赖,事件丢失只影响提醒",
+        "C8 消费入账事件构建只读投影,严禁直写各上下文表(红线 R1)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "红线",
+      "items": [
+        "R1:跨上下文禁止直写数据库,走事件或 ACL",
+        "R4:金额一律 Decimal",
+        "R6:状态变更与 Outbox 事件同事务"
+      ]
+    }
+  ],
+  "schema_version": 1
+}

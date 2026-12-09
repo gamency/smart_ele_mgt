@@ -1,0 +1,495 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Eletric Statistics — System Architecture",
+    "output": "eletric-statistics-architecture.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "repository": {
+      "url": "https://github.com/gamency/smart_ele_mgt",
+      "link_mode": "web",
+      "revision": "832f9dc9f4ee54d8f03d743f217371f106577464"
+    }
+  },
+  "components": [
+    {
+      "id": "users",
+      "type": "external",
+      "label": "Residents & Landlord",
+      "sublabel": "Browser · Mobile",
+      "sources": [
+        {
+          "path": "README.md",
+          "line": 1,
+          "end_line": 20
+        }
+      ],
+      "pos": [
+        45,
+        40
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "webui",
+      "type": "frontend",
+      "label": "Web UI",
+      "sublabel": "Jinja2 templates · charts.js · smart.js",
+      "sources": [
+        {
+          "path": "routes/main.py",
+          "line": 42,
+          "end_line": 42
+        },
+        {
+          "path": "static/js/smart.js",
+          "line": 11,
+          "end_line": 11
+        }
+      ],
+      "pos": [
+        40,
+        152
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "app",
+      "type": "backend",
+      "label": "Flask App",
+      "sublabel": "create_app · port 5000",
+      "tag": "20 blueprints",
+      "sources": [
+        {
+          "path": "app.py",
+          "line": 7,
+          "end_line": 20
+        },
+        {
+          "path": "app.py",
+          "line": 48,
+          "end_line": 71
+        }
+      ],
+      "pos": [
+        507,
+        430
+      ],
+      "size": [
+        160,
+        64
+      ]
+    },
+    {
+      "id": "agentapi",
+      "type": "backend",
+      "label": "AI Assistant API",
+      "sublabel": "/api/assistant · chat",
+      "sources": [
+        {
+          "path": "agent/api.py",
+          "line": 10,
+          "end_line": 14
+        }
+      ],
+      "pos": [
+        94,
+        1204
+      ],
+      "size": [
+        160,
+        64
+      ]
+    },
+    {
+      "id": "routing",
+      "type": "backend",
+      "label": "Layered Router",
+      "sublabel": "cache → keywords → LLM agent",
+      "tag": "3 layers",
+      "sources": [
+        {
+          "path": "agent/routing/router.py",
+          "line": 14,
+          "end_line": 80
+        }
+      ],
+      "pos": [
+        638,
+        152
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "tools",
+      "type": "backend",
+      "label": "Tool Registry",
+      "sublabel": "9 DB query tools",
+      "sources": [
+        {
+          "path": "agent/tools/registry.py",
+          "line": 19,
+          "end_line": 65
+        },
+        {
+          "path": "agent/core/executor.py",
+          "line": 8,
+          "end_line": 39
+        }
+      ],
+      "pos": [
+        663,
+        264
+      ],
+      "size": [
+        130,
+        64
+      ]
+    },
+    {
+      "id": "routes",
+      "type": "backend",
+      "label": "HTTP Routes",
+      "sublabel": "billing · water · tenancy · recon",
+      "sources": [
+        {
+          "path": "routes/smart_meter.py",
+          "line": 16,
+          "end_line": 16
+        },
+        {
+          "path": "routes/billing.py",
+          "line": 728,
+          "end_line": 728
+        }
+      ],
+      "pos": [
+        524,
+        542
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "utils",
+      "type": "backend",
+      "label": "Domain Utils",
+      "sublabel": "calc ﾷ billing ﾷ llm ﾷ ocr ﾷ wiki",
+      "sources": [
+        {
+          "path": "utils/llm_client.py",
+          "line": 79,
+          "end_line": 79
+        },
+        {
+          "path": "utils/ocr_client.py",
+          "line": 27,
+          "end_line": 50
+        },
+        {
+          "path": "utils/wiki_sync.py",
+          "line": 12,
+          "end_line": 26
+        }
+      ],
+      "pos": [
+        436,
+        670
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "models",
+      "type": "backend",
+      "label": "SQLAlchemy Models",
+      "sublabel": "Room · MeterReading · bills",
+      "sources": [
+        {
+          "path": "models.py",
+          "line": 9,
+          "end_line": 44
+        },
+        {
+          "path": "models.py",
+          "line": 45,
+          "end_line": 45
+        }
+      ],
+      "pos": [
+        569,
+        782
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "SQLite Database",
+      "sublabel": "electric_meter.db",
+      "sources": [
+        {
+          "path": "config.py",
+          "line": 5,
+          "end_line": 5
+        },
+        {
+          "path": "config.py",
+          "line": 42,
+          "end_line": 42
+        }
+      ],
+      "pos": [
+        589,
+        894
+      ],
+      "size": [
+        140,
+        64
+      ]
+    },
+    {
+      "id": "ocr",
+      "type": "cloud",
+      "label": "Tencent OCR",
+      "sublabel": "meter photo recognition",
+      "sources": [
+        {
+          "path": "utils/ocr_client.py",
+          "line": 27,
+          "end_line": 50
+        }
+      ],
+      "pos": [
+        497,
+        1204
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "uploads",
+      "type": "database",
+      "label": "Photo Store",
+      "sublabel": "uploads/ · meter images",
+      "sources": [
+        {
+          "path": "app.py",
+          "line": 49,
+          "end_line": 49
+        }
+      ],
+      "pos": [
+        193,
+        1316
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "wiki",
+      "type": "database",
+      "label": "Wiki Pages",
+      "sublabel": "markdown knowledge base",
+      "sources": [
+        {
+          "path": "utils/wiki_sync.py",
+          "line": 12,
+          "end_line": 26
+        }
+      ],
+      "pos": [
+        387,
+        1316
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "llm",
+      "type": "cloud",
+      "label": "Volcengine Ark LLM",
+      "sublabel": "vision · chat model",
+      "sources": [
+        {
+          "path": "utils/llm_client.py",
+          "line": 79,
+          "end_line": 79
+        },
+        {
+          "path": "config.py",
+          "line": 13,
+          "end_line": 16
+        }
+      ],
+      "pos": [
+        710,
+        1092
+      ],
+      "size": [
+        160,
+        64
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Flask Web App",
+      "wraps": [
+        "app",
+        "routes",
+        "utils",
+        "models",
+        "db"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "users-to-webui",
+      "from": "users",
+      "to": "webui",
+      "label": "HTTP",
+      "variant": "emphasis"
+    },
+    {
+      "id": "webui-to-app",
+      "from": "webui",
+      "to": "app",
+      "label": "HTTP requests"
+    },
+    {
+      "id": "app-to-routes",
+      "from": "app",
+      "to": "routes",
+      "label": "registers blueprints"
+    },
+    {
+      "id": "app-to-agentapi",
+      "from": "app",
+      "to": "agentapi",
+      "label": "registers blueprint"
+    },
+    {
+      "id": "agentapi-to-routing",
+      "from": "agentapi",
+      "to": "routing",
+      "label": "route_question"
+    },
+    {
+      "id": "routing-to-tools",
+      "from": "routing",
+      "to": "tools",
+      "label": "tool calls"
+    },
+    {
+      "id": "routing-to-llm",
+      "from": "routing",
+      "to": "llm",
+      "label": "LLM chat"
+    },
+    {
+      "id": "tools-to-models",
+      "from": "tools",
+      "to": "models",
+      "label": "db_tools queries"
+    },
+    {
+      "id": "routes-to-utils",
+      "from": "routes",
+      "to": "utils",
+      "label": "domain calls"
+    },
+    {
+      "id": "routes-to-models",
+      "from": "routes",
+      "to": "models",
+      "label": "ORM queries"
+    },
+    {
+      "id": "routes-to-uploads",
+      "from": "routes",
+      "to": "uploads",
+      "label": "save photos"
+    },
+    {
+      "id": "utils-to-models",
+      "from": "utils",
+      "to": "models",
+      "label": "queries"
+    },
+    {
+      "id": "utils-to-wiki",
+      "from": "utils",
+      "to": "wiki",
+      "label": "sync pages"
+    },
+    {
+      "id": "utils-to-ocr",
+      "from": "utils",
+      "to": "ocr",
+      "label": "scan meter photo"
+    },
+    {
+      "id": "utils-to-llm",
+      "from": "utils",
+      "to": "llm",
+      "label": "vision recognize"
+    },
+    {
+      "id": "models-to-db",
+      "from": "models",
+      "to": "db",
+      "label": "SQLAlchemy → SQLite"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Main journey",
+      "items": [
+        "Browser UI → Flask app → route blueprints → domain utils → SQLAlchemy models → SQLite"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "AI assistant",
+      "items": [
+        "Three-layer routing: answer cache → keyword matcher → light router → full ReAct agent with tool calls",
+        "Tool registry exposes 9 read-only DB query tools to the agent"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "External services",
+      "items": [
+        "Tencent Cloud OCR recognizes meter photos for smart intake",
+        "Volcengine Ark LLM powers vision recognition and assistant chat"
+      ]
+    }
+  ]
+}

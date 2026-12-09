@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "c3a769db-06fc-40d4-b9eb-c9618b39256b",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/candidate.json",
+  "output": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/eletric-statistics-architecture.html",
+  "specification": {
+    "sha256": "ce84e319fe4761316ef6d9bf84b5644ec4c8510ca8fd276997b0c1878113c2a1",
+    "bytes": 9461
+  },
+  "artifact": {
+    "sha256": "2942b3f4b0d6affd0c1499ea07ddf42b0efc3d33f99ff19e69be367efbc3435a",
+    "bytes": 864487
+  }
+}

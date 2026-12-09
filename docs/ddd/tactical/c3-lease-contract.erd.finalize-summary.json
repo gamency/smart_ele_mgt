@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "erd",
+  "quality": "showcase",
+  "specification": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/erd-c3-lease-contract-20261206-010839/candidate.json",
+    "sha256": "16a5bc8b62ce0224dda54003e9e74dce955f9d316b79840346822560c26a9499",
+    "bytes": 5232
+  },
+  "artifact": {
+    "path": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c3-lease-contract.erd.html",
+    "sha256": "3241c0f7a52046fa9dd91080415056ef72f1c58a63b6052263c954dff5238bfb",
+    "bytes": 853143
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c3-lease-contract.erd.finalize.json",
+    "summaryReceipt": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c3-lease-contract.erd.finalize-summary.json",
+    "browserCheckReceipt": "/mnt/ai-storage/eletric_statistics/docs/ddd/tactical/c3-lease-contract.erd.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 14922,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

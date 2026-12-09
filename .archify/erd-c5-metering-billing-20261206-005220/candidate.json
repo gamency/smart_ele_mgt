@@ -1,0 +1,347 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "C5 抄表与计费 — 聚合内部结构",
+    "subtitle": "Meter / MeterReading / Usage / PowerCompanyDaily + 现有电费系统只读引用",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "metering-loop",
+        "label": "抄表→用量闭环",
+        "focus": [
+          "meters",
+          "meter_readings",
+          "usages"
+        ],
+        "note": "离线采集→同步批次→确认读数→用量已计算 → C4 账单分项。"
+      }
+    ],
+    "output": "c5-metering-billing.erd.html"
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 72,
+    "gapY": 40
+  },
+  "entities": [
+    {
+      "id": "meters",
+      "label": "meters 表计档案",
+      "tag": "抄表与计费",
+      "row": 0,
+      "col": 0,
+      "width": 250,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "room_id",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "rooms.id"
+        },
+        {
+          "name": "resource_type",
+          "type": "TEXT"
+        },
+        {
+          "name": "meter_type",
+          "type": "TEXT"
+        },
+        {
+          "name": "current_reading",
+          "type": "NUMERIC(12,2)"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        },
+        {
+          "name": "installed_at",
+          "type": "TIMESTAMPTZ"
+        }
+      ]
+    },
+    {
+      "id": "meter_readings",
+      "label": "meter_readings 抄表读数",
+      "tag": "抄表与计费",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "meter_id",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "meters.id"
+        },
+        {
+          "name": "reading",
+          "type": "NUMERIC(12,2)"
+        },
+        {
+          "name": "read_date",
+          "type": "DATE"
+        },
+        {
+          "name": "time_label",
+          "type": "TEXT"
+        },
+        {
+          "name": "source",
+          "type": "TEXT"
+        },
+        {
+          "name": "confidence",
+          "type": "NUMERIC(3,2)"
+        },
+        {
+          "name": "batch_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        }
+      ]
+    },
+    {
+      "id": "usages",
+      "label": "usages 用量计算",
+      "tag": "抄表与计费",
+      "row": 2,
+      "col": 0,
+      "width": 252,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "meter_id",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "meters.id"
+        },
+        {
+          "name": "period",
+          "type": "TEXT",
+          "key": "uk"
+        },
+        {
+          "name": "previous_reading",
+          "type": "NUMERIC(12,2)"
+        },
+        {
+          "name": "current_reading",
+          "type": "NUMERIC(12,2)"
+        },
+        {
+          "name": "usage_value",
+          "type": "NUMERIC(12,2)"
+        },
+        {
+          "name": "unit_price",
+          "type": "NUMERIC(12,4)"
+        },
+        {
+          "name": "is_estimated",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        }
+      ]
+    },
+    {
+      "id": "power_company_daily",
+      "label": "power_company_daily 供电局核销",
+      "tag": "抄表与计费",
+      "row": 3,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "record_date",
+          "type": "DATE",
+          "key": "uk"
+        },
+        {
+          "name": "total_degree",
+          "type": "NUMERIC(12,2)"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        },
+        {
+          "name": "tolerance",
+          "type": "NUMERIC(4,2)"
+        }
+      ]
+    },
+    {
+      "id": "rooms",
+      "label": "rooms 现有电费系统(外部)",
+      "tag": "现有系统只读",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "floor",
+          "type": "TEXT"
+        },
+        {
+          "name": "price",
+          "type": "NUMERIC(12,4)"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        },
+        {
+          "name": "meter_type",
+          "type": "TEXT"
+        },
+        {
+          "name": "last_reading",
+          "type": "NUMERIC(12,2)"
+        }
+      ]
+    },
+    {
+      "id": "rent_bills",
+      "label": "rent_bills 应收账单(外部 C4)",
+      "tag": "C4 事件消费",
+      "row": 2,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "tenancy_id",
+          "type": "INTEGER"
+        },
+        {
+          "name": "bill_period",
+          "type": "TEXT"
+        },
+        {
+          "name": "total_amount",
+          "type": "NUMERIC(12,2)"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "readings_meter",
+      "from": "meter_readings",
+      "to": "meters",
+      "label": "属于表计",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "usages_meter",
+      "from": "usages",
+      "to": "meters",
+      "label": "按表计计费用",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "meters_rooms",
+      "from": "meters",
+      "to": "rooms",
+      "label": "绑定房间(只读引用)",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "usage_price_rooms",
+      "from": "usages",
+      "to": "rooms",
+      "label": "电价快照",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "reconcile_usage",
+      "from": "power_company_daily",
+      "to": "usages",
+      "label": "容差核销合计",
+      "fromCardinality": "one",
+      "toCardinality": "many",
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "usage_to_bill",
+      "from": "usages",
+      "to": "rent_bills",
+      "label": "「用量已计算」事件",
+      "fromCardinality": "many",
+      "toCardinality": "many",
+      "identifying": false,
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "键与幂等",
+      "items": [
+        "meter_readings 以 (meter_id, read_date, time_label) 唯一:漏抄允许、重复拒绝(INV-R1)。",
+        "usages 以 (meter_id, period) 唯一;「用量已计算」eventId 即 C4 LineSource.sourceEventId 幂等键。",
+        "batch_id 关联离线同步批次,source(manual/ai)永久不改。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "兜底与外部边界",
+      "items": [
+        "读数缺失 → Usage 停留 pending(待抄表),不发用量事件,估算兜底标 is_estimated。",
+        "rooms/power_company_daily 属现有电费系统,本上下文只读引用,严禁直写(R1)。",
+        "rent_bills 属 C4,仅经事件消费,不引用其表结构。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "域带读法",
+      "items": [
+        "域带「抄表与计费」纵向排列:meters 为锚点 hub,读数与用量都指向它。",
+        "用量 = current_reading − previous_reading ≥ 0(INV-U1);单价快照入 unit_price。",
+        "供电局核销只告警不动钱(INV-E3);对账异常只产生事件。"
+      ]
+    }
+  ]
+}

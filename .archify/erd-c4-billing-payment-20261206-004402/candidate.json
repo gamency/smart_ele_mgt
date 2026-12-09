@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "C4 账单与收款 — 聚合内部结构",
+    "subtitle": "RentBill / BillLine / PaymentRecord + 外部租约引用",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "payment-loop",
+        "label": "收款闭环",
+        "focus": [
+          "rent_bills",
+          "payment_records"
+        ],
+        "note": "房东确认实收 → payment_records 落账 → rent_bills.applied_amount 累计,付清即 paid。"
+      }
+    ],
+    "output": "c4-billing-payment.erd.html"
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 72,
+    "gapY": 40
+  },
+  "entities": [
+    {
+      "id": "rent_bills",
+      "label": "rent_bills 应收账单",
+      "tag": "账单与收款",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "tenancy_id",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "tenancy_records.id"
+        },
+        {
+          "name": "bill_period",
+          "type": "TEXT",
+          "key": "uk"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        },
+        {
+          "name": "total_amount",
+          "type": "NUMERIC(12,2)"
+        },
+        {
+          "name": "applied_amount",
+          "type": "NUMERIC(12,2)"
+        },
+        {
+          "name": "due_date",
+          "type": "DATE"
+        },
+        {
+          "name": "overdue_since",
+          "type": "DATE"
+        },
+        {
+          "name": "waive_reason",
+          "type": "TEXT"
+        }
+      ]
+    },
+    {
+      "id": "bill_lines",
+      "label": "bill_lines 账单分项",
+      "tag": "账单与收款",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "bill_id",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "rent_bills.id"
+        },
+        {
+          "name": "line_no",
+          "type": "INTEGER"
+        },
+        {
+          "name": "kind",
+          "type": "TEXT"
+        },
+        {
+          "name": "amount",
+          "type": "NUMERIC(12,2)"
+        },
+        {
+          "name": "source_context",
+          "type": "TEXT"
+        },
+        {
+          "name": "source_event_id",
+          "type": "TEXT",
+          "key": "uk"
+        }
+      ]
+    },
+    {
+      "id": "payment_records",
+      "label": "payment_records 实收",
+      "tag": "账单与收款",
+      "row": 2,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "bill_id",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "rent_bills.id"
+        },
+        {
+          "name": "tenancy_id",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "tenancy_records.id"
+        },
+        {
+          "name": "amount",
+          "type": "NUMERIC(12,2)"
+        },
+        {
+          "name": "method",
+          "type": "TEXT"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        },
+        {
+          "name": "voucher_ref",
+          "type": "TEXT"
+        },
+        {
+          "name": "confirmed_at",
+          "type": "TIMESTAMPTZ"
+        },
+        {
+          "name": "void_reason",
+          "type": "TEXT"
+        }
+      ]
+    },
+    {
+      "id": "tenancy_records",
+      "label": "tenancy_records 租约(外部)",
+      "tag": "C3 引用只读",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "room_code",
+          "type": "TEXT"
+        },
+        {
+          "name": "status",
+          "type": "TEXT"
+        },
+        {
+          "name": "end_date",
+          "type": "DATE"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "bill_lines_bill",
+      "from": "bill_lines",
+      "to": "rent_bills",
+      "label": "属于账单",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "payment_bill",
+      "from": "payment_records",
+      "to": "rent_bills",
+      "label": "核销账单",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed"
+    },
+    {
+      "id": "bill_tenancy",
+      "from": "rent_bills",
+      "to": "tenancy_records",
+      "label": "按租约出账",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "payment_tenancy",
+      "from": "payment_records",
+      "to": "tenancy_records",
+      "label": "冗余引用",
+      "fromCardinality": "many",
+      "toCardinality": "one",
+      "identifying": false,
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "键与幂等",
+      "items": [
+        "bill_lines 与 payment_records 都携带 rent_bills.id 外键,账单是聚合 hub。",
+        "source_event_id 唯一:重复消费同一上游事件不重复加行(INV-B7)。",
+        "账单以 (tenancy_id, bill_period) 唯一,生成幂等。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "可选性与外部边界",
+      "items": [
+        "tenancy_records 属 C3,本上下文只读引用,严禁直写(R1)。",
+        "payment_records 先登记(pending)后确认,故画虚线非从属关系。",
+        "bill_lines 只增不改:房租行生成时写,水电/分摊/滞纳金行追加。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "域带读法",
+      "items": [
+        "域带「账单与收款」纵向排列:rent_bills 为 hub,bill_lines 与 payment_records 都指向它。",
+        "金额一律 NUMERIC(12,2)(R4);状态机 pending/partial/paid/waived。",
+        "实收事实只在 payment_records,账单只存 applied_amount 累计(单一真相源)。"
+      ]
+    }
+  ]
+}

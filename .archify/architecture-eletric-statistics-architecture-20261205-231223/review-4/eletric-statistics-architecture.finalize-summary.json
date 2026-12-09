@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/candidate.json",
+    "sha256": "6f7cd1cbc5bcdd3d80a5002fc16ad85aa34f00918ff71d4ce90c1fe2369c61d8",
+    "bytes": 9612
+  },
+  "artifact": {
+    "path": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/eletric-statistics-architecture.html",
+    "sha256": "ee761dfa71b42416b3134e5a63412a693be23c226aaf77d8ce7e91244e82281a",
+    "bytes": 865158
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/review-4/eletric-statistics-architecture.finalize.json",
+    "summaryReceipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/review-4/eletric-statistics-architecture.finalize-summary.json",
+    "browserCheckReceipt": "/mnt/ai-storage/eletric_statistics/.archify/architecture-eletric-statistics-architecture-20261205-231223/review-4/eletric-statistics-architecture.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 14430,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "tools-to-models",
+            "from": "tools",
+            "to": "models",
+            "label": "db_tools queries",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "right": {
+            "id": "routes-to-utils",
+            "from": "routes",
+            "to": "utils",
+            "label": "domain calls",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "point": [
+            305,
+            850
+          ]
+        }
+      ],
+      "detours": [],
+      "truncated": false
+    },
+    "hints": [
+      "tools → models crosses routes → utils: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}
